@@ -126,6 +126,34 @@ describe("C2 item 5: the reserve lifecycle never erases the advisor's own reserv
     expect(status()).toBe("not_needed");
   });
 
+  // Codex on e5b7357 (P2): setAccountFunding refuses a funding rule whose cash line no longer resolves, silently. Release
+  // and the account move must not clear or move the confirmation when the reserve couldn't actually be reduced.
+  it("release with the account's cash line gone keeps the confirmation and says what to fix", () => {
+    own(IRA, 20_000);
+    withdrawal(50_000);
+    confirm(IRA, 50_000);
+    const cashId = cashOf(IRA).id;
+    store(m).removeHolding(cashId);
+    withdrawal(null);
+    const out = store(m).releaseLiquidityReserve({ keep: false });
+    expect(out).toEqual({ ok: false, reason: expect.stringMatching(/Okafor Rollover IRA's eligible cash line no longer resolves.*choose it again under Funding/i) });
+    expect(reserveOf(IRA)).toBe(70_000);
+    expect(store(m).workingDraft.liquidity).toMatchObject({ accountId: IRA, reserve: 50_000 });
+  });
+
+  it("moving the reserve away from an account whose cash line is gone is refused, and nothing moves", () => {
+    own(IRA, 20_000);
+    own(OKAFOR_ACC, 0);
+    withdrawal(50_000);
+    confirm(IRA, 50_000);
+    store(m).removeHolding(cashOf(IRA).id);
+    const out = store(m).confirmLiquidityReserve({ accountId: OKAFOR_ACC, reserve: 50_000 });
+    expect(out).toEqual({ ok: false, reason: expect.stringMatching(/Okafor Rollover IRA's eligible cash line no longer resolves/i) });
+    expect(reserveOf(IRA)).toBe(70_000);
+    expect(reserveOf(OKAFOR_ACC)).toBe(0);
+    expect(store(m).workingDraft.liquidity).toMatchObject({ accountId: IRA, reserve: 50_000 });
+  });
+
   it("an unreviewed edit to the withdrawal answer releases nothing", () => {
     withdrawal(50_000);
     own(IRA, 0);

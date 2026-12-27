@@ -41,7 +41,7 @@ import { safeId, todayIso } from "@/utils/formatting";
 import { DEFAULT_PROPOSAL_SECTIONS } from "@/engines/proposalEngine";
 import { confirmStaleRates } from "@/engines/fxPolicy";
 import { fxClock } from "@/engines/fxClock";
-import { cashBasisCurrency, markRemovedLinks } from "@/engines/recommendationLinks";
+import { cashBasisCurrency, fundingProblem, markRemovedLinks } from "@/engines/recommendationLinks";
 import { liquidityConfirmation, withdrawalPart } from "@/engines/liquidityPlan";
 import { contextMismatch, type AgentContext } from "@/copilot/context";
 import { forReadiness } from "@/engines/importCompleteness";
@@ -676,6 +676,22 @@ export function migrateAtlasState(persisted: unknown, version: number): AtlasSta
 }
 
 /** The same checks, apart from the random id and the derivation time each one is given when it is derived. */
+/**
+ * Correction C2 (Codex on e5b7357): takes the withdrawal's `part` off an account's reserve through the one funding
+ * setter, which refuses a rule whose eligible cash line no longer resolves without saying so. Checked first and after,
+ * so a caller never clears or moves a confirmation while the reserve is still on the account.
+ */
+function reduceReserve(get: () => AtlasState & AtlasActions, account: Account, part: number, currency: CurrencyCode): { ok: true } | { ok: false; reason: string } {
+  const f = account.funding;
+  if (!f) return { ok: true };
+  const cannot = { ok: false as const, reason: `${account.name}'s eligible cash line no longer resolves, so the ${currency} ${Math.round(part).toLocaleString("en-US")} kept there for the withdrawal can't be released. Choose it again under Funding first.` };
+  if (fundingProblem(account, get().holdings) != null) return cannot;
+  const want = f.reserve - part;
+  get().setAccountFunding(account.id, { cashHoldingId: f.cashHoldingId, reserve: want, reserveCurrency: currency });
+  const now = get().accounts.find((a) => a.id === account.id)?.funding?.reserve;
+  return now != null && Math.abs(now - want) < 0.005 ? { ok: true } : cannot;
+}
+
 function sameInsights(a: Insight[], b: Insight[]): boolean {
   const content = (list: Insight[]) =>
     JSON.stringify(
@@ -1277,7 +1293,11 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
         if (prior && prior.accountId !== accountId) {
           const old = s.accounts.find((a) => a.id === prior.accountId);
           const part = withdrawalPart(old, prior);
-          if (old?.funding && part > 0) get().setAccountFunding(old.id, { cashHoldingId: old.funding.cashHoldingId, reserve: old.funding.reserve - part, reserveCurrency: prior.currency });
+          if (old?.funding && part > 0) {
+            // Codex on e5b7357: the setter refuses a rule whose cash line no longer resolves; nothing moves then.
+            const r = reduceReserve(get, old, part, prior.currency);
+            if (!r.ok) return r;
+          }
         }
         get().setAccountFunding(accountId, { cashHoldingId: h.id, reserve: own + reserve, reserveCurrency: currency });
         const note = assumptions?.trim();
@@ -1292,7 +1312,11 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
           return { ok: false, reason: "No confirmed reserve is left over from a withdrawal no longer planned. Change the reserve under Planned withdrawal instead." };
         const account = s.accounts.find((a) => a.id === c.accountId);
         const part = withdrawalPart(account, c);
-        if (!keep && account?.funding && part > 0) get().setAccountFunding(account.id, { cashHoldingId: account.funding.cashHoldingId, reserve: account.funding.reserve - part, reserveCurrency: c.currency });
+        if (!keep && account?.funding && part > 0) {
+          // Codex on e5b7357: the confirmation is cleared only once the reserve really came off the account.
+          const r = reduceReserve(get, account, part, c.currency);
+          if (!r.ok) return r;
+        }
         const now = new Date().toISOString();
         set((st) => {
           const { liquidity: _released, ...rest } = st.workingDraft;
