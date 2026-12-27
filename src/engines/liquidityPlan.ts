@@ -55,15 +55,17 @@ function reviewedNeed(client: ClientProfile): { ok: true; amount: number; curren
 
 /**
  * Whether the advisor's confirmed reserve still matches: the same reviewed answer, and the account's funding rule still
- * holds the reserve that was confirmed. A withdrawal more than three years away asks for none.
+ * holds the reserve that was confirmed, in an account the proposal still includes (Codex on 030a2e1: an account taken
+ * out of scope no longer funds the proposal). A withdrawal more than three years away asks for none.
  */
-export function liquidityConfirmation(client: ClientProfile, accounts: Account[], draft: Pick<WorkingDraft, "liquidity">): LiquidityConfirmationStatus {
+export function liquidityConfirmation(client: ClientProfile, accounts: Account[], draft: WorkingDraft): LiquidityConfirmationStatus {
   const need = reviewedNeed(client);
   if (!need.ok || !NEAR.includes(need.timing)) return "not_needed";
   const c = draft.liquidity;
   if (!c) return "unconfirmed";
   const funding = accounts.find((a) => a.id === c.accountId)?.funding;
-  const same = c.answerHash === answerHash(client, "liquidity") && c.timing === need.timing && !!funding && funding.reserve === c.reserve && funding.reserveCurrency === c.currency;
+  const inScope = scopeAccountIds(accounts, draft).includes(c.accountId);
+  const same = inScope && c.answerHash === answerHash(client, "liquidity") && c.timing === need.timing && !!funding && funding.reserve === c.reserve && funding.reserveCurrency === c.currency;
   return same ? "confirmed" : "stale";
 }
 

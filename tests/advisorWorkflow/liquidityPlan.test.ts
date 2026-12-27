@@ -188,3 +188,21 @@ describe("PR 2: the advisor confirms the reserve on the existing funding rule", 
     expect(JSON.stringify(copilotSnapshot(store(m) as never))).toContain('"reserve":250000');
   });
 });
+
+describe("PR 2 (Codex on 030a2e1): a reserve confirmed in an account the proposal no longer includes is not confirmed", () => {
+  it("excluding the account from the proposal makes the confirmation stale until it is back in scope", () => {
+    household(m);
+    withdrawal(250_000);
+    confirmFunding(OKAFOR_ACC);
+    expect(store(m).confirmLiquidityReserve({ accountId: OKAFOR_ACC, reserve: 250_000 })).toEqual({ ok: true });
+    expect(m.liquidityConfirmation(store(m).client, store(m).accounts, store(m).workingDraft)).toBe("confirmed");
+    store(m).setDraftScope([IRA]);
+    expect(m.liquidityConfirmation(store(m).client, store(m).accounts, store(m).workingDraft)).toBe("stale");
+    const p = plan();
+    if (p.status !== "planned") throw new Error("planned");
+    expect(p.confirmation).toBe("stale");
+    // Back in scope with the same answer and reserve, it reads as confirmed again.
+    store(m).setDraftScope(null);
+    expect(m.liquidityConfirmation(store(m).client, store(m).accounts, store(m).workingDraft)).toBe("confirmed");
+  });
+});
