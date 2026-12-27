@@ -184,7 +184,7 @@ export function liquidityMessage(p: LiquidityPlan): string {
     const a = p.reserveAccount;
     if (a)
       parts.push(
-        `${a.accountName}'s eligible cash is ${money(a.available, a.currency)}, ${money(a.short, a.currency)} below the ${money(a.reserve, a.currency)} reserve kept there, so the proposal can't be approved until it raises that cash in ${a.accountName} or the reserve changes.`
+        `The eligible cash in ${a.accountName} is ${money(a.available, a.currency)}, ${money(a.short, a.currency)} below the ${money(a.reserve, a.currency)} reserve kept there, so the proposal can't be approved until it raises that cash in ${a.accountName} or the reserve changes.`
       );
   }
   else if (p.confirmation === "stale") parts.push("The withdrawal or the reserve changed after you confirmed it; confirm it again.");
