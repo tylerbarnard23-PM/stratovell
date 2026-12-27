@@ -189,6 +189,39 @@ describe("PR 2: the advisor confirms the reserve on the existing funding rule", 
   });
 });
 
+describe("PR 2 (integrated acceptance, 27 Dec): Prepare says when the reserve's own account lacks the cash", () => {
+  // The existing-household run: a revised $150,000 withdrawal, which the 5% target covers across the household, was
+  // confirmed as a reserve in the joint account, whose eligible cash is less than that. Prepare said "enough to cover
+  // it" and "You confirmed the reserve", and the advisor first learned of the gap when Approve version refused. The
+  // desk's own reserve figure for the confirmed account is now stated beside the confirmation. Nothing is sold.
+  it("names the account, its eligible cash and the gap, and says nothing when the cash holds the reserve", () => {
+    household(m);
+    withdrawal(150_000);
+    confirmFunding(OKAFOR_ACC);
+    expect(store(m).confirmLiquidityReserve({ accountId: OKAFOR_ACC, reserve: 150_000 })).toEqual({ ok: true });
+    const r = desk().reserves.find((x) => x.accountId === OKAFOR_ACC)!;
+    expect(r.available).not.toBeNull();
+    expect(r.available!).toBeLessThan(150_000);
+    const p = plan();
+    if (p.status !== "planned") throw new Error("planned");
+    expect(p.confirmation).toBe("confirmed");
+    expect(p.reserveAccount).toEqual({ accountName: "Okafor Joint Brokerage", currency: "USD", reserve: 150_000, available: r.available, short: 150_000 - r.available! });
+    const msg = m.liquidityMessage(p);
+    expect(msg).toContain("You confirmed the reserve for it.");
+    expect(msg).toContain(`Okafor Joint Brokerage's eligible cash is ${m.money(r.available!, "USD")}, ${m.money(150_000 - r.available!, "USD")} below the $150,000 reserve kept there`);
+    expect(msg).toMatch(/can't be approved until it raises that cash in Okafor Joint Brokerage or the reserve changes\.$/);
+    const recs = store(m).recommendations.length;
+
+    // A reserve the account's cash holds: no gap is stated.
+    expect(store(m).confirmLiquidityReserve({ accountId: OKAFOR_ACC, reserve: Math.floor(r.available! / 2) })).toEqual({ ok: true });
+    const q = plan();
+    if (q.status !== "planned") throw new Error("planned");
+    expect(q.reserveAccount).toBeNull();
+    expect(m.liquidityMessage(q)).not.toMatch(/eligible cash is/);
+    expect(store(m).recommendations.length).toBe(recs);
+  });
+});
+
 describe("PR 2 (Codex on 030a2e1): a reserve confirmed in an account the proposal no longer includes is not confirmed", () => {
   it("excluding the account from the proposal makes the confirmation stale until it is back in scope", () => {
     household(m);

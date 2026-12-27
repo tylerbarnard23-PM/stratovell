@@ -34,6 +34,12 @@ export type LiquidityPlan =
       /** Reserves on the in-scope accounts' funding rules, in the reporting currency; null when one can't be converted. */
       reserved: { amount: number | null; shortfall: number | null };
       confirmation: LiquidityConfirmationStatus;
+      /**
+       * The confirmed reserve's own account when its eligible cash after the proposal's actions (the desk's reserve
+       * figure, in the cash line's currency) is below the reserve, or null: the household's cash can cover the
+       * withdrawal while that account can't hold it, and the desk then blocks approval.
+       */
+      reserveAccount: { accountName: string; currency: CurrencyCode; reserve: number; available: number; short: number } | null;
       /** The proposed allocation before and after the withdrawal is taken from cash, or how much cash it lacks. */
       after: { ok: true; total: number; rows: LiquidityAfterRow[] } | { ok: false; cashShort: number };
     };
@@ -122,6 +128,13 @@ export function liquidityPlan(input: {
       }),
     };
 
+  const held = draft.liquidity && scope.has(draft.liquidity.accountId) ? desk.reserves.find((r) => r.accountId === draft.liquidity!.accountId) : undefined;
+  const cur = held?.currency ?? held?.reserveCurrency ?? null;
+  const reserveAccount =
+    held && cur && held.reserve > 0 && held.available != null && held.available + 0.005 < held.reserve
+      ? { accountName: held.accountName, currency: cur, reserve: held.reserve, available: held.available, short: held.reserve - held.available }
+      : null;
+
   return {
     status: "planned",
     withdrawal: { amount: need.amount, currency: need.currency, timing: need.timing, timingLabel: TIMING_LABEL[need.timing], reporting: due, near: NEAR.includes(need.timing), rate: w.rate },
@@ -130,6 +143,7 @@ export function liquidityPlan(input: {
     proposedCash: { amount: proposedCash, shortfall: short(proposedCash) },
     reserved: { amount: reserved, shortfall: reserved == null ? null : short(reserved) },
     confirmation: liquidityConfirmation(client, accounts, draft, holdings),
+    reserveAccount,
     after,
   };
 }
@@ -152,7 +166,14 @@ export function liquidityMessage(p: LiquidityPlan): string {
     parts.push(t.shortfall > 0 ? `The ${t.pct}% cash target comes to ${money(t.amount, cur)}, ${money(t.shortfall, cur)} less.` : `The ${t.pct}% cash target comes to ${money(t.amount, cur)}, enough to cover it.`);
   } else parts.push(`The proposal holds ${money(p.proposedCash.amount, cur)} in cash${p.proposedCash.shortfall > 0 ? `, ${money(p.proposedCash.shortfall, cur)} less` : ""}.`);
   if (!w.near) parts.push("It is more than three years away, so no reserve is asked for.");
-  else if (p.confirmation === "confirmed") parts.push("You confirmed the reserve for it.");
+  else if (p.confirmation === "confirmed") {
+    parts.push("You confirmed the reserve for it.");
+    const a = p.reserveAccount;
+    if (a)
+      parts.push(
+        `${a.accountName}'s eligible cash is ${money(a.available, a.currency)}, ${money(a.short, a.currency)} below the ${money(a.reserve, a.currency)} reserve kept there, so the proposal can't be approved until it raises that cash in ${a.accountName} or the reserve changes.`
+      );
+  }
   else if (p.confirmation === "stale") parts.push("The withdrawal or the reserve changed after you confirmed it; confirm it again.");
   else parts.push("Confirm the reserve, the account it comes from and the timing.");
   return parts.join(" ");

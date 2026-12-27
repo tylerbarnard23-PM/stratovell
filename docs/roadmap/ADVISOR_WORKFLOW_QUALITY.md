@@ -100,3 +100,14 @@ New household from statement upload, and an existing household with issued versi
 and phone: the 60/35/5 scenario, the unresolved $250,000 withdrawal, a revised liquidity scenario, Microsoft Keep,
 an unsuccessful Claude submission, its correction, approval, both documents and Stop sharing. Clicks, repeat visits and
 recovery steps are measured; failures and limitations are recorded as found, and test facts are never changed to pass.
+
+## PR 2 follow-up: the reserve's own account (integrated acceptance, 27 Dec)
+
+- **Found.** In the existing-household run the revised $150,000 withdrawal was covered by the 5% target across the
+  household, and the advisor confirmed it as a reserve in the joint account, whose eligible cash after the proposal's
+  actions was $96,400. Prepare said "enough to cover it" and "You confirmed the reserve for it"; the gap first appeared
+  when Approve version refused ("eligible cash USD 96,400 is below its USD 150,000 reserve").
+- **Ruling.** Prepare states the confirmed account's own figure from the desk's reserve check (`reserveAccount`: account,
+  eligible cash, reserve, gap, in the cash line's currency) and that the proposal can't be approved until that cash is
+  raised there or the reserve changes. Display only: no new calculation, nothing sold, no gate moved, nothing persisted.
+  Cost if wrong: a stale sentence beside a reserve whose cash is unknown is impossible, since unknown cash states nothing.
