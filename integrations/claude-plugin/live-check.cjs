@@ -16,14 +16,20 @@ const { execFileSync } = require("node:child_process");
  * Where the API calls go. Codex on e013605: a hosted origin is used exactly as configured; only an isolated
  * `*.localhost` test origin (which the cloud proxy can't resolve) is called on the loopback address, port kept.
  */
+// Codex on dc89492: the one canonical origin (scheme, host and port, no path or trailing slash) used for browser URLs
+// and the OAuth resource parameter, which the connector accepts only as <origin>/api/mcp.
+function canonicalOrigin(origin) {
+  return new URL(origin).origin;
+}
+
 function apiBase(origin) {
-  const u = new URL(origin);
+  const u = new URL(canonicalOrigin(origin));
   if (u.hostname === "localhost" || u.hostname.endsWith(".localhost")) u.hostname = "127.0.0.1";
   return u.origin;
 }
-module.exports = { apiBase };
+module.exports = { apiBase, canonicalOrigin };
 
-const O = process.env.ORIGIN;
+const O = process.env.ORIGIN ? canonicalOrigin(process.env.ORIGIN) : undefined;
 const CB = "https://claude.ai/api/mcp/auth_callback";
 const zips = process.argv.slice(2);
 const api = async (p, init = {}) => {

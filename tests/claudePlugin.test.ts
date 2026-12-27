@@ -238,3 +238,21 @@ describe("Codex on e013605: the live check calls the deployment it was given", (
     expect(apiBase?.("http://localhost:3000")).toBe("http://127.0.0.1:3000");
   });
 });
+
+describe("Codex on dc89492: one canonical origin for the browser and the resource parameter", () => {
+  const { canonicalOrigin, apiBase } = liveCheck as { canonicalOrigin?: (o: string) => string; apiBase?: (o: string) => string };
+  it("a trailing slash or path is dropped, so the resource is <origin>/api/mcp that the connector accepts", () => {
+    expect(canonicalOrigin?.("https://atlas-proposal-engine.vercel.app/")).toBe("https://atlas-proposal-engine.vercel.app");
+    expect(`${canonicalOrigin?.("https://stratovell.vercel.app//")}/api/mcp`).toBe("https://stratovell.vercel.app/api/mcp");
+    expect(canonicalOrigin?.("http://c5.localhost:3480/")).toBe("http://c5.localhost:3480");
+  });
+  it("the loopback override stays separate: the browser keeps the *.localhost name", () => {
+    expect(canonicalOrigin?.("http://c5.localhost:3480")).toBe("http://c5.localhost:3480");
+    expect(apiBase?.("http://c5.localhost:3480/")).toBe("http://127.0.0.1:3480");
+  });
+  it("the script builds browser URLs and resources only from the canonical origin", async () => {
+    const src = (await import("node:fs")).readFileSync("integrations/claude-plugin/live-check.cjs", "utf8");
+    expect(src).not.toMatch(/\$\{process\.env\.ORIGIN\}|const O = process\.env\.ORIGIN;/);
+    expect(src).toMatch(/canonicalOrigin\(process\.env\.ORIGIN\)/);
+  });
+});
