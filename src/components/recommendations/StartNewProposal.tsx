@@ -65,6 +65,15 @@ export function keepDraftsChoice(o: NewProposalOffer): { checkbox: boolean; canc
   return { checkbox, cancelLabel: o.drafts > 0 && o.count === 0 ? "Keep working on them" : "Cancel" };
 }
 
+/**
+ * Codex on 78b5b6e: the tick counts only while the checkbox is offered. After a successful preparation only earlier
+ * drafts remain and the checkbox is hidden, so a tick from before is never sent (the plan would refuse it, and the
+ * advisor couldn't clear it).
+ */
+export function keepDraftsFor(o: NewProposalOffer, chosen: boolean): boolean {
+  return chosen && keepDraftsChoice(o).checkbox;
+}
+
 /** The store call, as a button with its consequence stated; used on its own (toolbar) and inside Approve version. */
 export function StartNewProposalButton({
   onStarted,
@@ -119,17 +128,24 @@ export function StartNewProposal({ onStarted, variant = "secondary" }: { onStart
     const u = new URL(window.location.href);
     u.searchParams.delete("next");
     window.history.replaceState(window.history.state, "", u.pathname + u.search + u.hash);
-    if (offered) setOpen(true);
+    if (offered) {
+      setKeepDrafts(false);
+      setOpen(true);
+    }
   }, [asked, offered]);
   if (!offer) return null;
   const choice = keepDraftsChoice(offer);
+  const keep = keepDraftsFor(offer, keepDrafts);
   const close = () => {
     setOpen(false);
     trigger.current?.focus();
   };
   return (
     <>
-      <Button ref={trigger} variant={variant} onClick={() => setOpen(true)} iconLeft={<FilePlus2 className="h-4 w-4" />} data-testid="start-new-proposal-open">
+      <Button ref={trigger} variant={variant} onClick={() => {
+          setKeepDrafts(false);
+          setOpen(true);
+        }} iconLeft={<FilePlus2 className="h-4 w-4" />} data-testid="start-new-proposal-open">
         Prepare the next proposal
       </Button>
       {open && (
@@ -138,7 +154,7 @@ export function StartNewProposal({ onStarted, variant = "secondary" }: { onStart
             Prepare the next proposal?
           </h2>
           <p className="mt-2 text-[14px] text-ink-700" data-testid="start-new-proposal-consequence">
-            {newProposalConsequence(offer, keepDrafts)}
+            {newProposalConsequence(offer, keep)}
           </p>
           {choice.checkbox && (
             <label className="mt-3 flex items-start gap-2 text-[13px] text-ink-800">
@@ -153,7 +169,7 @@ export function StartNewProposal({ onStarted, variant = "secondary" }: { onStart
             </Button>
             <StartNewProposalButton
               variant="primary"
-              reuseDrafts={keepDrafts}
+              reuseDrafts={keep}
               testId="start-new-proposal-confirm"
               onStarted={(r) => {
                 setOpen(false);

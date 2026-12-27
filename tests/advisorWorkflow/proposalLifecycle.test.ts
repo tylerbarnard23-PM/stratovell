@@ -226,3 +226,21 @@ describe("PR 1: after starting a new proposal, status and the next step describe
     expect(proposalStatus(back)).toBe("Changed since approval");
   });
 });
+
+describe("PR 1 (Codex on 78b5b6e): a keep-drafts choice never outlives the checkbox that offered it", () => {
+  it("a choice made earlier is ignored once the checkbox is no longer offered", () => {
+    // After a successful preparation only earlier drafts remain, so the checkbox is hidden; the earlier tick must not
+    // still be sent as reuseDrafts, which the plan refuses and the advisor could not clear.
+    expect(m.keepDraftsFor({ count: 0, version: 1, drafts: 4 }, true)).toBe(false);
+    expect(m.keepDraftsFor({ count: 3, version: 1, drafts: 4 }, true)).toBe(true);
+    expect(m.keepDraftsFor({ count: 3, version: 1, drafts: 4 }, false)).toBe(false);
+    expect(m.keepDraftsFor({ count: 3, version: 1, drafts: 0 }, true)).toBe(false);
+  });
+  it("the dialog sends and describes only the offered choice, and each opening starts unticked", async () => {
+    const src = (await import("node:fs")).readFileSync("src/components/recommendations/StartNewProposal.tsx", "utf8");
+    expect(src).toMatch(/const keep = keepDraftsFor\(offer, keepDrafts\)/);
+    expect(src).toMatch(/reuseDrafts=\{keep\}/);
+    expect(src).toMatch(/newProposalConsequence\(offer, keep\)/);
+    expect(src).toMatch(/setKeepDrafts\(false\);\s*setOpen\(true\)/);
+  });
+});
