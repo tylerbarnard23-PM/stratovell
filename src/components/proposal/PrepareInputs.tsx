@@ -7,6 +7,7 @@ import { useNormalizedHoldings } from "@/hooks/useNormalizedHoldings";
 import { prepareInputs } from "@/engines/prepareInputs";
 import { eligibleCashFunding } from "@/engines/statementSuggestions";
 import { EligibleCashSuggestion } from "@/components/desk/EligibleCashSuggestion";
+import { LiquidityReserve } from "@/components/proposal/LiquidityReserve";
 import { sectionHref } from "@/lib/legacyRoutes";
 import { TAX_TREATMENT_LABEL, costBasisMissingIds, taxTreatmentStatus, taxTreatmentSuggestion } from "@/engines/taxFacts";
 import { Button } from "@/components/ui/Button";
@@ -89,6 +90,7 @@ export function PrepareInputs({ extra }: { extra?: React.ReactNode }) {
             </ul>
           )}
         </dd>
+        <LiquidityReserve />
         {missingBasis > 0 && (
           <>
             <dt className="font-medium text-warning-700">Cost basis</dt>

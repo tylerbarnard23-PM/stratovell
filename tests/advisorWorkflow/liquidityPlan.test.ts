@@ -1,0 +1,190 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { load, store, type M } from "../support/allocationFixture";
+import { household, IRA } from "../support/okaforTwoAccounts";
+import { OKAFOR_ACC, CASH_ID } from "../support/okaforFixture";
+
+vi.mock("zustand", async (orig) => ({ ...(await orig<typeof import("zustand")>()), create: (await import("../support/liveStore")).liveCreate }));
+
+// docs/roadmap/ADVISOR_WORKFLOW_QUALITY.md, PR 2: the genuine walkthrough (24 Dec) recorded a $250,000 withdrawal within
+// one year, and Prepare didn't say that the advisor's 5% cash target came to less than that. The reviewed withdrawal is
+// now compared, through the shared desk and FX engines, with the target cash, the proposed cash and the reserves the
+// advisor confirmed. The advisor confirms the reserve, its account, the timing and any assumptions; the reserve is the
+// existing account funding rule. Allocations before and after the withdrawal are shown apart. Nothing proposes a trade,
+// changes a target or scores anything. Fictional Okafor data.
+
+const T0 = new Date("2026-12-27T12:00:00Z");
+let m: M & Awaited<ReturnType<typeof extra>>;
+async function extra() {
+  return { ...(await import("@/engines/liquidityPlan")), ...(await import("@/engines/shareChecks")) };
+}
+beforeEach(async () => {
+  vi.resetModules();
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(T0);
+  m = { ...(await load()), ...(await extra()) };
+});
+afterEach(() => vi.useRealTimers());
+
+function withdrawal(amount: number, timing: "within_1_year" | "1_to_3_years" | "over_3_years" = "within_1_year") {
+  store(m).setDiscoveryAnswer("liquidity", { need: "planned", amount, currency: "USD", timing });
+  store(m).recordDiscoveryReview();
+}
+function desk() {
+  const s = store(m);
+  return m.evaluateDesk({ holdings: m.normalizeHoldings(s.holdings, s.fxRates, "USD"), accounts: s.accounts, recommendations: s.recommendations, draft: s.workingDraft, fx: { reportingCurrency: "USD", rates: s.fxRates }, view: "draft" });
+}
+function plan() {
+  const s = store(m);
+  return m.liquidityPlan({ client: s.client, accounts: s.accounts, draft: s.workingDraft, fxRates: s.fxRates, desk: desk() });
+}
+const cashOf = (accountId: string) => store(m).holdings.find((h) => h.accountId === accountId && h.assetClass === "cash")!;
+function confirmFunding(accountId: string) {
+  const h = cashOf(accountId);
+  store(m).setAccountFunding(accountId, { cashHoldingId: h.id, reserve: 0, reserveCurrency: "USD" });
+}
+
+describe("PR 2: the reviewed withdrawal against the proposal's cash", () => {
+  it("shows the shortfall of a $250,000 withdrawal within a year against the 5% cash target", () => {
+    household(m);
+    withdrawal(250_000);
+    const d = desk();
+    const p = plan();
+    expect(p.status).toBe("planned");
+    if (p.status !== "planned") return;
+    expect(p.withdrawal).toMatchObject({ amount: 250_000, currency: "USD", timing: "within_1_year", reporting: 250_000, near: true });
+    const target = 0.05 * d.totals.proposed;
+    expect(p.targetCash!.pct).toBe(5);
+    expect(p.targetCash!.amount).toBeCloseTo(target, 2);
+    expect(p.targetCash!.shortfall).toBeCloseTo(250_000 - target, 2);
+    expect(p.targetCash!.shortfall).toBeGreaterThan(40_000);
+    // No reserve is confirmed yet: the whole withdrawal is uncovered by a reserve.
+    expect(p.reserved).toMatchObject({ amount: 0, shortfall: 250_000 });
+    expect(p.confirmation).toBe("unconfirmed");
+    expect(m.liquidityMessage(p)).toMatch(/^A \$250,000 withdrawal is planned within 1 year\. The 5% cash target comes to \$[\d,]+, \$[\d,]+ less\./);
+  });
+
+  it("shows the allocation after the withdrawal apart from before, and says when the proposed cash can't cover it", () => {
+    household(m);
+    withdrawal(250_000);
+    const short = plan();
+    if (short.status !== "planned") throw new Error("planned");
+    const proposedCash = desk().rows.find((r) => r.assetClass === "cash")!.proposed;
+    expect(proposedCash).toBeLessThan(250_000);
+    expect(short.after).toEqual({ ok: false, cashShort: 250_000 - proposedCash });
+
+    // A deliberately revised scenario: $100,000 the proposed cash can cover.
+    withdrawal(100_000);
+    const p = plan();
+    if (p.status !== "planned" || !p.after.ok) throw new Error("after");
+    const d = desk();
+    expect(p.after.total).toBeCloseTo(d.totals.proposed - 100_000, 2);
+    const cash = p.after.rows.find((r) => r.assetClass === "cash")!;
+    expect(cash.beforePct).toBeCloseTo(d.rows.find((r) => r.assetClass === "cash")!.proposedPct!, 6);
+    expect(cash.afterPct).toBeCloseTo(((proposedCash - 100_000) / (d.totals.proposed - 100_000)) * 100, 6);
+    expect(p.after.rows.reduce((n, r) => n + r.afterPct, 0)).toBeCloseTo(100, 6);
+  });
+
+  it("a withdrawal more than three years away is shown but asks for no reserve", () => {
+    household(m);
+    withdrawal(250_000, "over_3_years");
+    const p = plan();
+    expect(p).toMatchObject({ status: "planned", withdrawal: { near: false } });
+    expect(m.liquidityConfirmation(store(m).client, store(m).accounts, store(m).workingDraft)).toBe("not_needed");
+  });
+
+  it("reads only a reviewed answer, and nothing when no withdrawal is planned", () => {
+    household(m);
+    expect(plan().status).toBe("none");
+    store(m).setDiscoveryAnswer("liquidity", { need: "planned", amount: 250_000, currency: "USD", timing: "within_1_year" });
+    expect(plan()).toMatchObject({ status: "unreviewed" });
+  });
+});
+
+describe("PR 2: the advisor confirms the reserve on the existing funding rule", () => {
+  it("writes the reserve to the chosen account's funding rule and records the confirmation, creating no trade", () => {
+    household(m);
+    withdrawal(250_000);
+    const before = { recs: store(m).recommendations.length, targets: { ...store(m).workingDraft.targets } };
+    expect(store(m).confirmLiquidityReserve({ accountId: OKAFOR_ACC, reserve: 250_000, assumptions: "Paid from the joint account; fictional." })).toMatchObject({
+      ok: false,
+      reason: expect.stringMatching(/eligible cash/i),
+    });
+    confirmFunding(OKAFOR_ACC);
+    expect(store(m).confirmLiquidityReserve({ accountId: OKAFOR_ACC, reserve: 250_000, assumptions: "Paid from the joint account; fictional." })).toEqual({ ok: true });
+    const acc = store(m).accounts.find((a) => a.id === OKAFOR_ACC)!;
+    expect(acc.funding).toEqual({ cashHoldingId: CASH_ID, reserve: 250_000, reserveCurrency: "USD" });
+    expect(store(m).workingDraft.liquidity).toMatchObject({ accountId: OKAFOR_ACC, reserve: 250_000, currency: "USD", timing: "within_1_year", assumptions: "Paid from the joint account; fictional.", confirmedAt: T0.toISOString() });
+    expect(store(m).recommendations.length).toBe(before.recs);
+    expect(store(m).workingDraft.targets).toEqual(before.targets);
+
+    const p = plan();
+    if (p.status !== "planned") throw new Error("planned");
+    expect(p.confirmation).toBe("confirmed");
+    expect(p.reserved).toMatchObject({ amount: 250_000, shortfall: 0 });
+    // The desk's own reserve check now reads the confirmed reserve.
+    expect(desk().reserves.find((r) => r.accountId === OKAFOR_ACC)).toMatchObject({ reserve: 250_000, reserveCurrency: "USD" });
+  });
+
+  it("asks again when the withdrawal answer changes, or the account's reserve is changed elsewhere", () => {
+    household(m);
+    withdrawal(250_000);
+    confirmFunding(IRA);
+    store(m).confirmLiquidityReserve({ accountId: IRA, reserve: 250_000 });
+    expect(m.liquidityConfirmation(store(m).client, store(m).accounts, store(m).workingDraft)).toBe("confirmed");
+    withdrawal(150_000);
+    expect(m.liquidityConfirmation(store(m).client, store(m).accounts, store(m).workingDraft)).toBe("stale");
+    store(m).confirmLiquidityReserve({ accountId: IRA, reserve: 150_000 });
+    expect(m.liquidityConfirmation(store(m).client, store(m).accounts, store(m).workingDraft)).toBe("confirmed");
+    const h = cashOf(IRA);
+    store(m).setAccountFunding(IRA, { cashHoldingId: h.id, reserve: 0, reserveCurrency: "USD" });
+    expect(m.liquidityConfirmation(store(m).client, store(m).accounts, store(m).workingDraft)).toBe("stale");
+  });
+
+  it("refuses a negative reserve or an account outside the proposal", () => {
+    household(m);
+    withdrawal(250_000);
+    confirmFunding(OKAFOR_ACC);
+    expect(store(m).confirmLiquidityReserve({ accountId: OKAFOR_ACC, reserve: -1 })).toMatchObject({ ok: false });
+    store(m).setDraftScope([IRA]);
+    expect(store(m).confirmLiquidityReserve({ accountId: OKAFOR_ACC, reserve: 250_000 })).toMatchObject({ ok: false, reason: expect.stringMatching(/not in this proposal/i) });
+    expect(store(m).workingDraft.liquidity).toBeUndefined();
+  });
+
+  it("before sharing, an optional check asks for the reserve while a near withdrawal is unconfirmed", () => {
+    household(m);
+    withdrawal(250_000);
+    const check = () => m.shareChecks(store(m) as never, { now: T0 }).find((c) => c.id === "liquidity_reserve");
+    expect(check()).toMatchObject({ level: "optional", title: "A $250,000 withdrawal within 1 year has no confirmed reserve", action: "Confirm the reserve" });
+    confirmFunding(OKAFOR_ACC);
+    store(m).confirmLiquidityReserve({ accountId: OKAFOR_ACC, reserve: 250_000 });
+    expect(check()).toBeUndefined();
+  });
+
+  it("a backup keeps the confirmation, and a workspace without one exports no new field", () => {
+    household(m);
+    const s0 = store(m) as never as Parameters<typeof m.exportBackup>[0] & { disclosures: { id: string }[] };
+    const ids = s0.disclosures.map((d) => d.id);
+    const plain = m.exportBackup(s0, T0, { disclosureIds: ids });
+    expect(plain.ok && "liquidity" in plain.backup.engagement.workingDraft).toBe(false);
+    withdrawal(250_000);
+    confirmFunding(OKAFOR_ACC);
+    store(m).confirmLiquidityReserve({ accountId: OKAFOR_ACC, reserve: 250_000, assumptions: "Fictional." });
+    const out = m.exportBackup(store(m) as never, T0, { disclosureIds: ids });
+    if (!out.ok) throw new Error(out.errors.join("; "));
+    const parsed = m.parseBackup(out.text, { disclosureIds: ids });
+    if (!parsed.ok) throw new Error(parsed.errors.join("; "));
+    const restored = parsed.backup.engagement.workingDraft as { liquidity?: unknown };
+    expect(restored.liquidity).toMatchObject({ accountId: OKAFOR_ACC, reserve: 250_000, currency: "USD", assumptions: "Fictional." });
+  });
+
+  it("the assumptions note never leaves the browser: not in the in-app Claude request or a share", async () => {
+    household(m);
+    withdrawal(250_000);
+    confirmFunding(OKAFOR_ACC);
+    store(m).confirmLiquidityReserve({ accountId: OKAFOR_ACC, reserve: 250_000, assumptions: "PRIVATE-NOTE-fictional" });
+    const { copilotSnapshot } = await import("@/copilot/request");
+    expect(JSON.stringify(copilotSnapshot(store(m) as never))).not.toContain("PRIVATE-NOTE");
+    // The reserve itself is on the funding rule, which Claude already reads.
+    expect(JSON.stringify(copilotSnapshot(store(m) as never))).toContain('"reserve":250000');
+  });
+});

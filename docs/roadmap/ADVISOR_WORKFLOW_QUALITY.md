@@ -73,8 +73,12 @@ exposure, look-through, income and fees "not available" when unsupported. No GIC
 ## 3. Contract impact
 
 - **Persisted state.** `STORE_VERSION` stays 13. PR 2 writes the existing `fundingRule` and adds one optional,
-  additive field on the working draft (`liquidityPlan`: answer hash, account, reserve, currency, confirmedAt,
-  assumptions); absent means none, older builds ignore it. The backup schema accepts it (optional), restore keeps it.
+  additive field on the working draft (`liquidity`: answer hash, account, reserve, currency, timing, confirmedAt,
+  assumptions); absent means none. Older builds ignore it in browser storage. The v13 backup schema accepts it
+  (optional) and restore keeps it; a workspace without a confirmation exports exactly as before. Rollback cost, as with
+  `listName`: a backup that carries a confirmation is refused by an older build (`Unrecognized key`), and nothing changes.
+  The confirmation and its assumptions note are not shared with Claude (connector or in-app request); the reserve is,
+  as before, on the account's funding rule.
   PR 1 changes no stored shape. PR 5 adds a frozen layout marker to new snapshots only (part of their fingerprint, like
   `clientWording`); older snapshots are untouched.
 - **Financial integrity.** All figures come from the shared evaluator, desk, FX and exposure engines; the liquidity

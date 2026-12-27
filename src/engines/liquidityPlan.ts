@@ -1,0 +1,151 @@
+import type { Account, AssetClass, ClientProfile, CurrencyCode, FxRate, LiquidityConfirmation, WorkingDraft } from "@/domain/types";
+import { answerHash, answerValue, questionStatus, TIMING_LABEL } from "./clientDiscovery";
+import { resolveFxRate } from "./currencyEngine";
+import { scopeAccountIds, type DeskResult } from "./allocationDesk";
+
+// docs/roadmap/ADVISOR_WORKFLOW_QUALITY.md, PR 2: the reviewed planned withdrawal set against the working proposal's
+// cash. Every figure comes from the shared desk evaluation (target, proposed cash, reserves after the proposal's
+// actions) and the FX engine; this file only compares them. The reserve the advisor confirms is the account's existing
+// funding rule, so the desk and the engine enforce it as any reserve. Nothing here proposes a trade, changes a target or
+// scores anything.
+
+type Timing = LiquidityConfirmation["timing"];
+
+export interface LiquidityAfterRow {
+  assetClass: AssetClass;
+  label: string;
+  beforePct: number;
+  afterPct: number;
+}
+
+export type LiquidityPlan =
+  | { status: "none" }
+  | { status: "unreviewed"; reason: string }
+  | { status: "unusable"; reason: string }
+  | {
+      status: "planned";
+      withdrawal: { amount: number; currency: CurrencyCode; timing: Timing; timingLabel: string; reporting: number; near: boolean; rate: { pair: string; rate: number; asOf: string } | null };
+      reportingCurrency: CurrencyCode;
+      /** The advisor's cash target applied to the proposed scope, and how far it falls short of the withdrawal (0 when it covers it). */
+      targetCash: { pct: number; amount: number; shortfall: number } | null;
+      /** The proposal's cash after its actions (reporting currency). */
+      proposedCash: { amount: number; shortfall: number };
+      /** Reserves on the in-scope accounts' funding rules, in the reporting currency; null when one can't be converted. */
+      reserved: { amount: number | null; shortfall: number | null };
+      confirmation: LiquidityConfirmationStatus;
+      /** The proposed allocation before and after the withdrawal is taken from cash, or how much cash it lacks. */
+      after: { ok: true; total: number; rows: LiquidityAfterRow[] } | { ok: false; cashShort: number };
+    };
+
+export type LiquidityConfirmationStatus = "not_needed" | "unconfirmed" | "confirmed" | "stale";
+
+const NEAR: Timing[] = ["within_1_year", "1_to_3_years"];
+
+/** The reviewed withdrawal answer, or why it can't be used. */
+function reviewedNeed(client: ClientProfile): { ok: true; amount: number; currency: CurrencyCode; timing: Timing } | { ok: false; plan: LiquidityPlan } {
+  const l = answerValue(client, "liquidity");
+  if (!l || l.need !== "planned") return { ok: false, plan: { status: "none" } };
+  const status = questionStatus(client, "liquidity");
+  if (status !== "reviewed") return { ok: false, plan: { status: "unreviewed", reason: status === "review_stale" ? "The withdrawal answer changed after your review." : "The withdrawal answer isn't reviewed yet." } };
+  if (l.amount == null || !Number.isFinite(l.amount) || l.amount <= 0) return { ok: false, plan: { status: "unusable", reason: "The withdrawal amount isn't recorded." } };
+  if (!l.currency) return { ok: false, plan: { status: "unusable", reason: "The withdrawal currency isn't recorded." } };
+  if (!l.timing) return { ok: false, plan: { status: "unusable", reason: "The withdrawal timing isn't recorded." } };
+  return { ok: true, amount: l.amount, currency: l.currency, timing: l.timing };
+}
+
+/**
+ * Whether the advisor's confirmed reserve still matches: the same reviewed answer, and the account's funding rule still
+ * holds the reserve that was confirmed. A withdrawal more than three years away asks for none.
+ */
+export function liquidityConfirmation(client: ClientProfile, accounts: Account[], draft: Pick<WorkingDraft, "liquidity">): LiquidityConfirmationStatus {
+  const need = reviewedNeed(client);
+  if (!need.ok || !NEAR.includes(need.timing)) return "not_needed";
+  const c = draft.liquidity;
+  if (!c) return "unconfirmed";
+  const funding = accounts.find((a) => a.id === c.accountId)?.funding;
+  const same = c.answerHash === answerHash(client, "liquidity") && c.timing === need.timing && !!funding && funding.reserve === c.reserve && funding.reserveCurrency === c.currency;
+  return same ? "confirmed" : "stale";
+}
+
+function toReporting(amount: number, from: CurrencyCode, to: CurrencyCode, rates: FxRate[]) {
+  if (from === to) return { value: amount, rate: null };
+  const r = resolveFxRate(rates, from, to);
+  return r ? { value: amount * r.rate, rate: { pair: `${from}→${to}`, rate: r.rate, asOf: r.asOf.slice(0, 10) } } : null;
+}
+
+export function liquidityPlan(input: {
+  client: ClientProfile;
+  accounts: Account[];
+  draft: WorkingDraft;
+  fxRates: FxRate[];
+  desk: Pick<DeskResult, "reportingCurrency" | "rows" | "totals" | "reserves">;
+}): LiquidityPlan {
+  const { client, accounts, draft, fxRates, desk } = input;
+  const need = reviewedNeed(client);
+  if (!need.ok) return need.plan;
+  const to = desk.reportingCurrency;
+  const w = toReporting(need.amount, need.currency, to, fxRates);
+  if (!w) return { status: "unusable", reason: `There is no ${need.currency}→${to} rate to compare the withdrawal with the proposal.` };
+  const due = w.value;
+  const total = desk.totals.proposed;
+  const cashRow = desk.rows.find((r) => r.assetClass === "cash");
+  const proposedCash = cashRow?.proposed ?? 0;
+  const targetPct = typeof draft.targets.cash === "number" && Number.isFinite(draft.targets.cash) ? draft.targets.cash : null;
+  const short = (have: number) => Math.max(0, due - have);
+
+  const scope = new Set(scopeAccountIds(accounts, draft));
+  let reserved: number | null = 0;
+  for (const r of desk.reserves) {
+    if (!scope.has(r.accountId) || r.reserve === 0) continue;
+    const v = r.reserveCurrency ? toReporting(r.reserve, r.reserveCurrency, to, fxRates) : null;
+    reserved = v && reserved != null ? reserved + v.value : null;
+  }
+
+  let after: Extract<LiquidityPlan, { status: "planned" }>["after"];
+  const left = total - due;
+  if (proposedCash + 0.005 < due || left <= 0) after = { ok: false, cashShort: Math.max(0, due - proposedCash) };
+  else
+    after = {
+      ok: true,
+      total: left,
+      rows: desk.rows.map((r) => {
+        const amount = r.assetClass === "cash" ? r.proposed - due : r.proposed;
+        return { assetClass: r.assetClass, label: r.label, beforePct: r.proposedPct ?? 0, afterPct: (amount / left) * 100 };
+      }),
+    };
+
+  return {
+    status: "planned",
+    withdrawal: { amount: need.amount, currency: need.currency, timing: need.timing, timingLabel: TIMING_LABEL[need.timing], reporting: due, near: NEAR.includes(need.timing), rate: w.rate },
+    reportingCurrency: to,
+    targetCash: targetPct == null ? null : { pct: targetPct, amount: (targetPct / 100) * total, shortfall: short((targetPct / 100) * total) },
+    proposedCash: { amount: proposedCash, shortfall: short(proposedCash) },
+    reserved: { amount: reserved, shortfall: reserved == null ? null : short(reserved) },
+    confirmation: liquidityConfirmation(client, accounts, draft),
+    after,
+  };
+}
+
+/** "$250,000" in US dollars, "EUR 250,000" otherwise (whole units: these are comparisons, not ledger figures). */
+export function money(n: number, currency: CurrencyCode): string {
+  const v = Math.round(n).toLocaleString("en-US");
+  return currency === "USD" ? `$${v}` : `${currency} ${v}`;
+}
+
+/** The plan in one or two sentences, for Prepare and the share check. */
+export function liquidityMessage(p: LiquidityPlan): string {
+  if (p.status === "none") return "No withdrawal is planned.";
+  if (p.status !== "planned") return p.reason;
+  const w = p.withdrawal;
+  const cur = p.reportingCurrency;
+  const parts = [`A ${money(w.amount, w.currency)} withdrawal is planned ${w.timingLabel}.`];
+  if (p.targetCash) {
+    const t = p.targetCash;
+    parts.push(t.shortfall > 0 ? `The ${t.pct}% cash target comes to ${money(t.amount, cur)}, ${money(t.shortfall, cur)} less.` : `The ${t.pct}% cash target comes to ${money(t.amount, cur)}, enough to cover it.`);
+  } else parts.push(`The proposal holds ${money(p.proposedCash.amount, cur)} in cash${p.proposedCash.shortfall > 0 ? `, ${money(p.proposedCash.shortfall, cur)} less` : ""}.`);
+  if (!w.near) parts.push("It is more than three years away, so no reserve is asked for.");
+  else if (p.confirmation === "confirmed") parts.push("You confirmed the reserve for it.");
+  else if (p.confirmation === "stale") parts.push("The withdrawal or the reserve changed after you confirmed it; confirm it again.");
+  else parts.push("Confirm the reserve, the account it comes from and the timing.");
+  return parts.join(" ");
+}

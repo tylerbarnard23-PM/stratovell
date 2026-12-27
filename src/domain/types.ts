@@ -1498,8 +1498,25 @@ export interface WorkingDraft {
   inputBasis: DraftInputBasis | null;
   /** D2a: the model revision this alternative is pinned to, or null. Newer revisions are never followed automatically. */
   model?: { id: string; revision: number } | null;
+  /** ADVISOR_WORKFLOW_QUALITY.md PR 2: the advisor's confirmation of the reserve for a planned withdrawal. Absent: none. */
+  liquidity?: LiquidityConfirmation;
   createdAt: string;
   updatedAt: string;
+}
+
+/**
+ * The advisor's confirmation that a planned withdrawal is covered by a reserve: which reviewed answer it confirms, the
+ * account whose funding rule holds the reserve (the reserve itself lives on that rule, in its cash line's currency),
+ * the timing and any assumptions. A confirmation, not a calculation: the desk enforces the reserve as any other.
+ */
+export interface LiquidityConfirmation {
+  answerHash: string;
+  accountId: string;
+  reserve: number;
+  currency: CurrencyCode;
+  timing: "within_1_year" | "1_to_3_years" | "over_3_years";
+  assumptions?: string;
+  confirmedAt: string;
 }
 
 export interface Proposal {
