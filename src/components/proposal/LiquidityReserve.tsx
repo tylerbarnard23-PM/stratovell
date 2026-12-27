@@ -34,7 +34,7 @@ export function LiquidityReserve() {
   const leftOver = plan.status === "none" || plan.status === "planned" ? plan.leftOver : undefined;
   if (plan.status === "none" && !leftOver) return null;
   const funding = plan.status === "planned" ? plan.funding : null;
-  const warn = !!leftOver || plan.status !== "planned" || (plan.withdrawal.near && (plan.confirmation !== "confirmed" || funding?.state === "short" || (funding?.state === "partial" && !funding.noted)));
+  const warn = !!leftOver || plan.status !== "planned" || (plan.withdrawal.near && (plan.confirmation !== "confirmed" || funding?.state === "short" || funding?.state === "unchecked" || (funding?.state === "partial" && !funding.noted)));
   return (
     <>
       <dt id="liquidity" className={cn("scroll-mt-24 font-medium", warn ? "text-warning-700" : "text-ink-800")}>

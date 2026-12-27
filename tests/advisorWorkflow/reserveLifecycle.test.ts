@@ -154,6 +154,58 @@ describe("C2 item 5: the reserve lifecycle never erases the advisor's own reserv
     expect(store(m).workingDraft.liquidity).toMatchObject({ accountId: IRA, reserve: 50_000 });
   });
 
+  // Codex on 886994f (P2): alternatives share each account's funding rule. A reserve released (or kept as the account's
+  // own) in one alternative must not be released again from another's copy of the confirmation.
+  it("a reserve released in one alternative can't be released again from another: the advisor's own reserve stays", () => {
+    own(IRA, 20_000);
+    withdrawal(50_000);
+    confirm(IRA, 50_000);
+    const first = store(m).workingDraft.id;
+    store(m).duplicateDraft("Alternative B");
+    expect(store(m).workingDraft.liquidity).toMatchObject({ accountId: IRA, reserve: 50_000 });
+    withdrawal(null);
+    expect(store(m).releaseLiquidityReserve({ keep: false })).toEqual({ ok: true });
+    expect(reserveOf(IRA)).toBe(20_000);
+    store(m).setActiveDraft(first);
+    expect(store(m).workingDraft.id).toBe(first);
+    // The other alternative's copy no longer claims a withdrawal reserve the account doesn't hold.
+    expect(store(m).workingDraft.liquidity).toBeUndefined();
+    expect(status()).not.toBe("left_over");
+    expect(store(m).releaseLiquidityReserve({ keep: false }).ok).toBe(false);
+    expect(reserveOf(IRA)).toBe(20_000);
+  });
+
+  it("a reserve kept as the account's own in one alternative is not offered for release in another", () => {
+    withdrawal(50_000);
+    own(IRA, 0);
+    confirm(IRA, 50_000);
+    const first = store(m).workingDraft.id;
+    store(m).duplicateDraft("Alternative B");
+    withdrawal(null);
+    expect(store(m).releaseLiquidityReserve({ keep: true })).toEqual({ ok: true });
+    store(m).setActiveDraft(first);
+    expect(store(m).releaseLiquidityReserve({ keep: false }).ok).toBe(false);
+    expect(reserveOf(IRA)).toBe(50_000);
+  });
+
+  it("re-confirming a different reserve in one alternative asks the other to confirm again; an identical one stays", () => {
+    own(IRA, 20_000);
+    withdrawal(50_000);
+    confirm(IRA, 50_000);
+    const first = store(m).workingDraft.id;
+    store(m).duplicateDraft("Alternative B");
+    confirm(IRA, 50_000);
+    store(m).setActiveDraft(first);
+    expect(store(m).workingDraft.liquidity).toMatchObject({ accountId: IRA, reserve: 50_000 });
+    const second = store(m).alternatives.find((d) => d.name === "Alternative B")!.id;
+    store(m).setActiveDraft(second);
+    confirm(IRA, 40_000);
+    expect(reserveOf(IRA)).toBe(60_000);
+    store(m).setActiveDraft(first);
+    expect(store(m).workingDraft.liquidity).toBeUndefined();
+    expect(status()).toBe("unconfirmed");
+  });
+
   it("an unreviewed edit to the withdrawal answer releases nothing", () => {
     withdrawal(50_000);
     own(IRA, 0);
@@ -218,6 +270,32 @@ describe("C2 item 6: funded, partly funded and short are told apart", () => {
     const msg = m.liquidityMessage(plan());
     expect(msg).toContain("Partly funded: the $50,000 reserve in Okafor Rollover IRA covers part of the withdrawal; the other $30,000 relies on your funding note.");
     expect(review().steps).toEqual([]);
+  });
+
+  // Codex on 886994f (P2): a cash line that still resolves but can't be valued leaves availability unknown.
+  it("eligible cash that can't be valued is unresolved, never fully funded, and is a step before approval", () => {
+    withdrawal(50_000);
+    own(IRA, 0);
+    confirm(IRA, 50_000);
+    const d = desk();
+    const unvalued = { ...d, reserves: d.reserves.map((r) => (r.accountId === IRA ? { ...r, available: null } : r)) };
+    const s = store(m);
+    const p = m.liquidityPlan({ client: s.client, accounts: s.accounts, holdings: s.holdings, draft: s.workingDraft, fxRates: s.fxRates, desk: unvalued });
+    if (p.status !== "planned") throw new Error("planned");
+    expect(p.funding).toMatchObject({ state: "unchecked", accountName: "Okafor Rollover IRA", reserve: 50_000 });
+    const msg = m.liquidityMessage(p);
+    expect(msg).not.toMatch(/fully funded/);
+    expect(msg).toContain("Not confirmed as funded: Okafor Rollover IRA's eligible cash can't be valued, so whether it holds the $50,000 reserve can't be checked.");
+    const r = m.liquidityReview(p, unvalued, s.workingDraft);
+    expect(r.lines.some((l) => l.tone === "ok" && /fully funded/.test(l.text))).toBe(false);
+    // One step for it (the account's reserve check), not a second one from the withdrawal.
+    expect(r.steps.filter((x) => x.label.includes("Okafor Rollover IRA"))).toEqual([expect.objectContaining({ label: "Value Okafor Rollover IRA's eligible cash for its $50,000 reserve", button: "Review funding" })]);
+    // Without the account's own check (its reserve entry missing), the withdrawal still asks for it.
+    const missing = { ...unvalued, reserves: unvalued.reserves.filter((x) => x.accountId !== IRA) };
+    const q = m.liquidityPlan({ client: s.client, accounts: s.accounts, holdings: s.holdings, draft: s.workingDraft, fxRates: s.fxRates, desk: missing });
+    if (q.status !== "planned") throw new Error("planned");
+    expect(q.funding).toMatchObject({ state: "unchecked" });
+    expect(m.liquidityReview(q, missing, s.workingDraft).steps).toEqual([expect.objectContaining({ label: "Check Okafor Rollover IRA's eligible cash for the $50,000 withdrawal" })]);
   });
 
   it("a confirmed reserve the account's cash doesn't hold is an unresolved shortfall, never 'confirmed' or 'funded'", () => {
