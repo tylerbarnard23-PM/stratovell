@@ -48,29 +48,96 @@ export function outsideProposalDetail(outside: Recommendation[], versions?: read
 }
 
 export type NewProposalPlan =
-  | { ok: true; recommendations: Recommendation[]; memberIds: string[]; setAside: number; version: number }
+  | { ok: true; recommendations: Recommendation[]; memberIds: string[]; setAside: number; version: number; leftOut: number; kept: number }
   | { ok: false; reason: string };
 
 /**
- * Start a new proposal, changing nothing: every live recommendation frozen in an approved version that is still in the
- * working proposal, approved or shown in the client proposal is set aside (approval and inclusion withdrawn, its status
- * back to draft unless rejected, as Unapprove does, and taken off the working proposal). Everything else stays, scope, targets and
- * funding rules included. Holdings, versions and documents are never changed, and no earlier trade is taken as executed.
+ * Start a new proposal, changing no version, holding or document. ADVISOR_WORKFLOW_QUALITY.md PR 1: the next proposal
+ * starts from the current recorded holdings by default. Every live recommendation frozen in an approved version that is
+ * still in the working proposal, approved or shown in the client proposal is set aside (approval and inclusion withdrawn,
+ * its status back to draft unless rejected, as Unapprove does). Every other member leaves the working proposal too and
+ * is kept as an earlier draft: unchanged when unapproved, unapproved when it was approved (so readiness never counts it
+ * outside a proposal). `reuseDrafts` is the explicit choice to keep those other members in the new proposal. Nothing is
+ * deleted; scope, targets and funding rules stay; no earlier trade is taken as executed.
  */
 export function newProposalPlan(
   ws: { recommendations: Recommendation[]; workingDraft: WorkingDraft; snapshots: readonly VersionMembers[] },
-  at: string
+  at: string,
+  opts: { reuseDrafts?: boolean } = {}
 ): NewProposalPlan {
   if (ws.snapshots.length === 0) return { ok: false, reason: "There's no approved version yet, so the working proposal is the first one. Change it, or reject what you don't want." };
   const of = versionOfRecommendation(ws.snapshots);
   const members = new Set(ws.workingDraft.memberIds);
   const aside = ws.recommendations.filter((r) => of.has(r.id) && (members.has(r.id) || r.approvedByAdvisor || r.includeInPdf));
-  if (aside.length === 0) return { ok: false, reason: "The working proposal holds nothing from an approved version: it already starts from the current recorded holdings." };
-  const ids = new Set(aside.map((r) => r.id));
-  const recommendations = ws.recommendations.map((r) =>
-    ids.has(r.id) ? { ...r, approvedByAdvisor: false, includeInPdf: false, status: r.status === "excluded" ? r.status : ("draft" as const), updatedAt: at } : r
-  );
-  return { ok: true, recommendations, memberIds: ws.workingDraft.memberIds.filter((id) => !ids.has(id)), setAside: aside.length, version: Math.max(...aside.map((r) => of.get(r.id)!)) };
+  const asideIds = new Set(aside.map((r) => r.id));
+  const others = ws.recommendations.filter((r) => members.has(r.id) && !asideIds.has(r.id));
+  const leaving = opts.reuseDrafts ? [] : others;
+  if (aside.length === 0 && leaving.length === 0)
+    return {
+      ok: false,
+      reason: others.length
+        ? "The working proposal holds nothing from an approved version, and its earlier drafts are kept as you chose."
+        : "The working proposal is empty: it already starts from the current recorded holdings.",
+    };
+  const leavingIds = new Set(leaving.map((r) => r.id));
+  const unapprove = (r: Recommendation): Recommendation => ({ ...r, approvedByAdvisor: false, includeInPdf: false, status: r.status === "excluded" ? r.status : "draft", updatedAt: at });
+  const recommendations = ws.recommendations.map((r) => (asideIds.has(r.id) || (leavingIds.has(r.id) && (r.approvedByAdvisor || r.includeInPdf)) ? unapprove(r) : r));
+  return {
+    ok: true,
+    recommendations,
+    memberIds: ws.workingDraft.memberIds.filter((id) => !asideIds.has(id) && !leavingIds.has(id)),
+    setAside: aside.length,
+    version: aside.length ? Math.max(...aside.map((r) => of.get(r.id)!)) : Math.max(...ws.snapshots.map((v) => v.version)),
+    leftOut: leaving.length,
+    kept: opts.reuseDrafts ? others.length : 0,
+  };
+}
+
+/**
+ * ADVISOR_WORKFLOW_QUALITY.md PR 1: recommendations no version froze that are in no alternative and not approved: earlier
+ * drafts, kept for the record and for reuse, never counted in the current proposal. Rejected ones stay with their cards.
+ */
+export function earlierDrafts<R extends Pick<Recommendation, "id" | "approvedByAdvisor" | "status">>(
+  recommendations: readonly R[],
+  drafts: readonly Pick<WorkingDraft, "memberIds">[] | undefined,
+  versions: readonly VersionMembers[] | undefined
+): R[] {
+  const known = (drafts ?? []).filter((d) => Array.isArray(d?.memberIds));
+  if (known.length === 0) return [];
+  const held = new Set(known.flatMap((d) => d.memberIds));
+  const of = versionOfRecommendation(versions);
+  return recommendations.filter((r) => !of.has(r.id) && !held.has(r.id) && !r.approvedByAdvisor && r.status !== "excluded");
+}
+
+/**
+ * The earlier drafts to take back for these chosen IDs, whole: each chosen record's trade group, the strategy that
+ * explains a group, and every group of a chosen strategy. Only earlier drafts are taken; null when none is.
+ */
+export function earlierDraftsToReuse(
+  ws: { recommendations: Recommendation[]; workingDraft: WorkingDraft; alternatives: readonly WorkingDraft[]; snapshots: readonly VersionMembers[] },
+  ids: readonly string[],
+  groupsOf: (recommendations: Recommendation[]) => Map<string, Recommendation[]>
+): string[] | null {
+  const pool = new Set(earlierDrafts(ws.recommendations, [ws.workingDraft, ...ws.alternatives], ws.snapshots).map((r) => r.id));
+  const groups = groupsOf(ws.recommendations);
+  const groupOf = new Map<string, string>();
+  for (const [g, recs] of groups) for (const r of recs) groupOf.set(r.id, g);
+  const out = new Set<string>();
+  const addGroup = (g: string) => {
+    for (const r of groups.get(g) ?? []) out.add(r.id);
+  };
+  for (const id of ids) {
+    const rec = ws.recommendations.find((r) => r.id === id);
+    if (!rec || !pool.has(id)) continue;
+    out.add(id);
+    const g = groupOf.get(id);
+    if (g) addGroup(g);
+    for (const gid of rec.allocationStrategy?.groupIds ?? []) addGroup(gid);
+  }
+  const chosenGroups = new Set([...out].map((id) => groupOf.get(id)).filter((g): g is string => !!g));
+  for (const r of ws.recommendations) if (r.allocationStrategy?.groupIds.some((g) => chosenGroups.has(g))) out.add(r.id);
+  const taken = [...out].filter((id) => pool.has(id));
+  return taken.length ? taken : null;
 }
 
 /** The working proposal's members frozen in an approved version, with the latest such version (for the share's note). */

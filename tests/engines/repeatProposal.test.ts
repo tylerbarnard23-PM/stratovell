@@ -68,7 +68,7 @@ describe("repeat proposal: Start a new proposal", () => {
     const { ids } = await versionOne();
     const before = { snapshots: frozen(), holdings: JSON.stringify(store(m).holdings), scope: store(m).workingDraft.scopeAccountIds, targets: store(m).workingDraft.targets, history: JSON.stringify(store(m).pdfHistory) };
     const out = store(m).startNewProposal();
-    expect(out).toEqual({ ok: true, setAside: ids.length, version: 1 });
+    expect(out).toEqual({ ok: true, setAside: ids.length, version: 1, leftOut: 0, kept: 0 });
     expect(store(m).workingDraft.memberIds).toEqual([]);
     for (const id of ids) expect(byId(id)).toMatchObject({ approvedByAdvisor: false, includeInPdf: false, status: "draft" });
     expect(frozen()).toBe(before.snapshots);
@@ -81,7 +81,7 @@ describe("repeat proposal: Start a new proposal", () => {
     expect(preview()).toEqual({ equity: 84.1, fixed_income: 11.1, cash: 4.8 });
     // Again, with nothing from a version left in the proposal: nothing changes.
     const again = JSON.stringify(store(m).recommendations);
-    expect(store(m).startNewProposal()).toEqual({ ok: false, reason: expect.stringMatching(/nothing from an approved version/i) });
+    expect(store(m).startNewProposal()).toEqual({ ok: false, reason: expect.stringMatching(/already starts from the current recorded holdings/i) });
     expect(JSON.stringify(store(m).recommendations)).toBe(again);
   });
 
@@ -94,13 +94,14 @@ describe("repeat proposal: Start a new proposal", () => {
     expect(JSON.stringify(store(m))).toBe(before);
   });
 
-  it("keeps work that isn't in a version: a new decision already in the proposal stays", async () => {
+  it("keeps work that isn't in a version when the advisor chooses to reuse it (ADVISOR_WORKFLOW_QUALITY.md PR 1)", async () => {
     const { ids } = await versionOne();
     // The production order: Claude's next decision arrives first (built on version 1), then the advisor starts anew.
+    // PR 1: by default it would leave the proposal as an earlier draft; reusing it is the explicit choice.
     store(m).startNewProposal();
     const { strategy, legs } = await nextDecision();
     const kept = [strategy.id, ...legs.map((l) => l.id)];
-    expect(store(m).startNewProposal()).toMatchObject({ ok: false });
+    expect(store(m).startNewProposal({ reuseDrafts: true })).toMatchObject({ ok: false });
     expect(store(m).workingDraft.memberIds.sort()).toEqual([...kept].sort());
     for (const id of ids) expect(store(m).workingDraft.memberIds).not.toContain(id);
   });
@@ -239,7 +240,8 @@ describe("the production state: version 1's trades taken off the proposal but st
 
   it("Start a new proposal clears it: version 2 holds only the new decision", async () => {
     const { ids, next } = await productionState();
-    expect(store(m).startNewProposal()).toEqual({ ok: true, setAside: ids.length, version: 1 });
+    // PR 1: the new decision is kept by the explicit choice to reuse it; version 1's trades are set aside either way.
+    expect(store(m).startNewProposal({ reuseDrafts: true })).toEqual({ ok: true, setAside: ids.length, version: 1, leftOut: 0, kept: next.strategy ? 1 + next.legs.length : 0 });
     const v2 = store(m).approveRecommendationsAndVersion("Fictional second version.");
     if (!v2.ok) throw new Error(v2.reasons.join(" | "));
     expect(v2.snapshot.inputs.recommendations.map((x) => x.id).sort()).toEqual([next.strategy.id, ...next.legs.map((l) => l.id)].sort());

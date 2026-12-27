@@ -65,7 +65,7 @@ export interface ProposalFacts {
    */
   claudeDrafted?: boolean;
   /** The latest approved version: whether the workspace still matches it, and whether its final PDF was issued. */
-  latest: { id: string; version: number; current: boolean; finalIssued: boolean; approvedAt?: string } | null;
+  latest: { id: string; version: number; current: boolean; finalIssued: boolean; approvedAt?: string; memberIds?: string[] } | null;
   /**
    * O1, one rule for every surface (Codex review of f8db097): share the update before the next version. It holds for a
    * shared engagement that changed after its last approval, unless the change is Claude's own proposal for the shared
@@ -164,7 +164,11 @@ export function proposalFactsOf(i: FactsInput): ProposalFacts {
   const added = !!i.returnedIds?.some((id) => members.has(id));
   const proposalBack = !!s?.hasDraft && (s.draftProvenance === "historical" || (forCurrent && s.decision?.kind !== "question"));
   const unshared = !!s && s.engagement.inputRevision !== i.inputRevision;
-  const approvedStale = i.approvedNeedsReview || (!!i.latest && !i.latest.current);
+  // ADVISOR_WORKFLOW_QUALITY.md PR 1: a working proposal that holds none of the latest version's actions is a new
+  // proposal (Start a new proposal set them aside), not a change to that version.
+  const versionIds = new Set(i.latest?.memberIds ?? []);
+  const newProposal = !!i.latest?.memberIds && !i.memberIds.some((id) => versionIds.has(id));
+  const approvedStale = i.approvedNeedsReview || (!!i.latest && !i.latest.current && !newProposal);
   // Claude's latest proposal for the shared revision, and the latest approval: a proposal after the approval is still
   // being taken up. Without a version to date the approval, a proposal for this revision counts as being taken up.
   // Codex review of #188: only while every change since the share is that taking-up; another change Claude hasn't seen
@@ -219,7 +223,7 @@ export function proposalStatusLine(status: ProposalStatus, f: ProposalFacts): st
 function line(status: ProposalStatus, f: ProposalFacts): string {
   switch (status) {
     case "Not started":
-      return "Prepare it with Claude, or write the recommendations yourself.";
+      return `Prepare it with Claude, or write the recommendations yourself.${f.latest ? ` Version ${f.latest.version} stays exactly as approved${f.latest.finalIssued ? " and issued" : ""}.` : ""}`;
     case "Awaiting Claude":
       if (f.unsharedChanges) return "Your latest changes aren't shared with Claude yet. Share them, then continue in Claude.";
       return f.retrieved
@@ -232,7 +236,15 @@ function line(status: ProposalStatus, f: ProposalFacts): string {
     case "Draft ready for review":
       return "Claude's draft is back. Review it, then add what you accept.";
     case "Awaiting advisor approval": {
-      const waiting = f.pending > 0 ? `${plural(f.pending, "recommendation")} ${f.pending === 1 ? "waits" : "wait"} for your approval.` : "";
+      // ADVISOR_WORKFLOW_QUALITY.md PR 1: after a version, the other way forward is named too. Which of the two the
+      // advisor means can't be read from the records (a draft's dates come from the evidence it was made from).
+      const kept = f.pending === 1 ? "it stays" : "they stay";
+      const waiting =
+        f.pending > 0
+          ? `${plural(f.pending, "recommendation")} ${f.pending === 1 ? "waits" : "wait"} for your approval.${
+              f.latest ? ` To start afresh from the recorded holdings instead, prepare the next proposal; ${kept} under Earlier drafts, unchanged.` : ""
+            }`
+          : "";
       const hidden =
         f.approved === 0 && f.approvedHidden > 0
           ? `${plural(f.approvedHidden, "approved recommendation")} ${f.approvedHidden === 1 ? "isn't" : "aren't"} shown in the client proposal yet. Include ${f.approvedHidden === 1 ? "it" : "them"} to continue.`
