@@ -147,7 +147,8 @@ describe("C1 item 2: Claude's draft card states a group's reserve problem once",
     const text = textOf(html);
     expect(text.match(/is already below its reserve/g)?.length).toBe(1);
     expect(text.match(/below its \$250,000(\.00)? reserve/g)?.length ?? 0).toBeLessThanOrEqual(1);
-    expect(text).toMatch(/Group 1, "Account 1: move equities into the bond fund", can't be used: see its reason under the group/);
+    expect(text).toMatch(/Not available: its reason is on the group's line in the summary above\./);
+    expect(text).toMatch(/Group 1, "Account 1: move equities into the bond fund", can't be used: its reason is on the group's line below\./);
   });
 });
 

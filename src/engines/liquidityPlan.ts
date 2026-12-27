@@ -191,3 +191,95 @@ export function liquidityMessage(p: LiquidityPlan): string {
   else parts.push("Confirm the reserve, the account it comes from and the timing.");
   return parts.join(" ");
 }
+
+/**
+ * Correction C1 (ADVISOR_WORKFLOW_QUALITY.md §12): what a known reserve or liquidity requirement asks of the advisor
+ * before approval, from the plan above and the shared desk's reserves (draft view: every action in the working
+ * proposal). `steps` are ordered: a reserve the account's eligible cash doesn't hold comes first (the existing
+ * funding_reserves gate blocks approval on it), then a trade group left out for its reserve, then the withdrawal's own
+ * confirmation. The next action takes the first; the Proposal status line names it; Before you approve lists `lines`.
+ * Nothing here adds or relaxes a readiness gate.
+ */
+export const LIQUIDITY_HREF = "/engagement/proposal#liquidity";
+export const FUNDING_HREF = "/engagement/proposal/allocation#funding";
+const REVIEW_HREF = "/engagement/proposal?step=review";
+
+export interface LiquidityStep {
+  label: string;
+  button: string;
+  href: string;
+  /** The issue and its resolution in one or two sentences. */
+  detail: string;
+}
+export interface LiquidityLine {
+  tone: "ok" | "warn";
+  text: string;
+  href: string;
+}
+export interface LiquidityReview {
+  /** "$250,000 withdrawal within 1 year", or null when none is planned. */
+  withdrawal: string | null;
+  steps: LiquidityStep[];
+  lines: LiquidityLine[];
+}
+
+export function liquidityReview(plan: LiquidityPlan, desk: Pick<DeskResult, "reserves" | "blocked" | "scope">, draft: Pick<WorkingDraft, "liquidity">): LiquidityReview {
+  const scope = new Set(desk.scope.accountIds);
+  const confirmedIn = draft.liquidity?.accountId ?? null;
+  const steps: LiquidityStep[] = [];
+  const lines: LiquidityLine[] = [];
+  const hrefFor = (accountId: string) => (accountId === confirmedIn && plan.status === "planned" ? LIQUIDITY_HREF : FUNDING_HREF);
+
+  for (const r of desk.reserves) {
+    if (!scope.has(r.accountId) || (r.reserve === 0 && !r.problem)) continue;
+    const cur = r.currency ?? r.reserveCurrency;
+    const reserve = cur ? money(r.reserve, cur) : `${Math.round(r.reserve).toLocaleString("en-US")} (currency unknown)`;
+    const href = hrefFor(r.accountId);
+    if (r.problem || !cur) {
+      const detail = `${r.accountName}'s ${reserve} reserve has no usable eligible cash line, so it can't be checked. Choose the account's eligible cash again.`;
+      steps.push({ label: `Choose ${r.accountName}'s eligible cash for its reserve`, button: "Review funding", href: FUNDING_HREF, detail });
+      lines.push({ tone: "warn", text: detail, href: FUNDING_HREF });
+    } else if (r.available == null) {
+      const detail = `${r.accountName}'s eligible cash can't be valued, so its ${reserve} reserve can't be shown as held. Value the cash line, or choose another.`;
+      steps.push({ label: `Value ${r.accountName}'s eligible cash for its ${reserve} reserve`, button: "Review funding", href: FUNDING_HREF, detail });
+      lines.push({ tone: "warn", text: detail, href: FUNDING_HREF });
+    } else if (r.available + 0.005 < r.reserve) {
+      const gap = r.reserve - r.available;
+      const fact = `${r.accountName} has ${money(r.available, cur)} of eligible cash, ${money(gap, cur)} below the ${reserve} reserve kept there.`;
+      const remedy = `Raise ${money(gap, cur)} there (sales in the same trade group as its purchases), keep the reserve in an account whose cash holds it, or change the reserve.`;
+      steps.push({ label: `Raise ${money(gap, cur)} in ${r.accountName} for its ${reserve} reserve`, button: "Resolve the reserve", href, detail: `${fact} ${remedy}` });
+      lines.push({ tone: "warn", text: `${fact} ${remedy}`, href });
+    } else lines.push({ tone: "ok", text: `${r.accountName} keeps the ${reserve} reserve in its eligible cash (${money(r.available, cur)} after the proposal).`, href });
+  }
+
+  // A trade group left out whole because it would take a held reserve below its level.
+  const breached = new Set(desk.reserves.filter((r) => r.available == null || r.available + 0.005 < r.reserve || r.problem).map((r) => r.accountId));
+  for (const b of desk.blocked) {
+    if (!b.accountId || breached.has(b.accountId) || !/reserve/i.test(b.reason)) continue;
+    const name = desk.reserves.find((r) => r.accountId === b.accountId)?.accountName ?? "its account";
+    const detail = `A trade group would leave ${name}'s eligible cash below its reserve, so it is left out whole. Include enough sales in that group, or change the reserve.`;
+    steps.push({ label: `Fix the trade group that would take ${name} below its reserve`, button: "Review the group", href: REVIEW_HREF, detail });
+    lines.push({ tone: "warn", text: detail, href: REVIEW_HREF });
+  }
+
+  let withdrawal: string | null = null;
+  if (plan.status === "unreviewed" || plan.status === "unusable") lines.unshift({ tone: "warn", text: plan.reason, href: LIQUIDITY_HREF });
+  if (plan.status === "planned") {
+    const w = plan.withdrawal;
+    const amount = money(w.amount, w.currency);
+    withdrawal = `${amount} withdrawal ${w.timingLabel}`;
+    if (!w.near) lines.unshift({ tone: "ok", text: "It is more than three years away, so no reserve is asked for.", href: LIQUIDITY_HREF });
+    else if (plan.confirmation === "unconfirmed") {
+      const detail = `A ${amount} withdrawal is planned ${w.timingLabel} and no reserve is confirmed for it. Confirm the reserve, the account it comes from and the timing.`;
+      steps.push({ label: `Confirm the reserve for the ${amount} withdrawal`, button: "Confirm the reserve", href: LIQUIDITY_HREF, detail });
+      lines.unshift({ tone: "warn", text: detail, href: LIQUIDITY_HREF });
+    } else if (plan.confirmation === "stale") {
+      const detail = `The withdrawal or its reserve changed after you confirmed it. Confirm the reserve for the ${amount} withdrawal again.`;
+      // A confirmation that no longer matches comes first: the reserve it wrote may be what now looks short.
+      steps.unshift({ label: `Confirm the reserve for the ${amount} withdrawal again`, button: "Confirm the reserve", href: LIQUIDITY_HREF, detail });
+      lines.unshift({ tone: "warn", text: detail, href: LIQUIDITY_HREF });
+    } else if (plan.confirmation === "confirmed" && draft.liquidity && draft.liquidity.reserve === 0)
+      lines.unshift({ tone: "ok", text: "You confirmed that no reserve is kept for it in the proposal's accounts.", href: LIQUIDITY_HREF });
+  }
+  return { withdrawal, steps, lines };
+}

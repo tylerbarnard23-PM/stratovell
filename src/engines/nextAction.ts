@@ -73,6 +73,10 @@ export function nextAction({ holdings, view, latest, proposal }: NextActionInput
   if (before) return { label: before.todo, href: stageHref(before.href), stage: before.stage, button: before.action ?? "Open it" };
   const fromShare = proposal ? proposalStep(proposal) : null;
   if (fromShare) return fromShare;
+  // Correction C1 (ADVISOR_WORKFLOW_QUALITY.md §12): a known reserve or liquidity requirement comes before every Proposal
+  // and Deliver step, so the next action never says Approve while it stands. Approval keeps its own gates.
+  const l = proposal?.liquidity;
+  if (l) return { label: l.label, href: l.href, stage: "proposal", button: l.button };
   const first = READINESS_STAGES.map((st) => view.byStage[st][0]).find(Boolean);
   // ADVISOR_WORKFLOW_QUALITY.md PR 4: nothing approved yet while records wait: name what waits (a strategy is not a trade).
   const waiting = first?.code === "approved_recs" && proposal && proposal.pending > 0 && proposal.pendingText ? `Approve ${proposal.pendingText}` : null;

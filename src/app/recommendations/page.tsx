@@ -27,7 +27,8 @@ import { newRecommendation } from "@/engines/recommendationAmounts";
 import { hasReason, isKeepCurrent, keepCurrentDraft } from "@/engines/keepCurrent";
 import { compareKeepAndMove, versionFigures } from "@/engines/keepOrMove";
 import { KeepOrMovePanel } from "@/components/recommendations/KeepOrMovePanel";
-import { draftMembership, joinsOpenDraft, restatementMessage } from "@/engines/allocationDesk";
+import { draftMembership, evaluateDesk, joinsOpenDraft, restatementMessage } from "@/engines/allocationDesk";
+import { liquidityPlan, liquidityReview, type LiquidityReview } from "@/engines/liquidityPlan";
 import { strategiesNeedingReview } from "@/engines/allocationBasis";
 import { ASSET_CLASS_LABELS } from "@/domain/assetTaxonomy";
 import { cn } from "@/utils/cn";
@@ -112,6 +113,11 @@ function Inner() {
       ),
     [client, accounts, rawHoldings, fxRates, recs, activeDraft, otherDrafts]
   );
+  // Correction C1: the liquidity and reserve checks for Before you approve, from the shared desk (draft view) and plan.
+  const liquidity = React.useMemo(() => {
+    const desk = evaluateDesk({ holdings: normalized, accounts, recommendations: recs, draft: activeDraft, fx, view: "draft" });
+    return liquidityReview(liquidityPlan({ client, accounts, holdings: rawHoldings, draft: activeDraft, fxRates, desk }), desk, activeDraft);
+  }, [normalized, accounts, recs, activeDraft, fx, client, rawHoldings, fxRates]);
   const isRejected = (r: Recommendation) => r.status === "excluded";
   const rejectRec = useAtlasStore((s) => s.rejectRecommendation);
   const reopenRec = useAtlasStore((s) => s.reopenRecommendation);
@@ -789,7 +795,7 @@ function Inner() {
         (mainShown.length > 0 ? (
           <div className="space-y-3" data-testid="recs-main">
             {groups.length >= 2 && <ProposalOutline outline={proposalOutline(groups)} strategies={mainShown} />}
-            {groups.length >= 1 && <ReviewChecksPanel checks={reviewChecks(groups, papers, standaloneSales(mainShown, groups, (r) => actionTaxFacts(r, { holdings: normalized, accounts, preview: previews[r.id] ?? null })), standaloneRestrictions(mainShown, groups, { client, holdings: rawHoldings, classifications }, (r) => previews[r.id] ?? null))} funding={keepOrMove.hasModel ? null : fundingText("move", keepOrMove.move, reportingCurrency)} />}
+            {(groups.length >= 1 || liquidity.lines.length > 0) && <ReviewChecksPanel liquidity={liquidity} checks={reviewChecks(groups, papers, standaloneSales(mainShown, groups, (r) => actionTaxFacts(r, { holdings: normalized, accounts, preview: previews[r.id] ?? null })), standaloneRestrictions(mainShown, groups, { client, holdings: rawHoldings, classifications }, (r) => previews[r.id] ?? null))} funding={keepOrMove.hasModel ? null : fundingText("move", keepOrMove.move, reportingCurrency)} />}
             {mainShown.map(renderMain)}
           </div>
         ) : (
@@ -1020,7 +1026,7 @@ function ProposalOutline({ outline, strategies }: { outline: OutlineEntry[]; str
  * card. From the group papers the cards show; funding appears here only when the Keep or move panel (which states it)
  * isn't shown.
  */
-function ReviewChecksPanel({ checks, funding }: { checks: ReviewChecks; funding: string | null }) {
+function ReviewChecksPanel({ checks, funding, liquidity }: { checks: ReviewChecks; funding: string | null; liquidity: LiquidityReview }) {
   const link = (groupId: string, index: number) => (
     <a href={`#group-${groupId}`} className="text-navy-700 hover:underline">
       Trade group {index}
@@ -1031,6 +1037,26 @@ function ReviewChecksPanel({ checks, funding }: { checks: ReviewChecks; funding:
     <section aria-label="Before you approve" className="rounded-md bg-white px-4 py-3 ring-1 ring-inset ring-ink-200 text-[13px] text-ink-800 space-y-1.5" data-testid="review-checks">
       <p className="font-medium text-ink-900">Before you approve</p>
       {funding && <p data-testid="review-checks-funding">{funding}</p>}
+      {(liquidity.withdrawal || liquidity.lines.length > 0) && (
+        // Correction C1: the withdrawal and every in-scope reserve, held or not, with targets set or not.
+        <p data-testid="review-checks-liquidity">
+          <span className="font-medium">Liquidity:</span> {liquidity.withdrawal ? `${liquidity.withdrawal[0].toUpperCase()}${liquidity.withdrawal.slice(1)}.` : "No withdrawal is planned."}
+          {liquidity.lines.map((l, i) => (
+            <span key={i} className={l.tone === "warn" ? "text-warning-700" : undefined} data-testid="review-checks-liquidity-item" data-tone={l.tone}>
+              {" "}
+              {l.text}
+              {l.tone === "warn" && (
+                <>
+                  {" "}
+                  <a href={l.href} className="text-navy-700 hover:underline">
+                    Resolve it
+                  </a>
+                </>
+              )}
+            </span>
+          ))}
+        </p>
+      )}
       {checks.problems.length > 0 && (
         <ul className="text-warning-700" data-testid="review-checks-problems">
           {checks.problems.map((x, i) => (

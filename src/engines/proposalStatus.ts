@@ -76,6 +76,11 @@ export interface ProposalFacts {
   /** The latest approved version: whether the workspace still matches it, and whether its final PDF was issued. */
   latest: { id: string; version: number; current: boolean; finalIssued: boolean; approvedAt?: string; memberIds?: string[] } | null;
   /**
+   * Correction C1: the first step a known reserve or liquidity requirement asks before approval (liquidityReview), or
+   * null. The next action takes it before any "Approve ..." label and the status line names it.
+   */
+  liquidity?: { label: string; button: string; href: string; detail: string } | null;
+  /**
    * O1, one rule for every surface (Codex review of f8db097): share the update before the next version. It holds for a
    * shared engagement that changed after its last approval, unless the change is Claude's own proposal for the shared
    * revision being taken up: that proposal came after the latest approval, so adding or approving it isn't a change to
@@ -161,6 +166,8 @@ export interface FactsInput {
   /** Readiness asks for approved advice to be re-reviewed (its facts changed). */
   approvedNeedsReview: boolean;
   latest: ProposalFacts["latest"];
+  /** Correction C1: the first liquidity step (liquidityReview), or null. */
+  liquidity?: ProposalFacts["liquidity"];
 }
 
 /**
@@ -208,6 +215,7 @@ export function proposalFactsOf(i: FactsInput): ProposalFacts {
     claudeDrafted: recs.some((r) => r.origin?.kind === "claude" || r.origin?.kind === "connector"),
     latest: i.latest,
     claudeWork: claudeWorkOf(s, { forCurrent, proposalBack, added, unshared }),
+    ...(i.liquidity ? { liquidity: i.liquidity } : {}),
   };
 }
 
@@ -266,9 +274,12 @@ function line(status: ProposalStatus, f: ProposalFacts): string {
         f.approved === 0 && f.approvedHidden > 0
           ? `${plural(f.approvedHidden, "approved recommendation")} ${f.approvedHidden === 1 ? "isn't" : "aren't"} shown in the client proposal yet. Include ${f.approvedHidden === 1 ? "it" : "them"} to continue.`
           : "";
-      return [waiting, hidden].filter(Boolean).join(" ");
+      // Correction C1: a known reserve or liquidity requirement is named before approval is asked for.
+      const before = f.liquidity ? `Before you approve: ${f.liquidity.detail}` : "";
+      return [waiting, hidden, before].filter(Boolean).join(" ");
     }
     case "Approved":
+      if (f.liquidity) return `${plural(f.approved, "recommendation")} approved. Before you approve the version: ${f.liquidity.detail}`;
       return `${plural(f.approved, "recommendation")} approved. Use Approve version to save them as a version.`;
     case "Changed since approval":
       return "The facts changed after you approved. Review the proposal and approve it again.";
