@@ -547,3 +547,11 @@ pages) and its 14-page advisor record.
   topic was kept, including when it was kept only because a value has no recorded source (`evidence: "unknown"`). Like
   the cross-border line, it now reads the finding's evidence and uses an unconfirmed line in that case. Executive-v2
   only; v1 and unmarked versions are unchanged. No calculation, persisted field or route changes.
+
+**Codex round on c1d105f (impact note, written before the fix)**
+
+- P2: the draft preview and the final-PDF route's workspace path read the allocation targets and the confirmed
+  withdrawal reserve from the active draft, while the actions they print are the reviewed alternative's (the one holding
+  the approved actions, which `setActiveDraft` keeps). One helper, `documentDraftInputs`, now resolves that alternative
+  with `reviewedAlternative`, as snapshot capture does, and the preview, the route and capture all use it. No figure,
+  persisted field, backup or version changes; drafts only.
