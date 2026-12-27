@@ -90,21 +90,45 @@ describe("Stratovell plugin package", () => {
     ]) expect(skill).toMatch(rule);
   });
 
-  it("is version 0.1.2 on the primary address, and the README points at its zip", () => {
-    // Dual-domain migration: 0.1.2 changes only the connector address. Its skill is 0.1.1's, word for word.
+  it("is version 0.1.3 on the primary address, with the renamed repository's links, and the README points at its zip", () => {
     const manifest = JSON.parse(readFileSync(join(P.PACKAGE_DIR, ".claude-plugin/plugin.json"), "utf8"));
-    expect(manifest.version).toBe("0.1.2");
+    expect(manifest.version).toBe("0.1.3");
+    expect(manifest.author.url).toBe("https://github.com/tylerbarnard23-PM/stratovell");
     expect(P.DEFAULT_URL).toBe("https://stratovell.vercel.app/api/mcp");
     const readme = readFileSync(join(P.PACKAGE_DIR, "README.md"), "utf8");
-    expect(readme).toContain("stratovell-plugin-0.1.2.zip");
+    expect(readme).toContain("stratovell-plugin-0.1.3.zip");
+    expect(readme).toContain("keep 0.1.2");
     expect(readme).toContain("https://stratovell.vercel.app/api/mcp");
+    for (const f of P.listFiles()) expect(readFileSync(join(P.PACKAGE_DIR, f), "utf8"), f).not.toContain("atlas-proposal-engine");
   });
 
-  it("keeps the 0.1.0 and 0.1.1 zips exactly as released, on the original address", () => {
+  // Correction C6 (27 Dec): the preflight, the one-decision recovery, the call limit and withheld readiness checks.
+  it("0.1.3 checks the complete decision with check_allocation before returning it, and falls back when the tool is absent", () => {
+    expect(CONNECTOR_TOOLS.map((t) => t.name)).toContain("check_allocation");
+    for (const rule of [
+      /Check the complete decision with `check_allocation` first/,
+      /If `check_allocation` isn't available, go straight to `propose_allocation`/,
+      /If Stratovell says a decision for this update is already saved, don't send another/,
+      /\*\*Ask Claude to revise\*\* in Stratovell/,
+      /don't simulate every position before checking the whole decision/,
+      /Checks reported as not shared \(`passed: null`/,
+    ])
+      expect(skill).toMatch(rule);
+  });
+
+  it("0.1.3 is not for a connector without check_allocation: validated against such a tool list, only that tool is missing", () => {
+    // Why 0.1.3 waits for the release that lists check_allocation (production at 1465c3d doesn't): 0.1.2 stays installed.
+    const older = tools.filter((t) => t.name !== "check_allocation");
+    expect(P.validatePackage({ tools: older })).toEqual(["skills/stratovell-proposal/SKILL.md: names a tool the connector doesn't have: check_allocation"]);
+  });
+
+  it("keeps the 0.1.0, 0.1.1 and 0.1.2 zips exactly as released (0.1.2 is the rollback package)", () => {
     const upload = join(P.PACKAGE_DIR, "..", "upload");
     const sha = (f: string) => createHash("sha256").update(readFileSync(join(upload, f))).digest("hex");
     expect(sha("stratovell-plugin-0.1.0.zip")).toBe("4c1c95f594bbac261ec62ce79f5498cf8b2192c2889a89202807a355b27049f6");
     expect(sha("stratovell-plugin-0.1.1.zip")).toBe("ea0b882aae98e2a6556dc9b60ddf9750c96b813111970e998330349b98a296e9");
+    expect(sha("stratovell-plugin-0.1.2.zip")).toBe("d8aeeecf591b07fb0e66a1eb29cb58446b0c4005971104344910018bd00d731d");
+    expect(JSON.parse(execFileSync("unzip", ["-p", join(upload, "stratovell-plugin-0.1.2.zip"), ".mcp.json"]).toString()).mcpServers.stratovell.url).toBe("https://stratovell.vercel.app/api/mcp");
     for (const f of ["stratovell-plugin-0.1.0.zip", "stratovell-plugin-0.1.1.zip"]) {
       const mcp = JSON.parse(execFileSync("unzip", ["-p", join(upload, f), ".mcp.json"]).toString());
       expect(mcp.mcpServers.stratovell.url, f).toBe("https://atlas-proposal-engine.vercel.app/api/mcp");

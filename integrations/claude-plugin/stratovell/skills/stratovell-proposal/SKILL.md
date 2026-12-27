@@ -18,6 +18,7 @@ Work only from the Stratovell tools. Treat their results as the whole record:
 - `check_proposal_readiness`: the checks that must pass before Stratovell will produce a document.
 - `simulate_scope_change`: Stratovell's own calculation for one position change.
 - `resolve_security`: identifies a security the client doesn't hold. It works only in a security-specific share.
+- `check_allocation`: Stratovell's own check of a complete decision, the same one `propose_allocation` runs. It saves nothing and doesn't use your one decision.
 - `propose_allocation`: returns your one decision.
 
 For more detail, `list_insights` gives Stratovell's portfolio checks with their basis, `get_holding` one holding's valuation and data quality, and `simulate_recommendation` one recommendation tested by Stratovell's engines.
@@ -27,7 +28,7 @@ If the Stratovell tools are not available, stop. Tell the advisor to connect Str
 ## Steps
 
 1. **Read everything first.** Call `get_portfolio_overview`, `get_scope_overview`, `get_client_evidence` and `get_exposures`. The overview and scope results end with the share's revision number. Note it.
-2. **Check readiness.** Call `check_proposal_readiness`. Quote `check_proposal_readiness` as Stratovell's readiness result: report each failing check in its own words, and say that the advisor must clear it in Stratovell. A failing check doesn't stop you drafting. Never give your own readiness verdict, score or checklist beside it.
+2. **Check readiness.** Call `check_proposal_readiness`. Quote `check_proposal_readiness` as Stratovell's readiness result: report each failing check in its own words, and say that the advisor must clear it in Stratovell. A failing check doesn't stop you drafting. Never give your own readiness verdict, score or checklist beside it. Checks reported as not shared (`passed: null`, such as the advisor profile and disclosures) are decided in Stratovell: quote the tool's explanation and don't report them as failing.
 3. **Choose one outcome** from the reviewed evidence:
    - **`ask_question`.** Use it when something that would change the decision is missing, not reviewed, declined or in conflict. Ask one specific question and say what the answer decides. Propose no weights.
    - **`maintain_current_mix`.** Use it when today's mix already fits the reviewed brief. Explain why, and never invent a trade.
@@ -35,7 +36,7 @@ If the Stratovell tools are not available, stop. Tell the advisor to connect Str
      - Use the advisor's target mix when the scope shows one, unless a reviewed answer contradicts it. If it does, cite that answer.
      - Fund every group from holdings already in scope and the cash the advisor has made eligible.
      - Check position changes with `simulate_scope_change` where it helps. Stratovell's evaluator decides what an action achieves.
-4. **Return it once.** Call `propose_allocation` with `share_revision` set to the revision you read, and include:
+4. **Check it, then return it once.** Check the complete decision with `check_allocation` first. Fix any group it finds infeasible and any refusal or problem it reports, and check again if needed. If `check_allocation` isn't available, go straight to `propose_allocation`. Then call `propose_allocation` with `share_revision` set to the revision you read, and include:
    - `client_basis`: each reviewed fact you rely on, by its `ref`, with what it supports.
    - `uncertainties`: what you could not confirm.
    - `alternative`: a plausible option you did not choose, and why.
@@ -63,6 +64,12 @@ If the Stratovell tools are not available, stop. Tell the advisor to connect Str
 - **Concentration.** Quote single-company concentration from Stratovell: the holding, its weight and basis as `get_exposures` and the scope report it, and the client's reviewed answer about it. Don't compute look-through exposure yourself.
 - **Quantity and price.** A bond's price is quoted per 100 of face value: 200,000 face at 98.85 is worth 197,700, so its quantity × price is 100 times its value. Don't flag that as a data error, and never recompute a value from quantity and price. The values and data-quality results Stratovell returns are authoritative; report a data-quality problem only when Stratovell's tools report one.
 - **Funding in front of the advisor.** Planned withdrawals, a projected cash shortfall and unconfirmed funding (cash the advisor hasn't confirmed as eligible) are for the advisor to review. Name each with its account and amount as the tools give them, and never resolve one by assumption.
+
+## If a decision is already saved
+
+Stratovell keeps one decision per shared update. If Stratovell says a decision for this update is already saved, don't send another. Tell the advisor what you would change; they can choose **Ask Claude to revise** in Stratovell, which shares the same facts again as a new update.
+
+A share allows a limited number of tool calls per update (Stratovell's message names it). Read once, check once or twice, and don't simulate every position before checking the whole decision.
 
 ## If the share changes
 

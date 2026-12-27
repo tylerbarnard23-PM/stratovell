@@ -1,0 +1,73 @@
+// Checks a built plugin zip against the tools a running Stratovell deployment actually offers.
+// The scripted test client connects as Claude's hosted flow does (fictional household, consent in a Playwright browser,
+// Claude's callback intercepted), reads tools/list and initialize, then runs the package's own validator against that
+// list. No model and no real Claude call. Run it before handing a plugin version to anyone, against the deployment
+// it will be used with.
+// usage: ORIGIN=http://c5.localhost:3480 STATE=<playwright storage state with a fictional engagement> \
+//        node live-check.cjs <zip> [<zip> ...]
+const { chromium } = require("playwright");
+const crypto = require("node:crypto");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { execFileSync } = require("node:child_process");
+
+const O = process.env.ORIGIN;
+const RAW = O.replace(/\/\/[^/:]+/, "//127.0.0.1");
+const CB = "https://claude.ai/api/mcp/auth_callback";
+const zips = process.argv.slice(2);
+const api = async (p, init = {}) => {
+  const r = await fetch(RAW + p, init);
+  const text = await r.text();
+  let body = null;
+  try {
+    body = JSON.parse(text);
+  } catch {}
+  return { status: r.status, body, text };
+};
+
+(async () => {
+  const { validatePackage } = await import(path.join(__dirname, "package.mjs"));
+  const browser = await chromium.launch();
+  const ctx = await browser.newContext({ storageState: process.env.STATE });
+  const page = await ctx.newPage();
+  const reg = await api("/api/oauth/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ client_name: "Scripted MCP test client (plugin live check)", redirect_uris: [CB] }) });
+  const verifier = crypto.randomBytes(32).toString("base64url");
+  const challenge = crypto.createHash("sha256").update(verifier).digest("base64url");
+  let landed = null;
+  await ctx.route("https://claude.ai/**", (r) => {
+    landed = r.request().url();
+    return r.fulfill({ status: 200, contentType: "text/html", body: "<p>callback intercepted</p>" });
+  });
+  await page.goto(`${O}/oauth/authorize?${new URLSearchParams({ response_type: "code", client_id: reg.body.client_id, redirect_uri: CB, state: "s", code_challenge: challenge, code_challenge_method: "S256", resource: `${O}/api/mcp` })}`, { waitUntil: "networkidle" });
+  await page.getByTestId("connector-share").click();
+  await page.waitForURL((u) => u.href.startsWith(CB));
+  const code = new URL(landed).searchParams.get("code");
+  const tok = await api("/api/oauth/token", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ grant_type: "authorization_code", code, code_verifier: verifier, client_id: reg.body.client_id, redirect_uri: CB, resource: `${O}/api/mcp` }).toString() });
+  const token = tok.body?.access_token;
+  const rpc = (id, method, params) => api("/api/mcp", { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: JSON.stringify({ jsonrpc: "2.0", id, method, params }) });
+  const init = await rpc(1, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "plugin-live-check", version: "1" } });
+  const listed = (await rpc(2, "tools/list", {})).body?.result?.tools ?? [];
+  const tools = listed.map((t) => ({ name: t.name, input_schema: t.inputSchema }));
+  console.log(`deployment: ${O}`);
+  console.log(`server: ${JSON.stringify(init.body?.result?.serverInfo ?? null)}`);
+  console.log(`tools offered (${tools.length}): ${tools.map((t) => t.name).join(", ")}`);
+  for (const zip of zips) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "plugin-"));
+    execFileSync("unzip", ["-q", zip, "-d", dir]);
+    const mcp = JSON.parse(fs.readFileSync(path.join(dir, ".mcp.json"), "utf8"));
+    const version = JSON.parse(fs.readFileSync(path.join(dir, ".claude-plugin", "plugin.json"), "utf8")).version;
+    const sha = crypto.createHash("sha256").update(fs.readFileSync(zip)).digest("hex");
+    const errors = validatePackage({ dir, tools });
+    console.log(`\n${path.basename(zip)} (version ${version}, sha256 ${sha})`);
+    console.log(`  connector URL in the package: ${mcp.mcpServers?.stratovell?.url}`);
+    console.log(`  ${errors.length ? "INCOMPATIBLE with this deployment" : "compatible with this deployment"}`);
+    for (const e of errors) console.log(`  - ${e}`);
+  }
+  const stop = await api("/api/oauth/revoke", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ token }).toString() });
+  console.log(`\ntoken revoked: ${stop.status}`);
+  await browser.close();
+})().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

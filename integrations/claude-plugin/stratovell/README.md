@@ -13,7 +13,9 @@ Claude never calculates the authoritative figures, places trades, approves or is
 
 **Status:** this is a proof of concept for review, used with fictional data only. Version 0.1.0 completed one acceptance run with real Claude and a fictional household on 22 December 2026. Version 0.1.1 adds rules from that run on how Claude describes holdings, accounts, readiness, its own suggestions and funding. It has been checked with the scripted test client only. Version 0.1.2 changes only the connector address, to Stratovell's primary address `https://stratovell.vercel.app/api/mcp`; its skill is 0.1.1's. 0.1.0 and 0.1.1 keep the original address and go on working there.
 
-If 0.1.0 or 0.1.1 is installed, remove it before uploading 0.1.2: install only one Stratovell plugin at a time. A connection belongs to the address it was made at: after moving to 0.1.2, connect and share again from `https://stratovell.vercel.app`.
+Version 0.1.3 adds the preflight: Claude checks the complete decision with `check_allocation`, which saves nothing, before it returns the one decision. It also says what to do when a decision for the update is already saved, keeps tool calls within the share's limit, and reports checks Stratovell withholds from the share as decided in Stratovell. Its GitHub links point at the renamed repository. Use 0.1.3 only with a Stratovell release whose connector lists `check_allocation`; until that release is live, keep 0.1.2.
+
+Install only one Stratovell plugin at a time. If an earlier version is installed, remove it before uploading another. A connection belongs to the address it was made at: after moving to 0.1.2 or later, connect and share again from `https://stratovell.vercel.app`.
 
 ## What you need
 
@@ -25,7 +27,7 @@ If 0.1.0 or 0.1.1 is installed, remove it before uploading 0.1.2: install only o
 
 ## Install (Claude on the web)
 
-1. Download `stratovell-plugin-0.1.2.zip`.
+1. Download `stratovell-plugin-0.1.3.zip` (or `stratovell-plugin-0.1.2.zip` until the release with `check_allocation` is live).
 2. In Claude, open **Customize → Plugins** (claude.ai/customize/plugins).
 3. Choose **Add**, then **Upload plugin**, and select the zip.
 4. Open the Stratovell plugin's page.
