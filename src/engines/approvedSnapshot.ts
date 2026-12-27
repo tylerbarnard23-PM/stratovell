@@ -34,6 +34,7 @@ import { classificationFor, classificationKey } from "./securityClassification";
 import { findRevision } from "./strategyProposals";
 import { checkSnapshot, projectSnapshotInputs } from "./workspaceBackup";
 import { presentedClientBrief, presentedRiskAssessment, requiredDiscoveryCount } from "./clientDiscovery";
+import { currentWithdrawalReserve } from "./clientLiquidity";
 import { approvedBeforeZeroFloor, canonicalJson, contentHash, snapshotDraft, snapshotFingerprint, snapshotResults } from "./snapshotRecord";
 import type { ProposalPdfTemplateProps, SnapshotPresentation } from "@/pdf/templates/ProposalPdfTemplate";
 
@@ -107,6 +108,11 @@ function usedClassifications(ws: SnapshotSource, approved: Recommendation[]): { 
   return used.length ? { classifications: structuredClone(used) } : {};
 }
 
+function withdrawalReserveOf(ws: SnapshotSource, draft: WorkingDraft): Pick<SnapshotInputs, "withdrawalReserve"> {
+  const wr = currentWithdrawalReserve({ client: ws.client, accounts: ws.accounts, holdings: ws.holdings, draft, others: [ws.workingDraft, ...ws.alternatives].filter((d) => d.id !== draft.id) });
+  return wr ? { withdrawalReserve: wr } : {};
+}
+
 /** What a version made now would hold (no gate, no identity). */
 function capture(ws: SnapshotSource, now: Date): Captured {
   const reportingCurrency = ws.client.proposalOutputCurrency;
@@ -152,6 +158,9 @@ function capture(ws: SnapshotSource, now: Date): Captured {
     // ADVISOR_WORKFLOW_QUALITY.md PR 5: the executive layout, and the required discovery count it prints.
     clientProposal: CLIENT_PROPOSAL,
     requiredDiscovery: requiredDiscoveryCount(ws.client, discoveryFactsOf(ws.holdings, ws.fxRates, reportingCurrency, ws.classifications ?? [])),
+    // Codex on 881aa49: the reserve confirmed for the planned withdrawal, so Liquidity never counts the account's own.
+    // Only when one is current: confirming it also changes the account's frozen reserve, so none needs no field.
+    ...withdrawalReserveOf(ws, draft),
     // PR 4: the classifications its exposure reads, only when it uses any (a version without them is unchanged).
     ...usedClassifications(ws, approved),
   });
@@ -353,7 +362,8 @@ export function snapshotTemplateProps(
     // required count it froze; an older one reprints as approved.
     ...(i.clientProposal ? { clientProposal: i.clientProposal, requiredDiscovery: i.requiredDiscovery } : {}),
     // C4 review: an executive-v2 version's Target column is the advisor's targets it was approved with.
-    ...(i.clientProposal === "executive-v2" ? { allocationTargets: s.alternative.targets } : {}),
+    // Codex on 881aa49: and the withdrawal reserve it froze (none, for one approved before it).
+    ...(i.clientProposal === "executive-v2" ? { allocationTargets: s.alternative.targets, withdrawalReserve: i.withdrawalReserve ?? null } : {}),
     // A version approved before investments were kept at zero or more is shown as it was approved.
     ...(approvedBeforeZeroFloor(s) ? { evaluator: { allowBelowZero: true } } : {}),
     variant: opts.variant,

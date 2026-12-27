@@ -502,6 +502,28 @@ pages) and its 14-page advisor record.
 | Copilot and connector | **N/A.** No tool, share projection or `TOOLS_VERSION` change. |
 | Privacy | **N/A.** The client PDF prints no new private field: the liquidity text is the reviewed answer the brief already prints; the advisor's funding note (`workingDraft.liquidity.assumptions`) is never in a version or a document. |
 
+**Codex round on 881aa49 (impact note, written before the fix)**
+
+- P1: Liquidity counted every in-scope reserve as set aside for the withdrawal. The account's reserve is its own plus
+  the withdrawal's (`confirmLiquidityReserve` adds them), so $60,000 of the account's own plus $90,000 confirmed toward
+  $150,000 printed "set aside in full". Change: a v2 version freezes `inputs.withdrawalReserve` (account, amount and
+  currency of the confirmed reserve, only while `liquidityConfirmation` is `confirmed`; absent when none), and Liquidity
+  counts only that part, from the account's eligible cash after its own reserve is held. Each reserve line says how much
+  is for the withdrawal and how much is the account's own. Drafts read the same value from the workspace.
+- P2: the advisor's engagement note (`proposal.notes`, already frozen in `inputs.proposal`) printed only on the
+  Executive Summary that v2 leaves out. v2 prints it once, at the top of Your Proposal.
+- P2: the allocation table left out an asset class that has a target but no holding now or recommended. v2's rows are
+  the union of the allocation labels and the target's, at 0.0% where nothing is held.
+
+| Area | Impact |
+|---|---|
+| Calculations | **N/A.** No new figure: the set-aside amount is the confirmed reserve, capped by the cash the desk already reports. |
+| Persisted state | **Affected (new optional snapshot field).** `SnapshotInputs.withdrawalReserve?: { accountId, reserve, currency }`, covered by the fingerprint, only when a reserve is confirmed (confirming one also changes the account's frozen reserve, so no field is needed for none). No store field; `STORE_VERSION` 13. The funding note is never frozen. |
+| Backups | **Affected.** The strict v13 schema accepts the optional field. Rollback cost is unchanged: a v2 version is already refused by 5f2e2cc and main. |
+| Historical versions | **Protected.** v1 and unmarked versions reprint byte for byte, and their inputs and fingerprints are unchanged: a version with no confirmed reserve has no field. |
+| Final-PDF route | **Affected.** A draft's client PDF reads the confirmed reserve from the posted workspace; readiness gates unchanged. |
+| Copilot, connector, privacy | **N/A.** No tool or share change; no private field reaches a document. |
+
 ## 14. C5: the Okafor shortfall and the connector's call budget (Part 2)
 
 ### The scenario, as the household's own figures give it

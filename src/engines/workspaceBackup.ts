@@ -878,6 +878,8 @@ function schemas(strict: boolean) {
       // ADVISOR_WORKFLOW_QUALITY.md PR 5: the executive layout marker and the required discovery count it froze.
       clientProposal: z.enum(CLIENT_PROPOSALS).optional(),
       requiredDiscovery: obj({ total: z.number().int().nonnegative(), complete: z.number().int().nonnegative() }).optional(),
+      // Codex on 881aa49: the reserve confirmed for the planned withdrawal at approval (absent: none was current).
+      withdrawalReserve: obj({ accountId: id, reserve: finite.nonnegative(), currency }).optional(),
     }),
   });
   // PR 6c-3 (v13 only, unreleased, optional): the advisor's approved list, with the review rules of a candidate.

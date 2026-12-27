@@ -6,6 +6,7 @@ import { useAtlasStore } from "@/store/useStore";
 import { useNormalizedHoldings } from "@/hooks/useNormalizedHoldings";
 import { useFxNow } from "@/hooks/useFxNow";
 import { presentedClientBrief, presentedRiskAssessment, requiredDiscoveryCount } from "@/engines/clientDiscovery";
+import { currentWithdrawalReserve } from "@/engines/clientLiquidity";
 import { discoveryFactsOfNormalized } from "@/engines/complianceEngine";
 import { ACCOUNT_WORDING } from "@/domain/accountTaxonomy";
 import { CLIENT_SECTIONS } from "@/domain/clientSections";
@@ -54,6 +55,8 @@ function Inner() {
   const { holdings } = useNormalizedHoldings();
   // ADVISOR_WORKFLOW_QUALITY.md PR 5: the required discovery count, by the rule readiness uses.
   const requiredDiscovery = React.useMemo(() => requiredDiscoveryCount(client, discoveryFactsOfNormalized(holdings, classifications)), [client, holdings, classifications]);
+  // Codex on 881aa49: the reserve confirmed for the planned withdrawal (only that part is set aside for it).
+  const withdrawalReserve = React.useMemo(() => currentWithdrawalReserve({ client, accounts, holdings, draft: workingDraft, others: alternatives }), [client, accounts, holdings, workingDraft, alternatives]);
 
   return (
     <ProposalPdfTemplate
@@ -81,6 +84,7 @@ function Inner() {
       clientProposal={CLIENT_PROPOSAL}
       requiredDiscovery={requiredDiscovery}
       allocationTargets={workingDraft.targets}
+      withdrawalReserve={withdrawalReserve}
       classifications={classifications}
       now={now.toISOString()}
       variant={variant}

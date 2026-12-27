@@ -1648,6 +1648,12 @@ export interface SnapshotInputs {
   clientProposal?: import("./clientProposal").ClientProposal;
   /** PR 5: the required discovery questions at approval, frozen with `clientProposal` (only with it). */
   requiredDiscovery?: { total: number; complete: number };
+  /**
+   * Codex on 881aa49 (ADVISOR_WORKFLOW_QUALITY.md §13): the reserve confirmed for the planned withdrawal at approval
+   * (engines/clientLiquidity `currentWithdrawalReserve`). Absent when none was current, and on every version approved
+   * before it. Read only by the executive-v2 client PDF's Liquidity section. Covered by the fingerprint.
+   */
+  withdrawalReserve?: { accountId: string; reserve: number; currency: CurrencyCode };
 }
 
 /** The client brief as a proposal presents it: what was recorded and reviewed, and what wasn't discussed. Never the private notes or the advisor's note for the analysis. */
