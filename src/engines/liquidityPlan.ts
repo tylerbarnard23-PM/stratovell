@@ -36,7 +36,9 @@ export interface LiquidityLeftOver {
 export type LiquidityFunding =
   | { state: "funded"; accountName: string; reserve: number; currency: CurrencyCode }
   | { state: "partial"; accountName: string; reserve: number; reserveCurrency: CurrencyCode; uncovered: number; currency: CurrencyCode; noted: boolean }
-  | { state: "short"; accountName: string; reserve: number; available: number; gap: number; currency: CurrencyCode };
+  | { state: "short"; accountName: string; reserve: number; available: number; gap: number; currency: CurrencyCode }
+  /** Codex on 886994f: the eligible cash line resolves but can't be valued, so whether it holds the reserve is unknown. */
+  | { state: "unchecked"; accountName: string; reserve: number; currency: CurrencyCode; reason: string | null };
 
 export type LiquidityPlan =
   | { status: "none"; leftOver?: LiquidityLeftOver }
@@ -197,6 +199,8 @@ export function liquidityPlan(input: {
     const total = account?.funding?.reserve ?? c.reserve;
     if (total - c.reserve > 0.005) split = { accountName: name, currency: c.currency, withdrawal: c.reserve, own: total - c.reserve, total };
     if (reserveAccount) funding = { state: "short", accountName: name, reserve: reserveAccount.reserve, available: reserveAccount.available, gap: reserveAccount.short, currency: reserveAccount.currency };
+    // Codex on 886994f: funded needs a known eligible-cash balance; a cash line that can't be valued stays unresolved.
+    else if (!held || held.available == null) funding = { state: "unchecked", accountName: name, reserve: c.reserve, currency: c.currency, reason: held?.problem ?? null };
     else {
       // In the withdrawal's own currency when the reserve is in it; otherwise both in the reporting currency.
       const same = c.currency === need.currency;
@@ -263,6 +267,8 @@ export function liquidityMessage(p: LiquidityPlan): string {
     const f = p.funding;
     if (!f) parts.push("You confirmed a reserve for it, but it can't be compared with the withdrawal without an exchange rate.");
     else if (f.state === "funded") parts.push(`The withdrawal is fully funded: ${f.accountName}'s eligible cash holds the ${money(f.reserve, f.currency)} reserve.`);
+    else if (f.state === "unchecked")
+      parts.push(`Not confirmed as funded: ${f.accountName}'s eligible cash can't be valued, so whether it holds the ${money(f.reserve, f.currency)} reserve can't be checked.${f.reason ? ` ${f.reason}` : ""}`);
     else if (f.state === "short")
       parts.push(
         `Not funded: ${f.accountName}'s eligible cash is ${money(f.available, f.currency)}, ${money(f.gap, f.currency)} below the ${money(f.reserve, f.currency)} reserve kept there, so the proposal can't be approved until it raises that cash in ${f.accountName} or the reserve changes.`
@@ -382,7 +388,16 @@ export function liquidityReview(plan: LiquidityPlan, desk: Pick<DeskResult, "res
     } else if (plan.confirmation === "confirmed" && plan.funding) {
       const f = plan.funding;
       if (f.state === "funded") lines.push({ tone: "ok", text: "The withdrawal is fully funded by that reserve.", href: LIQUIDITY_HREF });
-      else if (f.state === "partial") {
+      else if (f.state === "unchecked") {
+        // The account's reserve check above already names this cash line and its step; it is added here only when that
+        // check didn't list the account. Either way nothing reads as funded.
+        const listed = desk.reserves.some((r) => r.accountId === confirmedIn && scope.has(r.accountId) && (r.problem != null || r.available == null || !(r.currency ?? r.reserveCurrency)));
+        if (!listed) {
+          const detail = `${f.accountName}'s eligible cash can't be checked, so whether it holds the ${money(f.reserve, f.currency)} reserve for the ${amount} withdrawal is unknown. Choose or value the cash line under Funding.`;
+          steps.push({ label: `Check ${f.accountName}'s eligible cash for the ${amount} withdrawal`, button: "Review funding", href: FUNDING_HREF, detail });
+          lines.push({ tone: "warn", text: detail, href: FUNDING_HREF });
+        }
+      } else if (f.state === "partial") {
         const u = money(f.uncovered, f.currency);
         const of = f.reserve > 0 ? `the other ${u} of the ${amount} withdrawal` : `the ${amount} withdrawal`;
         if (f.noted) lines.push({ tone: "ok", text: `${f.reserve > 0 ? "Partly funded: " : ""}${f.reserve > 0 ? `the other ${u}` : `The ${amount}`} relies on your funding note.`, href: LIQUIDITY_HREF });

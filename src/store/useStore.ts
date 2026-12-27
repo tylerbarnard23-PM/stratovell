@@ -681,6 +681,23 @@ export function migrateAtlasState(persisted: unknown, version: number): AtlasSta
  * setter, which refuses a rule whose eligible cash line no longer resolves without saying so. Checked first and after,
  * so a caller never clears or moves a confirmation while the reserve is still on the account.
  */
+/**
+ * Codex on 886994f: alternatives share each account's funding rule. After the withdrawal's reserve on these accounts is
+ * released, kept as the account's own, moved or changed in the working draft, another alternative's confirmation there
+ * describes a reserve the account may no longer hold: it is cleared, so that alternative asks to confirm again and can't
+ * release or move the same reserve a second time. One identical to `same` (account, amount, currency) still holds.
+ */
+function reconcileAlternatives(alternatives: WorkingDraft[], accountIds: (string | undefined)[], same?: { accountId: string; reserve: number; currency: CurrencyCode }): WorkingDraft[] {
+  return alternatives.map((d) => {
+    const c = d.liquidity;
+    if (!c || !accountIds.includes(c.accountId)) return d;
+    if (same && c.accountId === same.accountId && c.currency === same.currency && Math.abs(c.reserve - same.reserve) < 0.005) return d;
+    const { liquidity: _cleared, ...rest } = d;
+    void _cleared;
+    return rest;
+  });
+}
+
 function reduceReserve(get: () => AtlasState & AtlasActions, account: Account, part: number, currency: CurrencyCode): { ok: true } | { ok: false; reason: string } {
   const f = account.funding;
   if (!f) return { ok: true };
@@ -1302,7 +1319,7 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
         get().setAccountFunding(accountId, { cashHoldingId: h.id, reserve: own + reserve, reserveCurrency: currency });
         const note = assumptions?.trim();
         const liquidity = { answerHash: answerHash(get().client, "liquidity"), accountId, reserve, currency, timing: l.timing, ...(note ? { assumptions: note } : {}), confirmedAt: new Date().toISOString() };
-        set((st) => ({ workingDraft: { ...st.workingDraft, liquidity, updatedAt: liquidity.confirmedAt } }));
+        set((st) => ({ workingDraft: { ...st.workingDraft, liquidity, updatedAt: liquidity.confirmedAt }, alternatives: reconcileAlternatives(st.alternatives, [accountId, prior?.accountId], liquidity) }));
         return { ok: true };
       },
       releaseLiquidityReserve: ({ keep }) => {
@@ -1320,7 +1337,7 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
         const now = new Date().toISOString();
         set((st) => {
           const { liquidity: _released, ...rest } = st.workingDraft;
-          return { workingDraft: { ...rest, updatedAt: now } };
+          return { workingDraft: { ...rest, updatedAt: now }, alternatives: reconcileAlternatives(st.alternatives, [c.accountId]) };
         });
         return { ok: true };
       },
