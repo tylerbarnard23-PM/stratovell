@@ -119,7 +119,7 @@ describe("the client PDF leads with the goal, what changes and why", () => {
     // C4: the reviewed objectives lead an executive-v2 version; executive-v1 printed the goal line.
     expect(t).toContain("Your objectives Objectives: Primary: Grow wealth Time horizon: 20 years Liquidity needs: No planned withdrawals");
     expect(v1).toContain("Your goal Objectives: Primary: Grow wealth. Time horizon: 20 years.");
-    expect(t).toContain("What changes Fictional Core Bond Fund in Fictional Taxable Account: from $125,000.00 to $145,000.00. Cash in Fictional Taxable Account: from $25,000.00 to $5,000.00.");
+    expect(t).toContain("What changes Fictional Core Bond Fund in Fictional Taxable Account: from $125,000 to $145,000. Cash in Fictional Taxable Account: from $25,000 to $5,000.");
     expect(t).toContain("Your other holding stays as it is.");
     // (The text helper puts a space between tags: "fund : …" here is "fund: …" in the document.)
     expect(t).toContain(`Why Add 20,000 to the core bond fund : ${BENEFIT}`);
@@ -146,8 +146,8 @@ describe("the client PDF leads with the goal, what changes and why", () => {
     const byClass = Object.fromEntries(results.proposed.byClass.map((c) => [c.assetClass, c.value]));
     expect(byClass).toEqual({ cash: 5_000, equity: 350_000, fixed_income: 145_000 });
     const t = render(m, v, "issued");
-    expect(t).toContain(`to ${"$145,000.00"}`);
-    expect(t).toContain(`to ${"$5,000.00"}`);
+    expect(t).toContain(`to ${"$145,000"}`);
+    expect(t).toContain(`to ${"$5,000"}`);
     // Later workspace edits never change the version's documents.
     const before = render(m, v, "issued");
     store(m).patchHolding(BONDS, { nativeMarketValue: 1 });
@@ -180,16 +180,16 @@ describe("the client PDF leads with the goal, what changes and why", () => {
     const v = approve(m);
     const t = render(m, v, "issued");
     // Its financial effect is in the figures: the bond purchase and its cash.
-    expect(t).toContain("Fictional Core Bond Fund in Fictional Taxable Account: from $125,000.00 to $145,000.00.");
-    expect(t).toContain("Fictional Equity Fund in Fictional Taxable Account: from $350,000.00 to $345,000.00.");
-    expect(t).toContain("Cash in Fictional Taxable Account: from $25,000.00 to $10,000.00.");
+    expect(t).toContain("Fictional Core Bond Fund in Fictional Taxable Account: from $125,000 to $145,000.");
+    expect(t).toContain("Fictional Equity Fund in Fictional Taxable Account: from $350,000 to $345,000.");
+    expect(t).toContain("Cash in Fictional Taxable Account: from $25,000 to $10,000.");
     expect(t).toContain("Why Trim 5,000 from the equity fund : Keeps equity at the model weight. One other approved action is part of this proposal; its effect is included in the figures throughout this document.");
     // Its advisor-written text appears nowhere in the client PDF, through the route too.
     for (const internal of [INTERNAL_TITLE, "INTERNAL-TITLE-CANARY", INTERNAL_RATIONALE, BENEFIT, COMPLIANCE, STEP]) expect(t, internal).not.toContain(internal);
     const res = await post({ snapshot: json(v), timeZone: "UTC" });
     expect(res.status).toBe(200);
     const issued = textOf(m.fake.html.at(-1)!);
-    expect(issued).toContain("from $125,000.00 to $145,000.00");
+    expect(issued).toContain("from $125,000 to $145,000");
     expect(issued).not.toContain("INTERNAL-TITLE-CANARY");
     expect(issued).not.toContain("INTERNAL-RATIONALE-CANARY");
     // The advisor record carries it, marked as left out.
@@ -207,7 +207,7 @@ describe("the client PDF leads with the goal, what changes and why", () => {
     store(m).upsertRecommendation(rec("rec_sell", { type: "reduce", title: "Sell 30,000 of the equity fund", relatedHoldingId: EQUITY, relatedAccountId: ACC, actionAmount: 30_000, actionAmountUnit: "amount", clientBenefit: "Brings equity back to the model weight." }));
     const v = approve(m);
     const t = render(m, v, "issued");
-    expect(t).toContain("What changes Fictional Equity Fund in Fictional Taxable Account: from $350,000.00 to $320,000.00. Cash in Fictional Taxable Account: from $25,000.00 to $55,000.00.");
+    expect(t).toContain("What changes Fictional Equity Fund in Fictional Taxable Account: from $350,000 to $320,000. Cash in Fictional Taxable Account: from $25,000 to $55,000.");
     expect(t).toContain("Your other holding stays as it is.");
     expect(t).not.toContain("Your other 2 holdings");
   });
@@ -355,7 +355,7 @@ describe("the goal is the brief's, never a guess", () => {
     const props = m.snapshotTemplateProps(approve(m), { variant: "final", presentation: "issued", issuedAt: NOW.toISOString(), timeZone: "UTC" });
     const t = textOf(m.renderToStaticMarkup(React.createElement(m.ProposalPdfTemplate, { ...props, clientBrief: { ...props.clientBrief!, answers: [] } } as never)));
     expect(t).toContain("Your goal Your goals weren't recorded for this proposal.");
-    expect(t).toContain("Fictional Equity Fund in Fictional Taxable Account: from $350,000.00 to $340,000.00.");
+    expect(t).toContain("Fictional Equity Fund in Fictional Taxable Account: from $350,000 to $340,000.");
   });
 });
 
@@ -388,7 +388,7 @@ describe("debt paydown and approved actions with unchanged modeled values (revie
     const loanAfter = m.snapshotResults(v);
     expect(loanAfter.proposed.byClass.find((c) => c.assetClass === "cash")?.value).toBe(15_000);
     const t = render(m, v, "issued");
-    expect(t).toContain("What changes Cash in Fictional Taxable Account: from $25,000.00 to $15,000.00. Amount owed on Fictional Home Loan in Fictional Loan Account: from $50,000.00 to $40,000.00.");
+    expect(t).toContain("What changes Cash in Fictional Taxable Account: from $25,000 to $15,000. Amount owed on Fictional Home Loan in Fictional Loan Account: from $50,000 to $40,000.");
     // The loan isn't an investment: it isn't counted among the holdings that stay as they are.
     expect(t).toContain("Your other 2 holdings stay as they are.");
     expect(t).toContain("Household context, shown for reference and not included in its figures: Fictional Home Loan (Fictional Loan Account), amount owed: $50,000.00 currently, $40,000.00 proposed.");
@@ -401,7 +401,7 @@ describe("debt paydown and approved actions with unchanged modeled values (revie
     // The route issues the same client wording; the advisor record carries the same fingerprint and the left-out action.
     expect((await post({ snapshot: json(v), timeZone: "UTC" })).status).toBe(200);
     const issued = textOf(m.fake.html.at(-1)!);
-    expect(issued).toContain("Amount owed on Fictional Home Loan in Fictional Loan Account: from $50,000.00 to $40,000.00.");
+    expect(issued).toContain("Amount owed on Fictional Home Loan in Fictional Loan Account: from $50,000 to $40,000.");
     expect(issued).not.toContain("INTERNAL-PAYDOWN-CANARY");
     const r = render(m, v, "advisor_record");
     expect(r).toContain("Change: 2 approved actions, changing 1 holding line (cash lines included) and 1 amount owed; 1 of them leaves the modeled values unchanged.");

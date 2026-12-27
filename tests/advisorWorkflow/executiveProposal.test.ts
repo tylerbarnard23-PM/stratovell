@@ -221,6 +221,17 @@ describe("C4: version 2's executive client proposal (Your Proposal)", () => {
     expect(story).toContain("The recommended mix differs from the target mix.");
   });
 
+  it("What changes uses whole currency units like the rest of the summary, and the strategy adds no pointer back to the table", async () => {
+    const { m, v2 } = await okaforV2();
+    const story = section(html(m, v2, "issued"), "your-proposal");
+    const changes = story.slice(story.indexOf("What changes"), story.indexOf("stay"));
+    expect(changes).toMatch(/: from \$[\d,]+ to \$[\d,]+\./);
+    expect(changes).not.toMatch(/\.\d\d /);
+    // The allocation table is just above: "reach the proposed mix" and "set out under Advisor Recommendations" repeat it.
+    expect(story).not.toContain("The approved actions reach the proposed mix.");
+    expect(story).not.toContain("set out under Advisor Recommendations");
+  });
+
   it("orders the core sections: objectives, allocation, changes, why, liquidity, risks, implementation", async () => {
     const { m, v2 } = await okaforV2();
     const story = section(html(m, v2, "issued"), "your-proposal");

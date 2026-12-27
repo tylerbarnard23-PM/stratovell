@@ -474,6 +474,11 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   // and the Keep current itself is in the document (its reason is what is printed).
   const noChange = approvedRecs.some(isKeepCurrent) && isNoChangeProposal(keepCurrentProblems({ holdings, accounts, recommendations, fx: { reportingCurrency, rates: fxRates } }));
   const pdfMoney = (n: number) => (n < 0 ? `−${formatCurrency(-n, reportingCurrency)}` : formatCurrency(n, reportingCurrency));
+  // C4 review: the executive-v2 summary states amounts in whole units, as its liquidity and implementation lines do.
+  const wholeMoney = (n: number) => {
+    const f = new Intl.NumberFormat("en-US", { style: "currency", currency: reportingCurrency, minimumFractionDigits: 0, maximumFractionDigits: 0 });
+    return n < 0 ? `−${f.format(-n)}` : f.format(n);
+  };
 
   // Proposed allocation reflects every advisor-approved recommendation,
   // independent of whether it's included in the PDF prose. Each rec's
@@ -794,10 +799,18 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
                 <strong>{r.title}:</strong> {r.rationale}
               </p>
             )}
-            <p className="pdf-text">
-              {reach(r.allocationStrategy!)}
-              {enabled("recommendations") ? " The proposed mix and the result are set out under Advisor Recommendations." : ""}
-            </p>
+            {/* C4 review: in executive-v2 the allocation table is just above, so only a mix the actions don't reach is said. */}
+            {exec2 ? (
+              (() => {
+                const said = reach(r.allocationStrategy!);
+                return /^The approved actions (reach the proposed mix|keep your current mix)\.$/.test(said) ? null : <p className="pdf-text">{said}</p>;
+              })()
+            ) : (
+              <p className="pdf-text">
+                {reach(r.allocationStrategy!)}
+                {enabled("recommendations") ? " The proposed mix and the result are set out under Advisor Recommendations." : ""}
+              </p>
+            )}
           </div>
         ))}
       </>
@@ -1097,7 +1110,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
                 {story.changes.map((c) => (
                   <li key={c.holdingId}>
                     {c.kind === "owed" ? "Amount owed on " : ""}
-                    {c.name} in {c.accountName}: {fromTo(c.before, c.after, pdfMoney, notValued)}.
+                    {c.name} in {c.accountName}: {fromTo(c.before, c.after, exec2 ? wholeMoney : pdfMoney, notValued)}.
                   </li>
                 ))}
               </ul>
