@@ -1304,7 +1304,10 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
         // Correction C2: the account's reserve is its own plus the withdrawal's. Only the withdrawal's earlier part is
         // replaced, here or on the account it moves from; the advisor's own reserve is kept.
         const prior = s.workingDraft.liquidity;
-        const own = Math.max(0, account.funding.reserve - (prior?.accountId === accountId ? withdrawalPart(account, prior) : 0));
+        // Codex on 8778a70: alternatives share the account's reserve. A cleared alternative has no confirmation of its
+        // own, but one still held on this account by any draft records the withdrawal's part of it: that part is replaced.
+        const holder = prior?.accountId === accountId ? prior : [s.workingDraft, ...s.alternatives].map((d) => d.liquidity).find((c) => c?.accountId === accountId);
+        const own = Math.max(0, account.funding.reserve - withdrawalPart(account, holder));
         if (own > 0.005 && account.funding.reserveCurrency !== currency)
           return { ok: false, reason: `${account.name}'s own reserve is in ${account.funding.reserveCurrency}, not ${currency}. Change it under Funding first.` };
         if (prior && prior.accountId !== accountId) {
