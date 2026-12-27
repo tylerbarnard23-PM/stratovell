@@ -141,6 +141,17 @@ const legacy = (m: L, v: ApprovedSnapshot): ApprovedSnapshot => {
   delete inputs.clientSections;
   // Nor did it have the client PDF's wording marker (UI polish PR 3), which came later.
   delete inputs.clientWording;
+  // Nor the executive layout marker or the required count it froze (ADVISOR_WORKFLOW_QUALITY.md PR 5), which came later.
+  delete (inputs as { clientProposal?: string }).clientProposal;
+  delete (inputs as { requiredDiscovery?: unknown }).requiredDiscovery;
+  const b = { ...v, inputs };
+  return { ...b, fingerprint: m.snapshotFingerprint(b) };
+};
+/** The same version without the executive layout (ADVISOR_WORKFLOW_QUALITY.md PR 5) only. */
+const withoutExecutive = (m: L, v: ApprovedSnapshot): ApprovedSnapshot => {
+  const inputs = { ...v.inputs } as ApprovedSnapshot["inputs"] & { clientProposal?: string; requiredDiscovery?: unknown };
+  delete inputs.clientProposal;
+  delete inputs.requiredDiscovery;
   const b = { ...v, inputs };
   return { ...b, fingerprint: m.snapshotFingerprint(b) };
 };
@@ -148,6 +159,9 @@ const legacy = (m: L, v: ApprovedSnapshot): ApprovedSnapshot => {
 const beforeWording = (m: L, v: ApprovedSnapshot): ApprovedSnapshot => {
   const inputs = { ...v.inputs };
   delete inputs.clientWording;
+  // Nor the executive layout marker or the required count it froze (ADVISOR_WORKFLOW_QUALITY.md PR 5), which came later.
+  delete (inputs as { clientProposal?: string }).clientProposal;
+  delete (inputs as { requiredDiscovery?: unknown }).requiredDiscovery;
   const b = { ...v, inputs };
   return { ...b, fingerprint: m.snapshotFingerprint(b) };
 };
@@ -674,7 +688,8 @@ describe("approved versions reprint exactly as approved", () => {
   it("the Advisor record is unchanged: byte-identical to the code before this change apart from the version fingerprint", async () => {
     const m = await load();
     concise(m);
-    const v = approve(m);
+    // ADVISOR_WORKFLOW_QUALITY.md PR 5 changes a new version's record (the required discovery count): pinned without it.
+    const v = withoutExecutive(m, approve(m));
     const record = markup(m, v, "advisor_record");
     expect(sha(unfingerprinted(record, v))).toBe(RECORD_SHA);
     // And the marker plays no part in it.

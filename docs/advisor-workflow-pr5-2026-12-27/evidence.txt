@@ -1,0 +1,54 @@
+PR 5 (client proposal quality): evidence, 27 Dec 2026. Fictional Okafor household only. Cloud container only.
+
+How the PDFs were made
+- Branch awq/5-client-pdf built with `next build`, served by `next start` in scripted test mode (COPILOT_MODE=test) on
+  awq5.localhost:3343 against a fresh disposable PostgreSQL database.
+- The real final route was called: POST /api/proposals/p1/generate-pdf?variant=final (and &document=advisor_record)
+  with {snapshot, timeZone: "UTC"} bodies for two frozen versions of the same household:
+  - v2: approved from this branch (marker clientProposal "executive-v1", requiredDiscovery {total 11, complete 11},
+    fingerprint d7e458f40ec51322).
+  - pre-PR5: the same version without the two PR 5 fields, standing for a version approved before this PR.
+- pdftotext -layout and pdftoppm (100 dpi) on the returned PDFs. All four PDFs are 8 pages.
+
+Findings, with the PDF text
+5a [Firm] placeholders
+- v2 client: 0 "[Firm]". "Harbor & Pine Wealth Partners and its representatives are compensated for advisory
+  services, which creates conflicts of interest ..." No "registered advis..." wording was added.
+- pre-PR5 client: 4 "[Firm]", exactly as approved.
+5b before and after near the front
+- v2 client page 2 (Your Proposal), straight after "Your goal": "Your allocation before and after", Asset class /
+  Now / Proposed: Equity 87.2% -> 70.5%, Fixed Income 10.0% -> 26.0%, Cash & Equivalents 2.8% -> 3.5%. It comes before
+  "What changes" and before the Executive Summary (page 4). See v2-client-your-proposal.png.
+- pre-PR5 client page 2 has no such table (before-client-your-proposal.png).
+5c data completeness
+- v2 client executive summary: "Data completeness: 8 of 8 holdings valued, cost basis recorded for 0 of 8"; the data
+  page says "8 of 8 holdings valued" (v2-client-executive-summary.png).
+- pre-PR5 client keeps "Data Quality Score 86" (before-client-executive-summary.png).
+5d discovery count
+- v2 client: "As recorded and reviewed by the advisor when this version was approved: 11 of 11 required discovery
+  questions answered and reviewed."
+- v2 advisor record: "Client brief frozen in this version: 11 of 11 required discovery questions answered and reviewed
+  (last reviewed Dec 16, 2026)" (v2-advisor-record-brief.png).
+- pre-PR5 client keeps "10 of 10 questions answered, 10 reviewed".
+Historical documents
+- A version without the PR 5 marker reprints byte for byte: its static client and advisor-record markup sha256 values
+  were recorded on 79b8b92 and are pinned in tests/advisorWorkflow/clientProposal.test.ts (test 6).
+
+Tests written first, and two written after
+- RED on the base tree for tests 1 to 6 of tests/advisorWorkflow/clientProposal.test.ts and the Firm-page copy test
+  (out/pr5-red.txt in the session's scratch area).
+- The resolveFirmName unit test in tests/branding.test.ts was written after the function; the behaviour it covers was
+  RED first through test 2 (5a).
+- The draft-route test (test 7) was written after the route change; it was shown RED by temporarily restoring the old
+  route props (it failed on "[Firm]"), then the change was put back.
+- A real defect found during the work: the derived count made a version read "changed, parts: []" once a
+  classification was recorded later. The existing test "release review: a version that froze no classification stays
+  current ..." failed; snapshotStatus no longer compares the derived count.
+
+Limitations
+- Boilerplate removal is limited to what the concise layout already leaves out by recorded evidence. No required
+  disclosure is removed.
+- The library's Form ADV and Form CRS sentences are generic; the firm must check them. No regulatory status is added.
+- "Partners's": a firm name ending in s takes the library's "'s" as before.
+- The static template markup used for the byte-identity pins is unstyled (the route adds the CSS), so the PNGs come from
+  the real route.

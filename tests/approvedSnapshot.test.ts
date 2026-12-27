@@ -140,6 +140,9 @@ function approvedBeforeDiscovery(m: M, note: string): ApprovedSnapshot {
   delete inputs.recordLayout;
   delete inputs.clientSections;
   delete inputs.clientWording;
+  // Nor the executive layout marker or the required count it froze (ADVISOR_WORKFLOW_QUALITY.md PR 5), which came later.
+  delete (inputs as { clientProposal?: string }).clientProposal;
+  delete (inputs as { requiredDiscovery?: unknown }).requiredDiscovery;
   // as approval stores them (the allowlist projection)
   const base = { ...v, inputs: m.projectSnapshotInputs(inputs) };
   const old = { ...base, fingerprint: m.snapshotFingerprint(base) };
@@ -772,6 +775,9 @@ describe("PR #110 review: new versions present the frozen client brief; historic
     delete inputs.clientSections;
     // Nor the client PDF's wording (UI polish PR 3), so its client PDF prints every word as approved.
     delete inputs.clientWording;
+    // Nor the executive layout marker or the required count it froze (ADVISOR_WORKFLOW_QUALITY.md PR 5), which came later.
+    delete (inputs as { clientProposal?: string }).clientProposal;
+    delete (inputs as { requiredDiscovery?: unknown }).requiredDiscovery;
     // Nor the required discovery (PR 2) or the overall risk assessment it froze: it was approved without them, so its
     // client is the one before the answers this test records to approve it now.
     if (client) inputs.client = client;
@@ -825,7 +831,10 @@ describe("PR #110 review: new versions present the frozen client brief; historic
     const markups = [await render(m, v, "meeting"), await render(m, v, "issued", "2026-10-26T13:00:00Z"), await render(m, v, "draft_copy")];
     const renders = markups.map(text);
     for (const t of renders) {
-      expect(t).toMatch(/Client Brief As recorded and reviewed by the advisor when this version was approved: 9 of 10 questions answered, 9 reviewed/);
+      // ADVISOR_WORKFLOW_QUALITY.md PR 5: a new version counts the required discovery questions it froze, not the ten core ones.
+      const req = (v.inputs as { requiredDiscovery?: { total: number; complete: number } }).requiredDiscovery!;
+      expect(t).toContain(`Client Brief As recorded and reviewed by the advisor when this version was approved: ${req.complete} of ${req.total} required discovery questions answered and reviewed.`);
+      expect(t).not.toMatch(/9 of 10 questions answered/);
       expect(t).toMatch(/Liquidity needs Planned withdrawal: USD 50,000, within 1 year — Roof repairs next spring\. Reviewed Oct 26, 2026/);
       expect(t).toMatch(/Not discussed \(unknown\): Other constraints\./);
       expect(t).not.toMatch(/Risk tolerance|Liquidity needs \(level\)|Income needs Modest/);

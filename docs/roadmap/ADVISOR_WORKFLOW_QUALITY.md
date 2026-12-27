@@ -200,3 +200,33 @@ recovery steps are measured; failures and limitations are recorded as found, and
   unchanged.
 - **Limitations.** Concentration is the largest directly held position (as the group card already shows), not a
   look-through measure. The outline doesn't reorder cards. The client PDF is not changed by this PR (PR 5).
+
+## 7. PR 5 rulings (implemented)
+
+- **Frozen marker.** A version approved from this PR on freezes `clientProposal: "executive-v1"` and the required
+  discovery count it prints (`requiredDiscovery: {total, complete}`), both covered by the fingerprint and accepted by
+  the strict backup schema. A version without them reprints byte for byte (sha recorded on 79b8b92 and pinned in
+  `tests/advisorWorkflow/clientProposal.test.ts`); `snapshotStatus` doesn't count their absence as a change. The count is
+  derived from the client, holdings and classifications, so `snapshotStatus` doesn't compare it: a classification
+  recorded later would otherwise mark the version changed with no part named (the existing release-review test
+  caught it). Workspace
+  drafts (the in-app preview and the draft route) get the new layout, with the count computed on the server from the
+  client record. The share projection (`modelBoundClientBrief`) is unchanged.
+- **[Firm] (5a).** New documents put in the recorded firm name, the fictional sample firm's included, through
+  `resolveFirmName`; only a blank name keeps the placeholder (readiness already requires a firm name). Only the name is
+  put in: no regulatory status, registration or Form ADV fact is added. The library's own wording, which already
+  mentions Form ADV Part 2A and Form CRS, is unchanged; the disclosures page now says to check that it fits the firm.
+  Older versions keep `resolveFirmPlaceholder` (sample firm keeps `[Firm]`).
+- **Before and after near the front (5b).** Your Proposal shows a compact asset-class table (Asset class, Now,
+  Proposed) straight after the goal, from the same slices as the Before / After page. The executive story already
+  leads (Your Proposal is page 00), and the advisor record and detail pages follow; the concise layout and its
+  left-out sections (task 8) are unchanged.
+- **Data completeness (5c).** The executive summary and data page replace "Data Quality Score" with counts: holdings
+  valued in the reporting currency and holdings with a recorded cost basis (`dataCompleteness`). The value basis by
+  source is already stated in the executive summary ("Values used: ..."). Nothing is estimated.
+- **Discovery count (5d).** Both documents print "N of N required discovery questions answered and reviewed" from the
+  required set (`requiredDiscovery`, the rule readiness uses), not "9 of 10 questions answered". For the fictional
+  Okafor household N is 11 (the required set depends on recorded facts such as concentrated positions).
+- **Limitations.** Boilerplate removal is limited to what task 8 already leaves out by recorded evidence; required
+  disclosures are never removed. The library's Form ADV and Form CRS sentences are generic and must be checked by the
+  firm. A firm name ending in "s" prints "Partners's" as the library's "[Firm]'s" did before.
