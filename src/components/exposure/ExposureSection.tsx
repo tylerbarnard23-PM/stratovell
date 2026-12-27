@@ -70,7 +70,8 @@ function useEnrichment() {
     hub().forget(clientId);
     void hub().run();
   };
-  return { available, outcome, running, again };
+  // Read with each outcome: a new outcome re-renders, and the set is the hub's, kept across runs until Look up again.
+  return { available, outcome, running, again, notFound: hub().notFound(clientId) };
 }
 
 function EnrichmentStatus({ available, outcome, running, again }: ReturnType<typeof useEnrichment>) {
@@ -253,7 +254,7 @@ export default function ExposureSection() {
               {view.gaps.map((g) => {
                 const h = holdingById.get(g.positionId);
                 // PR 6: where the holding came from and what resolves it (a proposed purchase has no holding yet).
-                const tried = enrichment.outcome.kind === "done" && enrichment.outcome.notAvailable.some((x) => x.key === g.key);
+                const tried = enrichment.notFound.has(g.key);
                 const guide = h ? gapGuidance(h, sourceDocuments, !enrichment.available ? "unavailable" : tried ? "not_found" : "available") : null;
                 return (
                 <li key={g.positionId} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm" data-testid="exposure-gap">

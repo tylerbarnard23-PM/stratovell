@@ -334,3 +334,30 @@ describe("tabEnrichment: one coordinator per browser tab, whatever Exposure moun
     expect(hubB.running()).toBe(false);
   });
 });
+
+describe("PR 6 (Codex on a7126e7): a lookup that found nothing is remembered until Look up again", () => {
+  it("a later run for another holding doesn't forget an earlier empty result; forget clears it", async () => {
+    const { enrichmentHub } = await import("@/components/exposure/enrichment");
+    let holdings: Holding[] = [h("a", { identifier: ticker("ZZQA") })];
+    const tried = new Set<string>();
+    const hub = enrichmentHub({
+      current: () => ({ clientId: "cli_okafor", holdings, classifications: [] }),
+      tried: () => tried,
+      post: async (body) => ({ status: 200, json: async () => ({ results: (JSON.parse(body).securities as { value: string }[]).map((x) => facts(`ticker:${x.value}`, { notes: ["SEC EDGAR doesn't list this ticker."] })) }) }),
+      record: () => ({ recorded: [], kept: [] }),
+    });
+    await hub.run();
+    await hub.idle();
+    expect([...hub.notFound("cli_okafor")]).toEqual(["ticker:ZZQA"]);
+    holdings = [...holdings, h("b", { identifier: ticker("ZZQB") })];
+    await hub.run();
+    await hub.idle();
+    // The second run asked only for ZZQB (ZZQA was tried); its outcome names only ZZQB, but ZZQA is still known empty.
+    const o = hub.outcome("cli_okafor");
+    expect(o.kind === "done" ? o.notAvailable.map((x) => x.key) : []).toEqual(["ticker:ZZQB"]);
+    expect([...hub.notFound("cli_okafor")].sort()).toEqual(["ticker:ZZQA", "ticker:ZZQB"]);
+    expect(hub.notFound("cli_other").size).toBe(0);
+    hub.forget("cli_okafor");
+    expect(hub.notFound("cli_okafor").size).toBe(0);
+  });
+});
