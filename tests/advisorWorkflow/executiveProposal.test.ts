@@ -261,6 +261,30 @@ describe("C4: version 2's executive client proposal (Your Proposal)", () => {
     expect(story).toContain("It isn't confirmed that every holding, account and the client's residence are within the reporting currency and country; if any are outside, exchange-rate movements and cross-border tax and reporting could affect them.");
   });
 
+  // Older layouts are held by the frozen-hash tests (V1_MARKER, NO_MARKER); both versions here are executive-v2.
+  it("print: an executive-v2 client document reserves no box padding the hidden footer would use; the record keeps its", async () => {
+    const { m, v2 } = await okaforV2();
+    const rule = "@media print { .pdf-page { padding-bottom: 0; } }";
+    expect(html(m, v2, "issued")).toContain(rule);
+    expect(html(m, v2, "advisor_record")).not.toContain(rule);
+  });
+
+  it("closes with one line naming the accounts and the figures' version, not two", async () => {
+    const { m, v2 } = await okaforV2();
+    const story = section(html(m, v2, "issued"), "your-proposal");
+    expect(story).toContain("Covers Okafor Joint Brokerage; figures from approved version 2, in USD.");
+    expect(story).not.toContain("The pages that follow show the detail behind them.");
+    expect(story).not.toContain("This proposal covers");
+  });
+
+  it("objectives: constraints the client said are none take one line, not one line each", async () => {
+    const { m, v2 } = await okaforV2();
+    const story = section(html(m, v2, "issued"), "your-proposal");
+    const objectives = story.slice(story.indexOf("Your objectives"), story.indexOf("Your allocation now and recommended"));
+    expect(objectives).not.toMatch(/Securities to retain: None|Restricted investments: None|Other constraints: None/);
+    expect(objectives).toMatch(/(Securities to retain|Restricted investments|Other constraints)[^:]*: none\./);
+  });
+
   it("risks: a client resident outside the reporting country keeps the cross-border line as stated", async () => {
     const { m, v2 } = await okaforV2({ residence: "CA" });
     const story = section(html(m, v2, "issued"), "your-proposal");
@@ -312,6 +336,9 @@ describe("C4: repetition and unestablished firm facts are left out of the v2 cli
     expect(t).not.toMatch(/adviserinfo\.sec\.gov|described in its Form ADV|compensated for advisory services, which creates|begins only when both parties have signed/);
     expect(t).toContain(`Ask ${FIRM} for a description of its fees and how they are charged`);
     expect(t).toContain(`Where ${FIRM} or its representatives are compensated for advice, that compensation creates conflicts of interest`);
+    // A firm name ending in "s" never gets "s's": the firm is "the firm" in the possessive.
+    expect(t).toContain("an incentive to recommend placing more assets under the firm's management");
+    expect(t).not.toContain(`${FIRM}'s`);
     expect(t).toContain(`the terms of any advisory relationship with ${FIRM} are those of the agreement between you and ${FIRM}`);
   });
 

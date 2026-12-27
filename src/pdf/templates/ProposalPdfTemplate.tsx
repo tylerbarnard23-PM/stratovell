@@ -862,7 +862,20 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
     const whole = (n: number, ccy: string) => new Intl.NumberFormat("en-US", { style: "currency", currency: ccy, minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(n);
     const joinAnd = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
     const liq = execDesk ? clientLiquidity({ client, desk: execDesk, fxRates }) : null;
-    const objectives = exec2 && brief ? brief.answers.filter((a) => a.status === "reviewed") : [];
+    // C4 review: the constraints the client said are none take one line, not one line each.
+    const NONE_FOLD = new Set(["securitiesToRetain", "restrictedInvestments", "otherConstraints"]);
+    const reviewedAnswers = exec2 && brief ? brief.answers.filter((a) => a.status === "reviewed") : [];
+    const noneAnswers = reviewedAnswers.filter((a) => NONE_FOLD.has(a.question) && /^none\.?$/i.test(a.answer.trim()));
+    const objectives =
+      noneAnswers.length > 1
+        ? reviewedAnswers.flatMap((a) => {
+            if (!noneAnswers.includes(a)) return [a];
+            if (a !== noneAnswers[0]) return [];
+            const labels = noneAnswers.map((x, i) => (i === 0 ? x.label : x.label.charAt(0).toLowerCase() + x.label.slice(1)));
+            const label = labels.length === 2 ? labels.join(" and ") : `${labels.slice(0, -1).join(", ")} and ${labels[labels.length - 1]}`;
+            return [{ ...a, label, answer: "none." }];
+          })
+        : reviewedAnswers;
     const liquidityText = brief?.answers.find((a) => a.question === "liquidity" && a.status === "reviewed")?.answer;
     // C4 review: the Target column is the advisor's recorded target, never the strategy's own weights (the recommended mix).
     const recordedTargets = exec2 ? Object.entries(props.allocationTargets ?? {}).filter((e): e is [string, number] => typeof e[1] === "number") : [];
@@ -1097,7 +1110,10 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
           {execSections}
           {desk && (
             <p className="pdf-text" style={{ marginTop: 12 }} data-testid="story-scope">
-              This proposal covers {desk.scope.accounts.map((a) => a.name).join(", ") || "no account"}.
+              {/* C4 review: executive-v2 states the accounts and the figures' version in one line. */}
+              {exec2
+                ? `Covers ${desk.scope.accounts.map((a) => a.name).join(", ") || "no account"}; figures ${snap ? `from approved version ${snap.version}` : "from the current draft"}, in ${reportingCurrency}.`
+                : `This proposal covers ${desk.scope.accounts.map((a) => a.name).join(", ") || "no account"}.`}
               {desk.context.accounts.length + desk.liabilities.lines.length > 0
                 ? ` Household context, shown for reference and not included in its figures: ${[
                     ...desk.context.accounts.map((a) => `${a.name}: ${balances(a.value, a.proposed)}`),
@@ -1106,11 +1122,13 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
                 : ""}
             </p>
           )}
-          <p className="pdf-text" style={{ marginTop: 12, color: "#5b6676", fontSize: "9pt" }}>
-            {snap
-              ? `These are the figures of approved version ${snap.version}, in ${reportingCurrency}. The pages that follow show the detail behind them.`
-              : `These are the current draft's figures, in ${reportingCurrency}. The pages that follow show the detail behind them.`}
-          </p>
+          {!(exec2 && desk) && (
+            <p className="pdf-text" style={{ marginTop: 12, color: "#5b6676", fontSize: "9pt" }}>
+              {snap
+                ? `These are the figures of approved version ${snap.version}, in ${reportingCurrency}. The pages that follow show the detail behind them.`
+                : `These are the current draft's figures, in ${reportingCurrency}. The pages that follow show the detail behind them.`}
+            </p>
+          )}
         </div>
       </PageWrap>
     );
@@ -2641,6 +2659,9 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
       {/* Accent is a validated #RRGGBB, so interpolating it into CSS is safe. */}
       {accent && <style>{`:root{--gold-500:${accent};--gold-300:${accentTint(accent)}}`}</style>}
       {joinLayout && <style>{conciseClientPrintCss(`${advisor.firmName} · Prepared ${today}${snap ? ` · Approved version ${snap.version}` : ""}`)}</style>}
+      {/* C4 review: in print the concise document hides the box footer, so its bottom padding reserved nothing and, at a
+          page's end, broke onto an empty page of its own. executive-v2 only: older versions reprint as approved. */}
+      {joinLayout && exec2 && <style>{"@media print { .pdf-page { padding-bottom: 0; } }"}</style>}
       {laidOut}
     </div>
   );

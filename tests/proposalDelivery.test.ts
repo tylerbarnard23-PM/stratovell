@@ -123,8 +123,10 @@ describe("the client PDF leads with the goal, what changes and why", () => {
     expect(t).toContain("Your other holding stays as it is.");
     // (The text helper puts a space between tags: "fund : …" here is "fund: …" in the document.)
     expect(t).toContain(`Why Add 20,000 to the core bond fund : ${BENEFIT}`);
-    expect(t).toContain("This proposal covers Fictional Taxable Account.");
-    expect(t).toContain("These are the figures of approved version 1, in USD.");
+    // C4 review: executive-v2 closes with one line; executive-v1 keeps its two.
+    expect(t).toContain("Covers Fictional Taxable Account; figures from approved version 1, in USD.");
+    expect(v1).toContain("This proposal covers Fictional Taxable Account.");
+    expect(v1).toContain("These are the figures of approved version 1, in USD.");
     // The exact version is on the client's copy.
     expect(t).toContain(`Fingerprint ${v.fingerprint}`);
     expect(t).not.toContain("→");
