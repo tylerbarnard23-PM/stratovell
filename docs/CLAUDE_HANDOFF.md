@@ -1,22 +1,24 @@
 # Handoff
 
-## 27 December 2026 (latest): advisor workflow quality, release candidate for review
+## 27 December 2026 (latest): advisor workflow quality, integrated release candidate for review
 
 - **Production:** unchanged since #192 (merge commit `1465c3d`, deployment 8825267390; rollback target 8809692086).
-  Release record on [#192](https://github.com/tylerbarnard23-PM/stratovell/pull/192).
-- **Branch `feat/advisor-workflow-quality`** (from `1465c3d`): six PRs, each RED tests first and Codex clean on its
-  final head, merged into the branch by fast-forward at their reviewed heads: #194 `687e017`, #195 `3ad96cc`,
-  #196 `c862414`, #197 `3f818e1`, #198 `9633ae0`, #199 `4d8577e`. Rulings, contract impact and results:
-  [ADVISOR_WORKFLOW_QUALITY.md](roadmap/ADVISOR_WORKFLOW_QUALITY.md).
-- **Contracts:** `STORE_VERSION` 13; no database migration; one optional working-draft field (`liquidity`); a frozen
-  layout marker on new snapshots; `check_allocation` read-only; `TOOLS_VERSION` `claude-led-2026-12-27-preflight`.
-- **Acceptance (scripted connector, cloud):** all journeys pass on desktop and phone (section 9). Remaining limitations
-  and competitive gaps are in section 10, kept apart from defects.
-- **Plugin:** 0.1.2 unaffected. 0.1.3 is described in `docs/advisor-workflow-pr3-2026-12-27/plugin-0.1.3-compatibility.txt`;
-  not built or published.
-- **Next:** ChatGPT's genuine claude.ai walkthrough with
-  [ADVISOR_WALKTHROUGH_CHECKLIST.md](roadmap/ADVISOR_WALKTHROUGH_CHECKLIST.md). No merge to `main`, migration,
-  deployment, video or plugin release without the owner's approval.
+- **Release candidate:** draft [#193](https://github.com/tylerbarnard23-PM/stratovell/pull/193)
+  (`feat/advisor-workflow-quality` to `main`). Runtime code at `21327c7`; the C7 documentation PR follows it.
+  - #194–#199 (first round), the correction PRs #200–#205 (C1–C6) and #206 (C8, Codex's finding on #193 at
+    `c11c514`: a draft's executive scope) were merged into the branch by fast-forward at their reviewed heads, each
+    Codex clean with CI green, including real PostgreSQL.
+  - Results, honest limitations and next actions:
+    [ADVISOR_WORKFLOW_QUALITY.md section 15](roadmap/ADVISOR_WORKFLOW_QUALITY.md#15-integrated-release-review-c7-27-december-2026).
+    Evidence, screenshots and PDFs: `docs/advisor-workflow-release-review-2026-12-27/`.
+- **Contracts:** `STORE_VERSION` 13; no database migration; `clientProposal` `executive-v2`; optional
+  `withdrawalReserve` on new snapshots; v1 and unmarked versions reprint byte for byte. `MAX_CONNECTOR_CALLS` stays 30.
+- **Rollback cost:** production's code refuses a backup holding versions approved on the candidate (nothing changes).
+- **Plugin:** 0.1.2 unchanged and compatible with both. 0.1.3 built (sha256 `359082f1…9f05`), compatible with the
+  candidate, incompatible with production; not published.
+- **Next:** the owner reviews #193. If the owner approves a production window, ChatGPT runs
+  [ADVISOR_WALKTHROUGH_CHECKLIST.md](roadmap/ADVISOR_WALKTHROUGH_CHECKLIST.md) on claude.ai. No merge to `main`,
+  deployment, video, plugin release or marketplace submission without the owner's approval. Development is not complete.
 
 ## Working agreements
 

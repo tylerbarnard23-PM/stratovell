@@ -1,0 +1,50 @@
+Focused security review: correction round C1-C6 (5f2e2cc..c11c514) and C8 (c11c514..21327c7), 27 December 2026
+Scope: changed authorization and financial-proposal boundaries. Read of the diff, not a penetration test.
+
+Result: no defect found. One cosmetic nit (below). Nothing here changes OAuth, the MCP transport or the database.
+
+1. Authorization and connector
+   - No file under src/server changed: OAuth (registration, consent, codes, tokens, revocation), the origin allowlist,
+     the claude.ai-only redirect URI, the 30-call budget (MAX_CONNECTOR_CALLS) and the one-decision-per-update rule are
+     byte-identical to the RC.
+   - check_proposal_readiness (src/copilot/tools.ts) adds `stratovell_decides` (the static labels of the two withheld
+     checks) and `explanation` (WITHHELD_READINESS_REASON, a fixed sentence). Neither carries the advisor profile, a
+     disclosure's text, a name or any value; the withheld checks still report passed: null.
+   - SharePreview.tsx: static text only.
+   - The plugin's live-check script (integrations/claude-plugin/live-check.cjs) is a developer tool, not shipped in the
+     plugin zip. It registers with the claude.ai callback only, canonicalises ORIGIN (no path or trailing slash),
+     maps only localhost and *.localhost to 127.0.0.1, and revokes its token before exiting (revoked: 200 in both runs).
+
+2. Final-PDF route (src/app/api/proposals/[id]/generate-pdf/route.ts)
+   - allocationTargets and withdrawalReserve are now derived on the server, inside the existing try block, from the
+     posted state through the shared documentDraftInputs (engines/approvedSnapshot). They are assigned after the posted
+     state is spread, so a posted value can't override them. Malformed input still returns 422.
+   - The readiness gate and finalIssuanceBlockers are unchanged and run before rendering. An approved version's PDF
+     reads its frozen inputs only; the draft-derived values feed draft previews.
+
+3. Persisted state and backups
+   - STORE_VERSION stays 13; no migration. New optional fields: SnapshotInputs.withdrawalReserve and the
+     "executive-v2" value of clientProposal. Both are covered by the fingerprint and checked by the strict backup schema
+     (account id, finite non-negative reserve, currency code).
+   - Store actions confirmLiquidityReserve and releaseLiquidityReserve change a reserve only through the existing
+     setAccountFunding setter, verify the result, and refuse with a reason when the cash line no longer resolves. They
+     never touch approvals, recommendations or snapshots. The advisor's own part of a reserve is preserved; other
+     alternatives' stale confirmations on the same account are cleared.
+
+4. Privacy
+   - The liquidity confirmation, including the advisor's free-text assumptions or funding note, is removed from the
+     Copilot and share snapshot (src/copilot/request.ts withoutLiquidity); only the reserve amount travels, on the
+     account's funding rule, as before. The UI's "kept in Stratovell" label is accurate.
+   - The executive-v2 client PDF prints no firm fact the advisor didn't record (Form ADV / Form CRS assertions replaced
+     with firm-neutral wording for v2 only; v1 and unmarked versions reprint byte for byte).
+
+5. Plugin 0.1.3 (skill text and manifest)
+   - Skill text adds the preflight and the already-saved rule; it asks for nothing the share withholds and keeps every
+     earlier rule (reviewed facts only, no parallel calculation, no GICS, no execution).
+   - plugin.json and NOTICE.md links changed to tylerbarnard23-PM/stratovell. The connector URL is unchanged
+     (https://stratovell.vercel.app/api/mcp).
+   - Offline check against production's own tool list (1465c3d): 0.1.3 INCOMPATIBLE (check_allocation missing),
+     0.1.2 compatible. So 0.1.3 must not be handed out before a release with check_allocation is live.
+
+Nit (not a defect): in src/store/useStore.ts the doc comment "The same checks, apart from the random id ..." that
+belongs to sameInsights now sits above reconcileAlternatives' comment. Comment placement only.

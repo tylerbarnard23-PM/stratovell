@@ -1,0 +1,53 @@
+C7 integrated release review evidence, 27 December 2026 (fictional households only; scripted connector, COPILOT_MODE=test)
+
+Release candidate: PR #193, feat/advisor-workflow-quality. Runtime code 21327c76df647ba086c3ff09c2138f1c9966af53.
+Production (unchanged): 1465c3d, deployment 8825267390. Nothing merged to main, deployed, recorded or published.
+
+1. Integration (fast-forwards at each PR's reviewed head, CI green, Codex clean)
+   #200 C1, #201 C2 67cabd4, #202 C3 6f9cb7d, #203 C4 2a9da7e, #204 C5 acfc9bd, #205 C6 c11c514,
+   #206 C8 21327c7 (Codex P2 on #193 at c11c514: a draft's executive figures used the household, not the reviewed
+   alternative's scope; RED test first, impact note 25ac477, fix 76e43d7, source-shape test 21327c7).
+
+2. Checks
+   CI on c11c514: typecheck, tests, eval, build, connector on real PostgreSQL: green.
+   CI on 21327c7 (#206): Typecheck, test, build: success; Connector on real PostgreSQL: success.
+   Codex on #206 at 21327c7: "Didn't find any major issues."
+   Local, cloud container, at 21327c7: typecheck exit 0. Full suite: 240 of 241 files passed;
+     3274 passed, 44 skipped, 4 failed. The 4 are tests/pdfPageNotice.test.ts (real Chromium, draft and final PDF,
+     notice on each physical page and on the cover). They fail in this container only, as on c11c514 and earlier
+     heads; CI runs them green.
+   Local at c11c514: 3272 passed, 44 skipped, the same 4 failed.
+   Eval exit 0 and build exit 0 on 76e43d7 (C8's code; 21327c7 changes one test regex only).
+   Focused: tests/advisorWorkflow/executiveProposal.test.ts 40/40, including the byte-for-byte historical hashes.
+   Historical-version and dual-domain suites: 169 passed, 16 skipped; with real PostgreSQL 35/35.
+
+3. Browser journeys (real Chromium, isolated *.localhost origins, fresh databases, build of c11c514)
+   new household, desktop:      40 checks, 0 failed, 32 clicks
+   new household, phone:        41 checks, 0 failed, 32 clicks
+   existing household, desktop: 47 checks, 0 failed, 40 clicks
+   existing household, phone:   48 checks, 0 failed, 40 clicks
+   discovery, desktop and phone: 3 checks each, 0 failed, 32 clicks, no repeat visits, no page errors.
+   Screenshots: new-*.png, existing-*.png in this folder.
+   C8 changes only a draft's executive section, which these journeys don't open. It was checked on a build of
+   76e43d7 with the real draft-PDF route (c8-draft-excluded-account.pdf, 15 pages): "Equity 87.2% 84.3%",
+   "Apple Inc., is 25.5% of the investment scope", the joint account keeps $90,000, and the executive section names
+   neither the excluded fictional IRA nor its fund. Its supporting pages still list the excluded account's holdings
+   (known limitation, POST_MIGRATION_BACKLOG item 15).
+
+4. Documents
+   new-v1-client-proposal.pdf (18 pages; executive core pages 1-3), new-v1-advisor-record.pdf (13 pages).
+   existing-v2-client-proposal.pdf (16 pages), existing-v2-advisor-record.pdf (14 pages).
+   Version 1 and its documents reprint byte for byte after version 2 is approved.
+
+5. Security, backup and rollback, plugin
+   security-review.txt: no defect found (C1-C6 and C8).
+   backup-rollback.txt: the candidate restores production backups; production refuses a candidate backup that holds
+     a version approved on the candidate, whole, changing nothing. Run on 5ea1f9a; still valid for 21327c7.
+   plugin-vs-production.txt: plugin 0.1.3 (sha256 359082f17a349c7e3d2107bb4fd20d3db4c2f12772d361984efebc8885939f05)
+     compatible with the candidate (12 tools), INCOMPATIBLE with production (no check_allocation). Plugin 0.1.2
+     (sha256 d8aeeecf591b07fb0e66a1eb29cb58446b0c4005971104344910018bd00d731d) compatible with both.
+   Migrations identical to production (0001-0004). STORE_VERSION 13.
+
+6. Not done here (by instruction or because it needs the owner)
+   Genuine claude.ai walkthrough: not run. Claude Code or a scripted client must not stand in for it.
+   Deployment, merge to main, plugin publication, marketplace submission, recording: not done.

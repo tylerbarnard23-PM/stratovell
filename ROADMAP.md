@@ -21,15 +21,16 @@ for launch from advisor workflow testing, not from green CI or scripted acceptan
 | 5 | Client documents: disclosures resolved, before and after near the front, completeness in words, required-question count | Merged into the feature branch ([#198](https://github.com/tylerbarnard23-PM/stratovell/pull/198)) |
 | 6 | Security data: archived evidence, classification review, unsupported data kept unavailable | Merged into the feature branch ([#199](https://github.com/tylerbarnard23-PM/stratovell/pull/199)) |
 | 7 | Integrated acceptance (scripted connector, desktop and phone, new and existing household) | Done; [results](docs/roadmap/ADVISOR_WORKFLOW_QUALITY.md#9-integrated-acceptance-27-december-2026) |
-| 8 | Genuine claude.ai walkthrough by ChatGPT on the release candidate | Next; [checklist](docs/roadmap/ADVISOR_WALKTHROUGH_CHECKLIST.md) |
-| 9 | Plugin 0.1.3 (preflight skill text, corrected GitHub links) | Built and tested against a build with `check_allocation`; held until the release candidate is deployed. Not published. [Release note and rollback](docs/advisor-workflow-pr3-2026-12-27/plugin-0.1.3-compatibility.txt) |
-| 10 | Marketplace distribution: Claude connector and plugin directories first, ChatGPT plugin directory second | Strategy for owner review; nothing submitted. [MARKETPLACE_DISTRIBUTION.md](docs/roadmap/MARKETPLACE_DISTRIBUTION.md) |
+| 8 | Correction round: a next action that never says Approve past a blocking reserve, one reserve reason per card, reserve lines in Before you approve, readiness explained, the reserve lifecycle, funded and partly funded plans, the executive client proposal, the Okafor shortfall and the call budget | Merged into the feature branch ([#200](https://github.com/tylerbarnard23-PM/stratovell/pull/200) to [#205](https://github.com/tylerbarnard23-PM/stratovell/pull/205), and [#206](https://github.com/tylerbarnard23-PM/stratovell/pull/206) for Codex's finding on #193); #193 runtime at `21327c7` |
+| 9 | Integrated release review: CI with real PostgreSQL, Codex, security review, desktop and phone journeys, historical versions, both domains, backup and rollback | Done; [section 15](docs/roadmap/ADVISOR_WORKFLOW_QUALITY.md#15-integrated-release-review-c7-27-december-2026) |
+| 10 | Genuine claude.ai walkthrough by ChatGPT on the release candidate | Next, after the owner approves a production window; [checklist](docs/roadmap/ADVISOR_WALKTHROUGH_CHECKLIST.md) |
+| 11 | Plugin 0.1.3 (preflight skill text, corrected GitHub links) | Built; compatible with the candidate, incompatible with production as of #192; held until the candidate is live. Not published. [Section 15](docs/roadmap/ADVISOR_WORKFLOW_QUALITY.md#15-integrated-release-review-c7-27-december-2026) |
+| 12 | Marketplace distribution: Claude connector and plugin directories first, ChatGPT plugin directory second | Strategy for owner review; nothing submitted. [MARKETPLACE_DISTRIBUTION.md](docs/roadmap/MARKETPLACE_DISTRIBUTION.md) |
 
-**Confirmed defects, remaining limitations and competitive gaps are kept separate** in
-[section 10](docs/roadmap/ADVISOR_WORKFLOW_QUALITY.md#10-confirmed-defects-remaining-limitations-and-competitive-gaps).
-Next candidates from the remaining limitations: a next action that names a blocking reserve; one reserve reason per
-draft card; a reserve line in Before you approve; a shorter client document. Competitive gaps (interactive
-presentation, side-by-side scenarios, cash-flow modelling, templates) are product choices for the owner, not defects.
+**Confirmed defects, usability improvements, unverified risks and competitive opportunities are kept separate** in
+[section 15](docs/roadmap/ADVISOR_WORKFLOW_QUALITY.md#remaining-limitations-honestly-sorted). No confirmed defect is
+open; the genuine walkthrough may find some. Competitive gaps (interactive presentation, side-by-side scenarios,
+cash-flow modelling, templates) are product choices for the owner, not defects.
 
 Not done without the owner's approval: merge to `main`, production migration or deployment, a video, plugin 0.1.3,
 or a statement that development is complete.

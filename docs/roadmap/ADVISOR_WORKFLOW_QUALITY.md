@@ -316,23 +316,23 @@ so they are this container's Chromium, not the change. The two private-PDF tests
 | Documents | Literal `[Firm]` in disclosures; before-and-after late; unexplained data-quality score; "9 of 10" wording | PR 5 (#198) |
 | Security data | A restored statement printed "Extracted Holdings (0)" beside reviewed holdings, so archived evidence read as missing rows | PR 6 (#199) |
 
-**Remaining limitations** (observed, recorded, not changed):
+**Remaining limitations** (observed at `5f2e2cc`; the correction round's status is in section 15):
 
-- The next action can read "Approve …" while Approve version is blocked by a cash reserve; the approval dialog and
-  "Still to resolve" name the reserve.
+- Resolved in C1 (#200): the next action can read "Approve …" while Approve version is blocked by a cash reserve; the
+  approval dialog and "Still to resolve" name the reserve.
 - Each trade group is checked on its own against reserves. When an account is already below its reserve, the group
   that buys there must raise the difference itself, or the account's trades go in one group. The reason now says so.
-- Claude's draft card can repeat a reserve reason that also appears in a group's own problems.
-- "Before you approve" has no reserve line when the proposal has targets; the reserve shows in Prepare, the approval
-  dialog and "Still to resolve".
-- Through the connector, the advisor profile and disclosures checks read "not shared" (`passed: null`), so Stratovell
-  can show more items to resolve than Claude reports. The difference is intended (the share withholds them) and is
-  explained in the tool result.
-- Plugin 0.1.2's skill does not mention `check_allocation`; Claude sees the tool in the connector's list. The 0.1.3
-  skill text that names it is prepared, not published.
-- The client documents are long: 20 pages for the new household's version 1 (advisor record 13) and 18 for the
-  existing household's version 2 (record 14). The executive part comes first and the detail is in appendices, but
-  the total length is not reduced.
+- Resolved in C1 (#200): Claude's draft card can repeat a reserve reason that also appears in a group's own problems.
+- Resolved in C1 (#200): "Before you approve" has no reserve line when the proposal has targets; the reserve shows in
+  Prepare, the approval dialog and "Still to resolve".
+- Explained in C3 (#202): through the connector, the advisor profile and disclosures checks read "not shared"
+  (`passed: null`), so Stratovell can show more items to resolve than Claude reports. The difference is intended (the
+  share withholds them) and is explained in the tool result.
+- Addressed in C6 (#205): plugin 0.1.2's skill does not mention `check_allocation`; Claude sees the tool in the
+  connector's list. 0.1.3 names it; built and checked, not published.
+- Reduced in C4 (#203): the client documents are long: 20 pages for the new household's version 1 (advisor record 13)
+  and 18 for the existing household's version 2 (record 14). The executive part comes first and the detail is in
+  appendices, but the total length is not reduced.
 - Acceptance here used the scripted connector client. A genuine claude.ai walkthrough has not been run on this branch.
 
 **Competitive gaps** (what other advisor platforms publicly document and Stratovell does not do; from the
@@ -360,7 +360,7 @@ plus `check_allocation`. A 0.1.3 package is described in
 [plugin-0.1.3-compatibility.txt](../advisor-workflow-pr3-2026-12-27/plugin-0.1.3-compatibility.txt): skill text for the
 preflight and Ask Claude to revise, and the obsolete `tylerbarnard23-PM/atlas-proposal-engine` links in `plugin.json`
 and `NOTICE.md` changed to `tylerbarnard23-PM/stratovell`. It must not be published before a server that lists
-`check_allocation` is deployed, and is not built or published without the owner's approval.
+`check_allocation` is deployed. Built in C6 (#205); see section 15 for its checksum, checks and rollback. Not published.
 
 ## 12. Correction round (27 December, after the RC at 5f2e2cc): contract impact note
 
@@ -653,3 +653,112 @@ its frozen evaluation.
   hold). `STORE_VERSION` stays 13; no backup format change and no database migration; nothing to roll back.
 - Not changed: a draft's supporting pages still show the household's figures, as before C4. Recorded as a
   limitation, not widened here.
+
+## 15. Integrated release review (C7, 27 December 2026)
+
+**Integration.** The six correction PRs, each Codex clean on its final head with CI green (including real
+PostgreSQL), were merged into `feat/advisor-workflow-quality` by fast-forward at their reviewed heads: #200 `8444ab8`,
+#201 `67cabd4`, #202 `6f9cb7d`, #203 `2a9da7e`, #204 `acfc9bd`, #205 `c11c514`. Codex's review of #193 at `c11c514` then
+found one P2, corrected test-first in C8 (#206 `21327c7`, also fast-forwarded). PR #193's runtime code is `21327c7`;
+the documentation commit after it changes no runtime code. Nothing was merged to `main` or deployed.
+
+**Checks** (cloud only; fictional data; scripted connector, no model calls):
+
+| Check | Result |
+|---|---|
+| CI on `c11c514` and on `21327c7` (typecheck, tests, eval, build; connector on real PostgreSQL) | Green |
+| Codex on each correction head | No findings on the final heads; findings on earlier heads were fixed test-first, each with an impact note. On #193 at `c11c514`: one P2 (a draft's executive scope), fixed in C8; #206 at `21327c7`: no findings |
+| Local full suite at `21327c7` (cloud container) | Typecheck 0; 3274 passed, 44 skipped. The 4 real-Chromium page-notice tests fail in this container, as on `c11c514` and earlier heads; CI's run is green. Eval 0 and build 0 on `76e43d7` (C8's code; `21327c7` changes a test only). [evidence.txt](../advisor-workflow-release-review-2026-12-27/evidence.txt) |
+| Historical versions (executive v1 and unmarked versions reprint byte for byte; frozen inputs; issuance status) | 9 suites: 169 passed, 16 skipped without a database; the 16 pass on real PostgreSQL (below) |
+| Both domains (`stratovell.vercel.app` and `atlas-proposal-engine.vercel.app`), on real PostgreSQL | 35 of 35 |
+| Desktop and phone journeys, new household from statements and existing household with version 1 issued | 182 checks, 0 failed, 0 page errors |
+| Backup and rollback | Below |
+| Focused security review of authorization and proposal boundaries | No defect; [security-review.txt](../advisor-workflow-release-review-2026-12-27/security-review.txt) |
+
+Journeys (run on a build of `c11c514`; C8 changes only a draft's executive section, which these journeys don't open, so it
+was checked with a real-Chromium draft PDF from the C8 build, `c8-draft-excluded-account.pdf`; clicks per journey;
+screenshots and both documents in the evidence folder):
+
+| Journey | Checks | Clicks | Repeat visits | Advisor clicks to recover a refused submission |
+|---|---|---|---|---|
+| New household, desktop | 40 | 32 | 0 | 0 (Claude corrected at the same revision) |
+| New household, phone | 41 | 32 | 0 | 0 |
+| Existing household, desktop | 47 | 40 | 1 | 0 (3 for **Ask Claude to revise**) |
+| Existing household, phone | 48 | 40 | 1 | 0 (3 for **Ask Claude to revise**) |
+
+Client proposal length: 18 pages for the new household's version 1 (was 20) and 16 for the existing household's
+version 2 (was 18). Advisor record: 13 and 14 pages. The executive proposal is pages 1 to 3: the cover, then Your
+Proposal over two pages (objectives; allocation now, recommended and target; what changes; the strategy and why;
+liquidity; risks, trade-offs and uncertainties; implementation). Supporting detail follows on pages 4 to 14,
+disclosures on page 15 and appendices after. Version 1 of the existing household is unchanged throughout (`v1Same`).
+
+**Backup and rollback.** Details in [backup-rollback.txt](../advisor-workflow-release-review-2026-12-27/backup-rollback.txt).
+
+- A backup made by production's code (`1465c3d`) with two approved versions restores on the candidate unchanged, and
+  each version's fingerprint matches.
+- A backup made on the candidate with versions approved on it is refused whole by production's code ("Unrecognized
+  keys: clientProposal, requiredDiscovery, withdrawalReserve"); nothing is restored or changed. Its final-PDF route
+  also refuses those versions. That is the rollback cost already recorded for PR 5 and C4: such a backup waits for the
+  release to return.
+- `STORE_VERSION` stays 13; no database migration (the hosted migrations are identical to production's).
+
+**Plugin 0.1.3.** `stratovell-plugin-0.1.3.zip`, sha256 `359082f17a349c7e3d2107bb4fd20d3db4c2f12772d361984efebc8885939f05`.
+Changes: the preflight with `check_allocation`, what to do when a decision is already saved, keeping within the call
+budget, and links to `tylerbarnard23-PM/stratovell`. Against a deployment of this candidate (12 tools) 0.1.3 and 0.1.2
+are both compatible, and the check's token is revoked. Against production's tool list (11 tools, read from its source
+offline) 0.1.3 is incompatible and 0.1.2 compatible
+([plugin-vs-production.txt](../advisor-workflow-release-review-2026-12-27/plugin-vs-production.txt)). Installing
+means removing the old plugin, uploading the zip, connecting and sharing again; rollback is the same with 0.1.2 (sha256
+`d8aeeecf591b07fb0e66a1eb29cb58446b0c4005971104344910018bd00d731d`, unchanged and pinned by a test). Not published.
+
+**Genuine claude.ai validation.** Previews are behind Vercel Authentication and aren't on the connector's origin
+allowlist, and the OAuth callback is claude.ai's only, so a genuine connection can't reach a preview, and neither
+protection should be relaxed. The simplest safe route is a short production window once the owner approves it:
+promote the reviewed head, keep plugin 0.1.2, run [the walkthrough checklist](ADVISOR_WALKTHROUGH_CHECKLIST.md) with
+fictional households, and roll back to deployment 8825267390 if needed. No new infrastructure.
+
+### Remaining limitations, honestly sorted
+
+**Confirmed defects.** None open. One was found during this review: Codex on #193 at `c11c514` showed that a draft's
+executive figures counted accounts outside the reviewed alternative's scope. It was fixed test-first in C8 (#206).
+Every Part 1 item has a regression test that failed first (sections 12 to 14). The genuine walkthrough may find more.
+
+**Usability improvements** (not defects):
+
+- The executive page says "The recommended mix differs from the target mix" without saying, on that line, that the
+  extra cash is the withdrawal reserve. The strategy and Why lines say so; the line itself could.
+- The whole client document is still 16 to 18 pages. The executive part is three pages; the rest is supporting detail,
+  disclosures and appendices. A shorter "meeting pack" (executive pages and disclosures only) would need the owner's
+  decision on what a client must receive.
+- Each trade group is checked on its own against reserves, so in an account already below its reserve Claude must
+  raise the difference within the group that buys there.
+- A draft's supporting pages show the household's figures, while its executive section (since C8) and an approved
+  version show the investment scope. They differ only when an account is left out of the proposal.
+- Installing a new plugin version takes four steps (remove, upload, connect, share again).
+- The 30-call budget is enough for the measured workflows (6 to 14 calls per update) but a session that simulates
+  every position before submitting can run out; options are in section 14, and the limit is unchanged.
+- Cosmetic: one doc comment in `src/store/useStore.ts` now sits above the wrong function.
+
+**Unverified risks:**
+
+- No genuine claude.ai session has run against this candidate. Whether Claude follows the preflight with 0.1.2's
+  skill, and real call counts, are unmeasured.
+- The 0.1.3 upload and connect flow in claude.ai hasn't been exercised; only the package checks have.
+- Phone results come from a phone-sized Chromium window, not real devices or Safari.
+- Advisors haven't reviewed the partly funded and departure wording, or the executive proposal, in a real meeting.
+- Production rollback to 8825267390 was exercised for #192, not for this candidate.
+- Marketplace and directory policies change; [MARKETPLACE_DISTRIBUTION.md](MARKETPLACE_DISTRIBUTION.md) records them
+  as read on 27 December 2026, and the ChatGPT path is designed, not built.
+
+**Competitive product opportunities:** the table in section 10 still stands (interactive client presentation,
+side-by-side scenarios, cash-flow modelling, fees and income, configurable templates, custodian and CRM integration).
+Distribution through the Claude directory is the nearest opportunity, because the connector and plugin already exist;
+ChatGPT can reuse the same backend, tools and approval workflow ([MARKETPLACE_DISTRIBUTION.md](MARKETPLACE_DISTRIBUTION.md)).
+
+**Next recommended actions** (each needs the owner):
+
+1. Review #193 at its documented head (runtime `21327c7`) and decide whether to approve the production window.
+2. If approved: promote, then ChatGPT runs the walkthrough checklist on claude.ai with plugin 0.1.2, then section D
+   (0.1.3).
+3. Decide the 30-call budget option (section 14) and whether to pursue a shorter client meeting pack.
+4. Decide on the Claude directory submission after the walkthrough (MARKETPLACE_DISTRIBUTION.md).
