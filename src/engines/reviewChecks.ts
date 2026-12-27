@@ -1,7 +1,11 @@
 import type { MissingTaxFact } from "./actionTaxFacts";
 import type { GroupPaper, PaperRestriction } from "./groupPaper";
-import type { Recommendation } from "@/domain/types";
+import type { ClientProfile, Recommendation } from "@/domain/types";
+import type { SecurityClassification } from "@/domain/classification";
 import type { TradeGroup } from "./recommendationGroups";
+import { candidateRestriction, legRestriction, type RestrictionHolding } from "./allocationProposal";
+import { PURCHASE_TYPES } from "./allocationDesk";
+import { classificationFor, classificationKey } from "./securityClassification";
 
 // ADVISOR_WORKFLOW_QUALITY.md PR 4: what the advisor checks before approving, in one place: each group's restriction
 // checks, the tax facts its sales turn on that aren't recorded, and the largest-holding changes, by group number.
@@ -15,6 +19,15 @@ export interface ReviewChecks {
   problems: { groupId: string; index: number; text: string }[];
   /** Codex on 759a260: sales in the proposal outside any trade group (the advisor's own) whose tax facts aren't recorded. */
   standaloneTax: StandaloneTax[];
+  /** Codex on 16ed6ab: purchases outside any trade group (the advisor's own) that the client's restrictions block or can't check. */
+  standaloneRestrictions: StandaloneRestriction[];
+}
+
+export interface StandaloneRestriction {
+  id: string;
+  title: string;
+  kind: "blocked" | "unchecked";
+  text: string;
 }
 
 export interface StandaloneTax {
@@ -41,8 +54,33 @@ export function taxSummary(c: Pick<ReviewChecks, "tax" | "standaloneTax">): stri
   return c.tax.length === 0 && c.standaloneTax.length === 0 ? "none for the sales in this proposal." : null;
 }
 
-export function reviewChecks(groups: TradeGroup[], papers: Map<string, GroupPaper | null>, standalone: StandaloneTax[] = []): ReviewChecks {
-  const out: ReviewChecks = { restrictions: [], tax: [], concentration: [], problems: [], standaloneTax: standalone };
+/**
+ * The proposal's purchases that belong to no trade group and aren't a strategy, judged by the same restriction checks
+ * as a group's legs: a holding already owned by legRestriction with its current classification, a candidate by
+ * candidateRestriction. Only those blocked or that can't be checked. Shown before approval; approval rules are unchanged.
+ */
+export function standaloneRestrictions(
+  shown: Recommendation[],
+  groups: TradeGroup[],
+  ws: { client: ClientProfile; holdings: readonly RestrictionHolding[]; classifications: readonly SecurityClassification[] }
+): StandaloneRestriction[] {
+  const inGroup = new Set(groups.flatMap((g) => g.legs.map((l) => l.id)));
+  return shown.flatMap((r) => {
+    if (inGroup.has(r.id) || r.allocationStrategy || !PURCHASE_TYPES.has(r.type)) return [];
+    const candidate = r.destination?.candidate;
+    const h = r.relatedHoldingId ? ws.holdings.find((x) => x.id === r.relatedHoldingId) : undefined;
+    const x = candidate ? candidateRestriction(ws.client, candidate) : h ? legRestriction(ws.client, h, classificationFor(ws.classifications, classificationKey(h))) : null;
+    return x ? [{ id: r.id, title: r.title, kind: x.kind, text: x.text }] : [];
+  });
+}
+
+/** The all-clear, only when no purchase in the proposal, in a group or on its own, is blocked or unchecked; otherwise null. */
+export function restrictionSummary(c: Pick<ReviewChecks, "restrictions" | "standaloneRestrictions">): string | null {
+  return c.restrictions.length === 0 && c.standaloneRestrictions.length === 0 ? "no purchase conflicts with the client's restrictions." : null;
+}
+
+export function reviewChecks(groups: TradeGroup[], papers: Map<string, GroupPaper | null>, standalone: StandaloneTax[] = [], standaloneBuys: StandaloneRestriction[] = []): ReviewChecks {
+  const out: ReviewChecks = { restrictions: [], tax: [], concentration: [], problems: [], standaloneTax: standalone, standaloneRestrictions: standaloneBuys };
   groups.forEach((g, i) => {
     const index = i + 1;
     const p = papers.get(g.groupId) ?? null;

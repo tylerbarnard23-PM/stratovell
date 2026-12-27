@@ -240,3 +240,29 @@ describe("PR 4 (Codex on 759a260): the tax all-clear covers every sale in the pr
     expect(taxSummary({ ...c, tax: [], standaloneTax: [] })).toBe("none for the sales in this proposal.");
   });
 });
+
+describe("PR 4 (Codex on 16ed6ab): the restriction all-clear covers every purchase in the proposal", () => {
+  it("an advisor's standalone purchase of a restricted holding is listed, and the proposal-wide all-clear isn't given", async () => {
+    const { m, r } = await decided([BOND_GROUP]);
+    addAll(m, r);
+    const s0 = store(m);
+    const target = s0.holdings.find((h) => h.assetName && !r.drafts.some((d) => d.relatedHoldingId === h.id && (d.type === "buy" || d.type === "increase")))!;
+    const solo = { ...r.drafts.find((d) => d.allocationLeg)!, allocationLeg: undefined, id: "advisor-solo-buy", title: "Advisor's own purchase", type: "increase" as const, relatedHoldingId: target.id };
+    m.useAtlasStore.setState({ recommendations: [...s0.recommendations, solo], workingDraft: { ...s0.workingDraft, memberIds: [...s0.workingDraft.memberIds, solo.id] } });
+    m.useAtlasStore.getState().setDiscoveryAnswer("restrictedInvestments", { securities: [target.assetName], categories: [] } as never);
+    m.useAtlasStore.getState().reviewDiscoveryAnswers(["restrictedInvestments"]);
+    const { tradeGroups } = await import("@/engines/recommendationGroups");
+    const { groupPaper } = await import("@/engines/groupPaper");
+    const { reviewChecks, standaloneRestrictions, restrictionSummary } = await import("@/engines/reviewChecks");
+    const s = store(m);
+    const groups = tradeGroups(s.recommendations, { holdings: s.holdings, accounts: s.accounts });
+    expect(groups.some((g) => g.legs.some((l) => l.id === solo.id))).toBe(false);
+    const papers = new Map(groups.map((g) => [g.groupId, groupPaper(inputs(m) as never, g.legs, { classifications: [] })] as const));
+    const others = standaloneRestrictions(s.recommendations, groups, { client: s.client, holdings: s.holdings, classifications: [] });
+    expect(others).toEqual([{ id: solo.id, title: solo.title, kind: "blocked", text: expect.stringMatching(/restricted investment for this client/) }]);
+    const c = reviewChecks(groups, papers, [], others);
+    expect(c.standaloneRestrictions).toEqual(others);
+    expect(restrictionSummary(c)).toBeNull();
+    expect(restrictionSummary({ ...c, restrictions: [], standaloneRestrictions: [] })).toBe("no purchase conflicts with the client's restrictions.");
+  });
+});

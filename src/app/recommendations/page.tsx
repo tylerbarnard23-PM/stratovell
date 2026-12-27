@@ -47,7 +47,7 @@ import { CurrencyReviewPanel } from "@/components/recommendations/CurrencyReview
 import { RecForm, statusAfterApproval } from "@/components/recommendations/RecForm";
 import { ClientEvidence, TradeGroupCard } from "@/components/recommendations/TradeGroupCard";
 import { fundingText } from "@/components/recommendations/keepOrMoveText";
-import { reviewChecks, standaloneSales, taxSummary, type ReviewChecks } from "@/engines/reviewChecks";
+import { restrictionSummary, reviewChecks, standaloneRestrictions, standaloneSales, taxSummary, type ReviewChecks } from "@/engines/reviewChecks";
 import { approvedNowText, countsText, proposalCounts, proposalOutline, tradeGroups, type OutlineEntry } from "@/engines/recommendationGroups";
 import { groupProblem, owningProposalIds, tradeGroupMembers, tradeGroupOf } from "@/engines/tradeGroupIntegrity";
 import { groupPaper } from "@/engines/groupPaper";
@@ -786,7 +786,7 @@ function Inner() {
         (mainShown.length > 0 ? (
           <div className="space-y-3" data-testid="recs-main">
             {groups.length >= 2 && <ProposalOutline outline={proposalOutline(groups)} strategies={mainShown} />}
-            {groups.length >= 1 && <ReviewChecksPanel checks={reviewChecks(groups, papers, standaloneSales(mainShown, groups, (r) => actionTaxFacts(r, { holdings: normalized, accounts, preview: previews[r.id] ?? null })))} funding={keepOrMove.hasModel ? null : fundingText("move", keepOrMove.move, reportingCurrency)} />}
+            {groups.length >= 1 && <ReviewChecksPanel checks={reviewChecks(groups, papers, standaloneSales(mainShown, groups, (r) => actionTaxFacts(r, { holdings: normalized, accounts, preview: previews[r.id] ?? null })), standaloneRestrictions(mainShown, groups, { client, holdings: rawHoldings, classifications }))} funding={keepOrMove.hasModel ? null : fundingText("move", keepOrMove.move, reportingCurrency)} />}
             {mainShown.map(renderMain)}
           </div>
         ) : (
@@ -1037,14 +1037,26 @@ function ReviewChecksPanel({ checks, funding }: { checks: ReviewChecks; funding:
       )}
       <p data-testid="review-checks-restrictions">
         <span className="font-medium">Restrictions:</span>{" "}
-        {checks.restrictions.length === 0
-          ? "no purchase conflicts with the client's restrictions."
-          : checks.restrictions.map((x, i) => (
-              <span key={x.groupId} className={x.kind === "blocked" ? "text-negative-600" : "text-warning-700"}>
-                {i > 0 && "; "}
-                {link(x.groupId, x.index)}: {x.texts.join(" ")}
-              </span>
-            ))}
+        {restrictionSummary(checks) ??
+          [
+            ...checks.restrictions.map((x) => ({ key: x.groupId, kind: x.kind, label: link(x.groupId, x.index), text: x.texts.join(" ") })),
+            // Codex on 16ed6ab: the advisor's own purchases outside the trade groups are checked too.
+            ...checks.standaloneRestrictions.map((x) => ({
+              key: x.id,
+              kind: x.kind,
+              label: (
+                <a href={`#rec-${x.id}`} className="text-navy-700 hover:underline">
+                  {x.title}
+                </a>
+              ),
+              text: x.text,
+            })),
+          ].map((x, i) => (
+            <span key={x.key} className={x.kind === "blocked" ? "text-negative-600" : "text-warning-700"} data-testid="review-checks-restriction-item">
+              {i > 0 && "; "}
+              {x.label}: {x.text}
+            </span>
+          ))}
       </p>
       <p data-testid="review-checks-tax">
         <span className="font-medium">Tax facts not recorded:</span>{" "}
