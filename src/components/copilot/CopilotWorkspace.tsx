@@ -35,7 +35,7 @@ import { ClientBriefPanel } from "@/components/profile/ClientBriefPanel";
 import { CONTINUE_PROMPT, openShare, rememberActiveShare, useShares, type ConnectorStatus } from "@/components/connector/useConnector";
 import type { ShareView } from "@/server/connector/connector";
 import { unmaskShareResult } from "@/copilot/connectorMask";
-import { currentShare, draftKeyOf, draftProvenanceLine, shareResponseIgnored, shareResultStep, shareStateFor, type ShareState, type ShownResult } from "@/components/connector/shareState";
+import { currentShare, draftKeyOf, draftProvenanceLine, namedShareMoved, shareResponseIgnored, shareResultStep, shareStateFor, supersededOnPage, type ShareState, type ShownResult } from "@/components/connector/shareState";
 import { householdNameOf } from "@/components/onboarding/HouseholdAccounts";
 import { connectorBadge, questionHref, workFactsOf } from "./proposalStep";
 import { useNextAction } from "@/hooks/useNextAction";
@@ -455,6 +455,22 @@ export function CopilotWorkspace({
   // stand: they decide the page's one primary action.
   const ownShares = useShares(hostedPage && !!connector?.available && !sharesProp);
   const { shares, failed: sharesFailed, refresh: refreshShares } = sharesProp && hostedPage && !!connector?.available ? sharesProp : ownShares;
+  // ADVISOR_WORKFLOW_QUALITY.md PR 3: once the share a draft came from moves to a newer update with no draft yet, the page
+  // no longer names it, so the draft is withdrawn here and the share control leads (Continue in Claude).
+  // Codex on d00d428: while the link names that share, the page reads it again when the list shows it moved (a revision
+  // asked for here, or the corrected draft returned), as it would on focus.
+  const namedSeen = React.useRef<{ id: string; revision: number; hasDraft: boolean } | null>(null);
+  React.useEffect(() => {
+    const listed = hostedPage && shareId ? shares?.find((x) => x.id === shareId) : undefined;
+    if (listed) {
+      const seen = namedSeen.current?.id === shareId ? namedSeen.current : null;
+      namedSeen.current = { id: shareId!, revision: listed.revision, hasDraft: listed.hasDraft };
+      if (namedShareMoved(seen, listed)) lookAgain.current?.();
+    }
+    const shown = resultFrom.current;
+    if (!hostedPage || shown === null || shown === "run" || shown.shareId === shareId) return;
+    if (supersededOnPage(resultFrom.current, shares)) clearShareResult();
+  }, [hostedPage, shares, shareId, clearShareResult]);
   // The share named in the review link is the current one (or none): never a newer share for the same proposal.
   const viewing = hostedPage ? shareId : null;
   const current = currentShare(shares, { clientId, alternativeId, sampleMode: SAMPLE_MODE, inputRevision: context.inputRevision, opened: viewing });

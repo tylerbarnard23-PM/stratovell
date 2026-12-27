@@ -9,7 +9,7 @@ import { shareLookupOf, type ShareLookup } from "@/components/connector/shareSta
 import { tabMemoryKey } from "@/engines/engagements";
 import { ACTIVE_ENGAGEMENT_ID } from "@/store/binding";
 import { endShare, listingAfter, listingUnavailable, pruneOutbox, sharesShown, type Listing, type OutboxDeps } from "@/components/connector/shareStatus";
-import { onReturn } from "./returnRefresh";
+import { onReturn, waitingForClaude, whileWaiting } from "./returnRefresh";
 
 // #123: Use in Claude in the browser. The shares this browser made are bound to a random owner key kept in this
 // browser's localStorage; the server stores only its hash, so another browser or account can't list, read or stop them.
@@ -238,5 +238,11 @@ export function useShares(enabled: boolean) {
     if (!enabled) return;
     return onReturn({ win: window, doc: document, refresh });
   }, [enabled, refresh]);
+  // ADVISOR_WORKFLOW_QUALITY.md PR 3: while a share waits for Claude, read again every 10 s (visible page, 30 min at most).
+  const waiting = enabled && waitingForClaude(listing.shares);
+  React.useEffect(() => {
+    if (!waiting) return;
+    return whileWaiting({ doc: document, refresh, waiting: () => true });
+  }, [waiting, refresh]);
   return { ...sharesShown(listing, enabled), refresh };
 }

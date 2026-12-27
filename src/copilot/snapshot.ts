@@ -43,6 +43,11 @@ export interface CopilotSnapshot {
   share?: { mode: "private" | "security_specific"; named: string[] };
   /** PR 6c-3: the advisor's approved list as Claude may see it (never a price); absent from older clients. */
   approvedEntries?: ApprovedListEntry[];
+  /**
+   * ADVISOR_WORKFLOW_QUALITY.md PR 3: which recommendation IDs each approved version holds (nothing else of a version), so
+   * readiness tells history from the proposal as the app does. In-app requests only; a share never carries it.
+   */
+  versions?: { version: number; recommendationIds: string[] }[];
 }
 
 /**
@@ -99,6 +104,8 @@ export const CopilotRequestSchema = z.object({
     concentrationFacts: z.array(record.and(z.object({ key: z.string().max(300), label: z.string().max(300), kind: z.enum(["issuer", "asset"]), band: z.enum(["review", "critical"]) }))).max(LIST_LIMITS.holdings).optional(),
     // PR 6c-3: the approved list, at most 100 entries, with no price.
     approvedEntries: z.array(record.and(z.object({ id: z.string().max(200), ref: z.string().regex(/^approved\.A\d{1,3}$/), name: z.string().max(120) }))).max(100).optional(),
+    // ADVISOR_WORKFLOW_QUALITY.md PR 3: version membership only (IDs), for readiness's history rule.
+    versions: z.array(z.object({ version: z.number().int().min(1), recommendationIds: z.array(z.string().max(200)).max(200) })).max(200).optional(),
   }),
   // D4: what the browser says the request is about; the route checks it against the snapshot.
   context: z.object({

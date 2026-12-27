@@ -21,7 +21,7 @@ Claude; the scripted connector client stands in where a test needs one.
 | 3a | No non-writing preflight | Yes: `propose_allocation` is the only validation; a refusal saves nothing, but an accepted decision with infeasible groups becomes the share's one draft | Validation exists only on the write path. |
 | 3b | Correcting a submission forces a change to client facts | Yes: after a decision the server refuses another (`already_decided`) until the advisor shares an update, and ShareStatus offers "Share the update" only when what Claude would receive changed | No "ask Claude to revise" for an unchanged share. |
 | 3c | Returned proposal not shown without a reload | Yes, by design: `returnRefresh.ts` reads again only on focus, pageshow or visibility. Stratovell visible beside Claude never fires them. | No timed read while a share waits for Claude. |
-| 3d | Connector readiness differs from Stratovell's | Plausible, to be measured in PR 3: `check_proposal_readiness` evaluates the shared snapshot (masked brief, actions and approvals as shared, no source documents), the app evaluates the live workspace | Two inputs to one evaluator; investigation only, nothing personal added to the share. |
+| 3d | Connector readiness differs from Stratovell's | Measured in PR 3 (`tests/advisorWorkflow/readinessParity.test.ts`): yes. Through Use in Claude, "Advisor profile complete" and "Required disclosures included" fail for Claude while Stratovell passes them, on every Okafor state tested; in Stratovell AI, after version 1 and a new proposal, Claude read "None approved yet" where Stratovell says "No recommendations yet" | One evaluator, two inputs: the share blanks the advisor's identity and sends no disclosure text (by design); the in-app snapshot carried no version membership. |
 | 4a | "This group alone" includes other groups | Yes: `groupPaper` (src/engines/groupPaper.ts) compares the active alternative without the group to the alternative with it, so every other group is applied on both sides; the row is the group's marginal effect, labelled as standalone | Label and baseline disagree. |
 | 4b-f | Comparison, grouping by account and strategy, funding/reserve/concentration/tax clarity, recommendation vs leg counts, repeated rationale, one next action | Observed in the 24 Dec journey screens; measured before and after in PR 4 | UI organisation over existing engines. |
 | 5a | Literal `[Firm]` in version 2 disclosures although a firm name shows as recorded | Yes: a fresh browser seeds the sample firm "Harbor & Pine Wealth Partners"; restoring the Okafor backup (blank firm) keeps it; readiness accepts it; `resolveFirmPlaceholder` deliberately leaves `[Firm]` for the sample firm | Placeholder policy for the sample firm reaches an issued document. |
@@ -91,7 +91,8 @@ exposure, look-through, income and fees "not available" when unsupported. No GIC
 - **Final-PDF route.** Readiness gates and fingerprint checks unchanged; the new layout is selected only by the
   snapshot's own marker.
 - **Privacy.** Shares gain nothing new except the confirmed reserve (an amount and account label already in scope).
-  No client names, account numbers or notes leave Stratovell.
+  No client names, account numbers or notes leave Stratovell. PR 3: the in-app Stratovell AI request (never a share)
+  carries each approved version's recommendation IDs, nothing else of a version.
 - **Compatibility identifiers.** No storage key, backup identifier, cookie or credential name changes.
 
 ## 4. Acceptance (integrated branch)
@@ -115,3 +116,62 @@ recovery steps are measured; failures and limitations are recorded as found, and
   are partial, so Prepare names the holding and withholds the cash-target comparison and the before/after allocation
   (the plan's `unvalued`, `targetCash` null, `after.cashShort` null). The confirm step stays: a reserve is per account and
   its own cash line, which the desk still checks.
+
+## 5. PR 3 rulings (implemented)
+
+- **3a preflight.** `check_allocation` takes `propose_allocation`'s exact input schema and runs the same function
+  (`decideAllocation`) with the decision slot cleared, then restores the run's decision, its cached result and the drafts
+  it held. It saves nothing, records no decision event and leaves the share's one decision unused; a refusal is the
+  same refusal text, prefixed "Preflight:". It is listed read-only (`readOnlyHint`), so the connector's revision,
+  already-decided and unverified refusals, which apply to the writing tool only, never block it. It counts as one of the
+  share's 30 recorded calls (replayed like any read). `TOOLS_VERSION` is `claude-led-2026-12-27-preflight`; the system
+  prompt, the allocation task text and `CONNECTOR_INSTRUCTIONS` are unchanged, so plugin 0.1.2 keeps working. Cost if
+  wrong: a preflight could disagree with submission only if `decideAllocation` read state the rollback misses; the test
+  compares every figure of a preflight with the submission that follows it.
+- **3a after a decision.** A preflight on a share that already holds Claude's decision still runs, and its result adds
+  that `propose_allocation` will be refused until the advisor shares an update, naming "Ask Claude to revise".
+- **3b Ask Claude to revise.** On a returned proposal (not a question, not while waiting) the share control offers
+  "Ask Claude to revise" beside "Review the proposal". It opens the same checks, preview and consent tick, and "Share
+  again for a revision" sends the unchanged copy through the existing update action: base revision, request key and
+  consent bound to the exact copy, as for every update. The consequence is stated before sending: the next update number,
+  that nothing recorded changes, and that the returned proposal is no longer offered from the share while anything
+  already added stays. The prompt to paste then asks Claude to revise. No server change: the server already accepted an
+  unchanged update; the block was the browser's "changed" state.
+- **3c timed refresh.** `whileWaiting` reads the share list every 10 s while the page is visible and a share has no
+  draft and hasn't expired, for at most 30 minutes from when the wait is seen; the focus, back-forward and visibility
+  reads stay as they were. Cost if wrong: one owner `list` call per 10 s per waiting tab.
+- **3d readiness parity.** In a share, `check_proposal_readiness` reports the two checks whose facts are withheld
+  (`advisor_profile`, `disclosures_included`) as `passed: null` with "Kept in Stratovell and not shared with Claude.
+  Stratovell checks it before any document.", computes `ready` from the checks it can judge, and says so in
+  `not_shared`. Nothing new is shared and no gate moves: Stratovell's own readiness, approval and the final-PDF route
+  judge them as before. In Stratovell AI the request carries version membership (IDs only), so history is judged as in
+  the app. Remaining, recorded (pre-existing, not changed here): the share's projection names the client "Client"
+  (`connectorInputs.ts`), and identity redaction then rewrites every "Client" in Claude-facing text, so the label reads
+  "[client] profile complete" in every share. Nothing private is exposed; the wording is untidy. Changing the
+  projection's placeholder alters the shared copy and its fingerprint, so it is left for a separate change.
+- **Found in the browser run, fixed here (RED first).** (1) Once Claude's draft was back the page moved to the review
+  step, which doesn't show the share control, so "Ask Claude to revise" was unreachable: the review step now carries it
+  beside "Review proposal" (`ReviseShare`, one shared panel). (2) After the revision was shared the page kept showing
+  update 1's draft as "Review proposal", with no prompt to continue in Claude: a draft from a share now gives way when
+  the share lists a newer update with no draft yet (`supersededOnPage`), so the share step and the revise prompt return.
+  Refusals from the revise action are shown beside it.
+- **Call budget, recorded.** The 30-call limit is per share, across its updates. A share that is revised two or three
+  times with full re-reads can reach it; the refusal then asks the advisor to share again (Stop sharing, then a new
+  share starts a fresh budget). Not changed: the limit is a safeguard, and a per-update budget is an owner decision.
+- **Plugin.** 0.1.2 is unchanged and compatible (the new tool is additive; no tool, rule or instruction it names
+  changed). A 0.1.3 package is described in `docs/advisor-workflow-pr3-2026-12-27/plugin-0.1.3-compatibility.txt`:
+  the skill adds the preflight step and the corrected repository links. It is not built or published without approval.
+
+
+## PR 3 follow-up: a group in an account already below its reserve (integrated acceptance, 27 Dec)
+
+- **Found.** With a confirmed $250,000 reserve in the joint account (eligible cash $96,400), the scripted decision's
+  same-account swap was refused with the reserve sentence twice and no way forward. A group that also raised the gap
+  still left the next swap refused, because each group is checked on its own from the recorded holdings.
+- **Ruling: the rule stays.** Each group is approvable alone, so a swap that only passes after another group's sale
+  would breach the reserve if approved without it. The reason now says the breach once and adds what passes: "... is
+  already below its reserve, so a group that buys there has to raise the difference itself (each group is checked on its
+  own): include enough sales in it, or put that account's trades in one group." Text only, shared by the preflight, the
+  submission and the in-app desk; no gate or figure changes. Plugin 0.1.2 is unaffected (no tool or field changed).
+- **Recorded, not changed.** The next action still reads "Approve ..." while Approve version is blocked by a reserve;
+  the approval dialog and "Still to resolve" name the reserve. A next action that names the blocker is a follow-up.

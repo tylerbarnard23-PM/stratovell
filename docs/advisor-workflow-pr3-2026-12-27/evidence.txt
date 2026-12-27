@@ -1,0 +1,63 @@
+PR 3 evidence: Claude proposal validation and recovery (27 Dec 2026)
+Branch awq/3-preflight from feat/advisor-workflow-quality 79b8b92. Fictional Okafor household (okafor-250k: 60/35/5 targets, 250,000 withdrawal within one year).
+Scripted connector (COPILOT_MODE=test), isolated PostgreSQL 16 database per run, awq3.localhost origin. No real Claude, no paid call.
+
+== Checks on the final tree ==
+typecheck: exit 0
+full tests (TZ=UTC npx vitest run): 230 files; 3098 passed, 4 failed, 44 skipped (local).
+  The 4 failures are tests/pdfPageNotice.test.ts (real-Chromium PDF page notice); they fail identically on base 79b8b92 in this container (environmental).
+eval (TZ=UTC npm run eval): 2 passed, exit 0
+build (npm run build): exit 0
+
+== RED before GREEN (tests/advisorWorkflow) ==
+preflight.test.ts 6 failed -> 6 passed; preflightConnector.test.ts 1 failed/2 passed -> 3 passed;
+waitingRefresh.test.ts 5 failed -> 5 passed; readinessParity.test.ts failed before -> 7 passed;
+askToRevise.test.ts: revise reachable on review step 2 failed/2 passed -> 4 passed; superseded draft 4 failed/4 passed -> 8 passed.
+Advisor workflow suites after: 5 files, 29 tests passed.
+
+== Connector outcomes (scripted Claude, desktop run; phone identical) ==
+check_allocation, oversized leg (9,999,999):   check=passed_with_problems, saved=false
+check_allocation, corrected decision:          check=passed, saved=false
+propose_allocation update 1:                   saved
+propose_allocation for update 1 after update 2 was shared: refused (stale), nothing saved
+check_allocation update 2: passed; propose_allocation update 2: saved
+Event log per share: shared(1) retrieved(1) decided(1) updated(2) refused-stale(2) retrieved(2) decided(2)
+
+== Browser journeys (Playwright, final build) ==
+-- desktop
+[desktop] PASS both accounts' eligible cash confirmed before sharing ""
+[desktop] PASS consent exchanged for a connector token ""
+after consent: ["share-control","share-headline","share-revision","claude-work","share-timeline","claude-connection","claude-connection-state","use-in-claude-shares","use-in-claude-share","use-in-claude-stop","use-in-claude-steps","use-in-claude-open","use-in-claude-copy-state","use-in-claude-url","use-in-claude-copy-address","use-in-claude-prompt-step","use-in-claude-prompt","use-in-claude-copy-p
+[desktop] PASS the share is waiting for Claude "Update 1 saved in Stratovell at 2:48 AM"
+[desktop] GATE c1: waiting
+[desktop] PASS the returned proposal appears with no reload, focus or visibility event (10 s read while waiting) {"ok":true,"after":4083,"h":"step review; Returned for update 1."}
+[desktop] PASS the consequence is stated before sending "Shares the same facts again as update 2, so Claude can correct its proposal. Nothing you recorded changes. Claude's proposal for update 1 is then no longer offered from the share; anything you already added from it stays in your proposal."
+[desktop] PASS sending waits for the advisor's consent tick ""
+[desktop] PASS update 2 is saved with the facts unchanged {"ok":true,"after":4,"h":"Update 2 saved in Stratovell at 2:48 AM"}
+[desktop] PASS the prompt to paste asks Claude to revise "“I shared the same engagement again in Stratovell so you can revise your proposal. Please read it again, check the corrected decision with check_allocation, and return it with Stratovell.” Open Claude"
+[desktop] GATE c2: waiting
+[desktop] PASS the revised proposal appears with no reload {"ok":true,"after":6619,"h":"step review; Returned for update 2."}
+[desktop] PASS no page errors []
+[desktop] clicks to ask Claude to revise: 3; waits {"firstReturn":4083,"secondReturn":6619}
+-- phone
+[phone] PASS both accounts' eligible cash confirmed before sharing ""
+[phone] PASS consent exchanged for a connector token ""
+after consent: ["share-control","share-headline","share-revision","claude-work","share-timeline","claude-connection","claude-connection-state","use-in-claude-shares","use-in-claude-share","use-in-claude-stop","use-in-claude-steps","use-in-claude-open","use-in-claude-copy-state","use-in-claude-url","use-in-claude-copy-address","use-in-claude-prompt-step","use-in-claude-prompt","use-in-claude-copy-p
+[phone] PASS the share is waiting for Claude "Update 1 saved in Stratovell at 2:49 AM"
+[phone] GATE c1: waiting
+[phone] PASS the returned proposal appears with no reload, focus or visibility event (10 s read while waiting) {"ok":true,"after":4102,"h":"step review; Returned for update 1."}
+[phone] PASS the consequence is stated before sending "Shares the same facts again as update 2, so Claude can correct its proposal. Nothing you recorded changes. Claude's proposal for update 1 is then no longer offered from the share; anything you already added from it stays in your proposal."
+[phone] PASS sending waits for the advisor's consent tick ""
+[phone] PASS update 2 is saved with the facts unchanged {"ok":true,"after":5,"h":"Update 2 saved in Stratovell at 2:49 AM"}
+[phone] PASS the prompt to paste asks Claude to revise "“I shared the same engagement again in Stratovell so you can revise your proposal. Please read it again, check the corrected decision with check_allocation, and return it with Stratovell.” Open Claude"
+[phone] GATE c2: waiting
+[phone] PASS the revised proposal appears with no reload {"ok":true,"after":7122,"h":"step review; Returned for update 2."}
+[phone] PASS the share control fits the phone width ""
+[phone] PASS no page errors []
+[phone] clicks to ask Claude to revise: 3; waits {"firstReturn":4102,"secondReturn":7122}
+
+== Harness note ==
+An earlier desktop run hit the 30-call share limit because a scripted-Claude driver left from a previous run was still
+waiting on its gate file and ran alongside the new one (extra reads and stale proposals in the event log). The driver now
+gives up after 240 s; both clean runs above used one driver. The refusal text it produced was correct. The per-share
+call budget across updates is recorded as a limitation in ADVISOR_WORKFLOW_QUALITY.md section 5.
