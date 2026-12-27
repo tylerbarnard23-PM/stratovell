@@ -540,3 +540,10 @@ pages) and its 14-page advisor record.
 | Persisted state, backups | **N/A.** No field added; the comparison only. |
 | Historical versions | **Protected.** v1 and unmarked versions are no longer falsely reported changed; their PDFs are unchanged (the date line is executive-v2 only). |
 | Final-PDF route, Copilot, connector, privacy | **N/A.** |
+
+**Codex round on 402e70b (impact note, written before the fix)**
+
+- P2: the executive Risks line said "Some values are manual or sponsor-reported valuations" whenever the manual-values
+  topic was kept, including when it was kept only because a value has no recorded source (`evidence: "unknown"`). Like
+  the cross-border line, it now reads the finding's evidence and uses an unconfirmed line in that case. Executive-v2
+  only; v1 and unmarked versions are unchanged. No calculation, persisted field or route changes.
