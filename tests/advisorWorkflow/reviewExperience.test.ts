@@ -208,3 +208,35 @@ describe("PR 4: restrictions, tax facts and concentration in one place", () => {
     expect(c.problems).toEqual([{ groupId: groups[0].groupId, index: 1, text: "Stratovell couldn't calculate this group's effect." }]);
   });
 });
+
+describe("PR 4 (Codex on 759a260): the tax all-clear covers every sale in the proposal", () => {
+  it("an advisor's standalone sale with unrecorded tax facts is listed, and the proposal-wide all-clear isn't given", async () => {
+    const { m, r } = await decided([BOND_GROUP]);
+    addAll(m, r);
+    const leg = r.drafts.find((d) => d.allocationLeg && (d.type === "sell" || d.type === "reduce"))!;
+    const { allocationLeg: _leg, ...rest } = leg;
+    const solo = { ...rest, id: "advisor-solo-sale", title: "Advisor's own sale" };
+    const s0 = store(m);
+    m.useAtlasStore.setState({ recommendations: [...s0.recommendations, solo], workingDraft: { ...s0.workingDraft, memberIds: [...s0.workingDraft.memberIds, solo.id] } });
+    const { tradeGroups } = await import("@/engines/recommendationGroups");
+    const { groupPaper } = await import("@/engines/groupPaper");
+    const { reviewChecks, standaloneSales, taxSummary } = await import("@/engines/reviewChecks");
+    const { actionTaxFacts } = await import("@/engines/actionTaxFacts");
+    const { previewRecommendation } = await import("@/engines/recommendationPreview");
+    const s = store(m);
+    const inp = inputs(m) as never as { holdings: never[]; accounts: never[]; fx: never };
+    const groups = tradeGroups(s.recommendations, { holdings: s.holdings, accounts: s.accounts });
+    expect(groups.some((g) => g.legs.some((l) => l.id === solo.id))).toBe(false);
+    const papers = new Map(groups.map((g) => [g.groupId, groupPaper(inputs(m) as never, g.legs, { classifications: [] })] as const));
+    const factsOf = (rec: (typeof s.recommendations)[number]) =>
+      actionTaxFacts(rec, { holdings: inp.holdings, accounts: inp.accounts, preview: previewRecommendation({ rec, holdings: inp.holdings, recommendations: s.recommendations, accounts: inp.accounts, fx: inp.fx, sourceDocuments: [] }) });
+    const others = standaloneSales(s.recommendations, groups, factsOf);
+    expect(others.map((o) => o.id)).toEqual([solo.id]);
+    expect(others[0].facts.length).toBeGreaterThan(0);
+    const c = reviewChecks(groups, papers, others);
+    expect(c.standaloneTax).toEqual(others);
+    expect(taxSummary(c)).toBeNull();
+    // With nothing unrecorded anywhere, the all-clear names every sale.
+    expect(taxSummary({ ...c, tax: [], standaloneTax: [] })).toBe("none for the sales in this proposal.");
+  });
+});

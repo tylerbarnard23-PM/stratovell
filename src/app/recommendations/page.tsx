@@ -47,7 +47,7 @@ import { CurrencyReviewPanel } from "@/components/recommendations/CurrencyReview
 import { RecForm, statusAfterApproval } from "@/components/recommendations/RecForm";
 import { ClientEvidence, TradeGroupCard } from "@/components/recommendations/TradeGroupCard";
 import { fundingText } from "@/components/recommendations/keepOrMoveText";
-import { reviewChecks, type ReviewChecks } from "@/engines/reviewChecks";
+import { reviewChecks, standaloneSales, taxSummary, type ReviewChecks } from "@/engines/reviewChecks";
 import { approvedNowText, countsText, proposalCounts, proposalOutline, tradeGroups, type OutlineEntry } from "@/engines/recommendationGroups";
 import { groupProblem, owningProposalIds, tradeGroupMembers, tradeGroupOf } from "@/engines/tradeGroupIntegrity";
 import { groupPaper } from "@/engines/groupPaper";
@@ -786,7 +786,7 @@ function Inner() {
         (mainShown.length > 0 ? (
           <div className="space-y-3" data-testid="recs-main">
             {groups.length >= 2 && <ProposalOutline outline={proposalOutline(groups)} strategies={mainShown} />}
-            {groups.length >= 1 && <ReviewChecksPanel checks={reviewChecks(groups, papers)} funding={keepOrMove.hasModel ? null : fundingText("move", keepOrMove.move, reportingCurrency)} />}
+            {groups.length >= 1 && <ReviewChecksPanel checks={reviewChecks(groups, papers, standaloneSales(mainShown, groups, (r) => actionTaxFacts(r, { holdings: normalized, accounts, preview: previews[r.id] ?? null })))} funding={keepOrMove.hasModel ? null : fundingText("move", keepOrMove.move, reportingCurrency)} />}
             {mainShown.map(renderMain)}
           </div>
         ) : (
@@ -1048,15 +1048,26 @@ function ReviewChecksPanel({ checks, funding }: { checks: ReviewChecks; funding:
       </p>
       <p data-testid="review-checks-tax">
         <span className="font-medium">Tax facts not recorded:</span>{" "}
-        {checks.tax.length === 0
-          ? "none for the sales in this proposal."
-          : checks.tax.map((x, i) => (
-              <span key={x.groupId}>
-                {i > 0 && "; "}
-                {link(x.groupId, x.index)} ({x.facts.length} fact{x.facts.length === 1 ? "" : "s"}: {[...new Set(x.facts.map((f) => (f.kind === "cost_basis" ? "cost basis" : "tax treatment")))].join(" and ")})
-              </span>
-            ))}
-        {checks.tax.length > 0 && <span className="text-ink-600"> Gains and losses aren&apos;t estimated until they are recorded.</span>}
+        {taxSummary(checks) ??
+          [
+            ...checks.tax.map((x) => ({ key: x.groupId, label: link(x.groupId, x.index), facts: x.facts })),
+            // Codex on 759a260: the advisor's own sales outside the trade groups are checked too.
+            ...checks.standaloneTax.map((x) => ({
+              key: x.id,
+              label: (
+                <a href={`#rec-${x.id}`} className="text-navy-700 hover:underline">
+                  {x.title}
+                </a>
+              ),
+              facts: x.facts,
+            })),
+          ].map((x, i) => (
+            <span key={x.key} data-testid="review-checks-tax-item">
+              {i > 0 && "; "}
+              {x.label} ({x.facts.length} fact{x.facts.length === 1 ? "" : "s"}: {[...new Set(x.facts.map((f) => (f.kind === "cost_basis" ? "cost basis" : "tax treatment")))].join(" and ")})
+            </span>
+          ))}
+        {taxSummary(checks) == null && <span className="text-ink-600"> Gains and losses aren&apos;t estimated until they are recorded.</span>}
       </p>
       <p data-testid="review-checks-concentration">
         <span className="font-medium">Largest holding:</span>{" "}
