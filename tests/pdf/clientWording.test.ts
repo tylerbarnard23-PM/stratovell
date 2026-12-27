@@ -257,8 +257,9 @@ describe("PR 3: Okafor version 2's client PDF reads as a client document", () =>
       expect(count(why, reason), `Why: ${reason}`).toBe(1);
       expect(count(recs, reason), `Advisor Recommendations: ${reason}`).toBe(1);
     }
-    // One Why item per group, naming both of its trades.
-    expect(why).toMatch(/Reduce Apple Inc\.[^.]*; increase iShares Core U\.S\. Aggregate Bond ETF[^:]*: Reduce Apple Inc\., the largest position/);
+    // One Why item per group, named by its account (C4 review): its trades are listed once, under Implementation.
+    expect(why).toMatch(/Okafor Joint Brokerage ?: Reduce Apple Inc\., the largest position/);
+    expect(why).not.toMatch(/Reduce Apple Inc\.[^.]*; increase iShares Core U\.S\. Aggregate Bond ETF/);
     // Each trade keeps its own entry and figures, and says what it is carried out with.
     expect(count(recs, "Carried out together with recommendation")).toBe(4);
   });

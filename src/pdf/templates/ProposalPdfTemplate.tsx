@@ -1,5 +1,6 @@
 import * as React from "react";
 import type {
+  AssetClass,
   PresentedClientBrief,
   PresentedRiskAssessment,
   FxConfirmation,
@@ -35,7 +36,7 @@ import { EXPOSURE_BASIS_LABEL, evaluateExposure, type ExposureBucket, type Expos
 import { holdingAmountLabels } from "@/engines/holdingCurrencyLabels";
 import { accountTypeAndTax, costBasisStatus, taxTreatmentStatus, TAX_TREATMENT_LABEL } from "@/engines/taxFacts";
 import { fromTo, proposalStory } from "@/engines/proposalStory";
-import { EVERY_TOPIC, EXEC_TOPIC_LINE, clientTopics, exposureFolds, joinsPrevious } from "@/engines/pdfDocuments";
+import { EVERY_TOPIC, EXEC_TOPIC_LINE, clientTopicFindings, clientTopics, exposureFolds, joinsPrevious } from "@/engines/pdfDocuments";
 import { originLabel } from "@/engines/recommendationOrigin";
 import { describeImportIssue, importIssues } from "@/engines/importCompleteness";
 import { PDF_BASE_CSS, conciseClientPrintCss } from "../styles/pdfStyles";
@@ -268,6 +269,11 @@ export interface ProposalPdfTemplateProps {
   clientProposal?: ClientProposal;
   /** PR 5: the required discovery count (a version's frozen one; a draft's computed by the caller). */
   requiredDiscovery?: RequiredDiscoveryCount;
+  /**
+   * C4 review: the advisor's own allocation targets (a version's frozen `alternative.targets`; a draft's working
+   * targets). Only executive-v2 reads it, for the Target column of Your Proposal; absent, there is no Target column.
+   */
+  allocationTargets?: Partial<Record<AssetClass, number>>;
 }
 
 /**
@@ -732,19 +738,22 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
     const strategyIds = new Set(strategyRecs.map((r) => r.id));
     const whyReasons = story.reasons.filter((r) => !strategyIds.has(r.id));
     // UI polish PR 3: the trades of one group with the same reason are one item, the reason stated once.
-    const whyItems: { key: string; group: string | null; titles: string[]; why: string | null; unchangedModel: boolean }[] = [];
+    // C4 review: executive-v2 names a group of several trades by its account; Implementation lists the trades once.
+    const whyItems: { key: string; group: string | null; titles: string[]; why: string | null; unchangedModel: boolean; account?: string }[] = [];
     if (wording) {
       const byId = new Map(recommendations.map((r) => [r.id, r] as const));
       for (const r of whyReasons) {
         const rec = byId.get(r.id);
         const why = clientProse(r.why, rec);
         const group = rec ? groupKey(rec) : null;
+        const account = exec2 && rec ? accounts.find((a) => a.id === (rec.relatedAccountId ?? holdings.find((h) => h.id === rec.relatedHoldingId)?.accountId))?.name : undefined;
         const title = rec ? clientHeading({ ...rec, title: r.title }) : clientTitle(r.title);
         const same = group ? whyItems.find((x) => x.group === group && x.why === why) : undefined;
         if (same) {
           same.titles.push(title);
+          if (same.account !== account) same.account = undefined;
           same.unchangedModel = same.unchangedModel && r.unchangedModel;
-        } else whyItems.push({ key: r.id, group, titles: [title], why, unchangedModel: r.unchangedModel });
+        } else whyItems.push({ key: r.id, group, titles: [title], why, unchangedModel: r.unchangedModel, account });
       }
     }
     // Whether the approved actions reach a strategy's mix, in words: the shared evaluator over the strategy's own scope.
@@ -809,7 +818,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
             <ol className="pdf-text" style={{ paddingLeft: 18 }} data-testid="story-why">
               {whyItems.map((r) => (
                 <li key={r.key}>
-                  <strong>{joinedTitles(r.titles)}</strong>
+                  <strong>{r.account && r.titles.length > 1 ? r.account : joinedTitles(r.titles)}</strong>
                   {r.why ? `: ${r.why}` : "."}
                   {story.outcome === "change" && r.unchangedModel ? `${r.why && !/[.!?]$/.test(r.why) ? "." : ""} ${r.titles.length > 1 ? "These actions don't" : "This action doesn't"} change the modeled allocation.` : ""}
                 </li>
@@ -855,11 +864,13 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
     const liq = execDesk ? clientLiquidity({ client, desk: execDesk, fxRates }) : null;
     const objectives = exec2 && brief ? brief.answers.filter((a) => a.status === "reviewed") : [];
     const liquidityText = brief?.answers.find((a) => a.question === "liquidity" && a.status === "reviewed")?.answer;
-    const sameScope = (a: string[] | null, b: string[]) => a == null || (a.length === b.length && a.every((x) => b.includes(x)));
-    const targetOf =
-      exec2 && execDesk && execStrategy.length === 1 && sameScope(execStrategy[0].allocationStrategy!.basis.scopeAccountIds, execDesk.scope.accountIds)
-        ? new Map(strategyResultRows(execStrategy[0].allocationStrategy!, []).map((x) => [x.label, x.proposed] as const))
-        : null;
+    // C4 review: the Target column is the advisor's recorded target, never the strategy's own weights (the recommended mix).
+    const recordedTargets = exec2 ? Object.entries(props.allocationTargets ?? {}).filter((e): e is [string, number] => typeof e[1] === "number") : [];
+    const targetOf = recordedTargets.length ? new Map(recordedTargets.map(([c, v]) => [ASSET_CLASS_LABELS[c as AssetClass] ?? c, v] as const)) : null;
+    const offTarget =
+      !!targetOf &&
+      [...new Set([...beforeAfterRows().map((r) => r.label), ...targetOf.keys()])].some((l) => Math.abs((beforeAfterRows().find((r) => r.label === l)?.proposed ?? 0) - (targetOf.get(l) ?? 0)) >= 0.05);
+    const crossBorderEvidence = exec2 && topics.crossBorder ? clientTopicFindings({ client, accounts, holdings, proposedHoldings, approved: proposedRecs, classifications: props.classifications ?? [] }).crossBorder.evidence : null;
     const scopeIds = execDesk ? new Set(execDesk.scope.accountIds) : null;
     const inExecScope = (h: { isLiability?: boolean; accountId: string }) => !h.isLiability && (!scopeIds || scopeIds.has(h.accountId));
     const execLegs = approvedRecs.filter((r) => !r.allocationStrategy && !isKeepCurrent(r));
@@ -924,7 +935,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
         if ((liq.coverage === "partial" || liq.coverage === "none") && liq.uncovered != null) execRisks.push(`${whole(liq.uncovered, liq.currency)} of the planned withdrawal isn't set aside in cash in the accounts this proposal covers.`);
         if (liq.coverage === "unknown") execRisks.push("Whether the planned withdrawal is set aside in cash can't be checked.");
       }
-      if (topics.crossBorder) execRisks.push(EXEC_TOPIC_LINE.crossBorder);
+      if (topics.crossBorder) execRisks.push(crossBorderEvidence === "present" ? EXEC_TOPIC_LINE.crossBorder : EXEC_TOPIC_LINE.crossBorderUnconfirmed);
       if (topics.manualValues) execRisks.push(EXEC_TOPIC_LINE.manualValues);
       for (const r of liq?.reserves ?? []) if (r.state === "short") execRisks.push(`${r.accountName}'s cash after the proposed changes is ${whole(r.gap, r.currency)} below its ${whole(r.reserve, r.currency)} reserve.`);
     }
@@ -947,7 +958,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
             <p className="pdf-text">A planned withdrawal is recorded, but it can&apos;t be checked against this proposal yet: {liq.reason}</p>
           ) : (
             <>
-              <p className="pdf-text">{`Planned withdrawal: ${liquidityText ?? `${whole(liq.amount, liq.currency)}, ${liq.timing}`}.`}</p>
+              <p className="pdf-text">{`Planned withdrawal: ${liquidityText?.replace(/^Planned withdrawal:\s*/, "") ?? `${whole(liq.amount, liq.currency)}, ${liq.timing}`}.`}</p>
               {liq.reserves.map((r) => <p className="pdf-text" key={r.accountName}>{reserveLine(r, "for it")}</p>)}
               <p className="pdf-text" data-testid="story-liquidity-coverage">
                 {liq.coverage === "full"
@@ -1036,6 +1047,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
                   ))}
                 </tbody>
               </table>
+              {exec2 && offTarget && <p className="pdf-text">The recommended mix differs from the target mix.</p>}
             </div>
           )}
           {story.outcome === "keep_current" ? (

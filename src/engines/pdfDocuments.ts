@@ -258,6 +258,9 @@ const TOPIC_TEXT: Record<keyof ClientTopics, { label: string; stillPrints: strin
 export const EXEC_TOPIC_LINE = {
   crossBorder:
     "Some holdings or accounts are outside the reporting currency or country: exchange-rate movements change their value, and cross-border tax and reporting may apply. Confirm them with your tax adviser before the changes are made.",
+  /** C4 review: the topic is kept because something isn't confirmed (a holding's record, the residence), not because one is outside. */
+  crossBorderUnconfirmed:
+    "It isn't confirmed that every holding, account and the client's residence are within the reporting currency and country; if any are outside, exchange-rate movements and cross-border tax and reporting could affect them.",
   manualValues: "Some values are manual or sponsor-reported valuations rather than statement values, so they are estimates and may not be what a holding would sell for.",
   taxLossHarvest: "Where a sale would realize a loss in a taxable account, or a loss could offset gains, discuss the timing of the sales with your tax adviser.",
 } as const;
