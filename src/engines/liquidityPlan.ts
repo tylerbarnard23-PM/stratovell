@@ -239,6 +239,19 @@ export function money(n: number, currency: CurrencyCode): string {
 }
 
 /** The plan in one or two sentences, for Prepare and the share check. */
+/**
+ * Correction C5 (ADVISOR_WORKFLOW_QUALITY.md): the advisor's cash target is short of a near withdrawal, but the
+ * proposal holds enough cash for it by holding more than the target. That is a departure from the advisor's own target,
+ * said plainly so it is approved knowingly or the target is changed; it never changes the target itself.
+ */
+export function targetDeparture(p: LiquidityPlan): { pct: number; held: number; above: number } | null {
+  if (p.status !== "planned" || !p.withdrawal.near || p.unvalued.length || !p.targetCash || p.targetCash.shortfall <= 0) return null;
+  const above = p.proposedCash.amount - p.targetCash.amount;
+  return above > 0.005 && p.proposedCash.shortfall <= 0 ? { pct: p.targetCash.pct, held: p.proposedCash.amount, above } : null;
+}
+const departureText = (d: { pct: number; held: number; above: number }, cur: CurrencyCode) =>
+  `The proposal holds ${money(d.held, cur)} in cash, ${money(d.above, cur)} above the ${d.pct}% target, to cover it: approving the proposal approves that departure from your target. Or change the target.`;
+
 export function liquidityMessage(p: LiquidityPlan): string {
   if (p.status === "none") {
     const o = p.leftOver;
@@ -258,6 +271,8 @@ export function liquidityMessage(p: LiquidityPlan): string {
   else if (p.targetCash) {
     const t = p.targetCash;
     parts.push(t.shortfall > 0 ? `The ${t.pct}% cash target comes to ${money(t.amount, cur)}, ${money(t.shortfall, cur)} less.` : `The ${t.pct}% cash target comes to ${money(t.amount, cur)}, enough to cover it.`);
+    const d = targetDeparture(p);
+    if (d) parts.push(departureText(d, cur));
   } else parts.push(`The proposal holds ${money(p.proposedCash.amount, cur)} in cash${p.proposedCash.shortfall > 0 ? `, ${money(p.proposedCash.shortfall, cur)} less` : ""}.`);
   if (!w.near) {
     parts.push("It is more than three years away, so no reserve is asked for.");
@@ -375,6 +390,8 @@ export function liquidityReview(plan: LiquidityPlan, desk: Pick<DeskResult, "res
     const w = plan.withdrawal;
     const amount = money(w.amount, w.currency);
     withdrawal = `${amount} withdrawal ${w.timingLabel}`;
+    const d = targetDeparture(plan);
+    if (d) lines.push({ tone: "warn", text: departureText(d, plan.reportingCurrency), href: "/engagement/proposal/allocation" });
     if (!w.near) lines.push({ tone: "ok", text: "It is more than three years away, so no reserve is asked for.", href: LIQUIDITY_HREF });
     else if (plan.confirmation === "unconfirmed") {
       const detail = `A ${amount} withdrawal is planned ${w.timingLabel} and no reserve is confirmed for it. Confirm the reserve, the account it comes from and the timing.`;

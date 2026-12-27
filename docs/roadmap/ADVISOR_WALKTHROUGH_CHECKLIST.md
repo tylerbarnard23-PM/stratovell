@@ -48,6 +48,19 @@ are not a substitute for it.
 | B7 | Approve version 2 and download both documents | As A11–A12; version 1 and its documents are byte-for-byte unchanged |
 | B8 | Stop sharing | As A13 |
 
+## C. The shortfall: $4,019,135 household, 5% cash target, $250,000 withdrawal
+
+Use either household. The figures are in [ADVISOR_WORKFLOW_QUALITY.md section 14](ADVISOR_WORKFLOW_QUALITY.md#14-c5-the-okafor-shortfall-and-the-connectors-call-budget-part-2).
+
+| # | Step | Expected |
+|---|---|---|
+| C1 | With the 60/35/5 target and the $250,000 withdrawal reviewed, open Prepare | "The 5% cash target comes to $200,957, $49,043 less." The first step is to confirm the reserve; the target and the withdrawal are unchanged |
+| C2 | Confirm a $250,000 reserve in the joint account | "Not funded": the joint account's eligible cash is $96,400, $153,600 short. The next action raises the cash there; it never says Approve |
+| C3 | Choose one resolution and record it: (a) change the target to 58/35/7; (b) let Claude's decision hold more cash than the target; or (c) keep $96,400 in the joint account and record a funding note for the other $153,600 | (a) "The 7% cash target comes to $281,339, enough to cover it." (b) "The proposal holds $X in cash, $Y above the 5% target … approving the proposal approves that departure from your target." (c) "Partly funded … relies on your funding note", never "fully funded" |
+| C4 | Ask Claude to submit weights that don't total 100 | Refused; nothing saved; Claude can still submit on the same update |
+| C5 | Ask Claude to submit a decision with one group it can't fund | Saved with that group marked not feasible; a second decision on the same update is refused; **Ask Claude to revise** shares the same facts as a new update |
+| C6 | Count Claude's tool calls for the share (Claude can report them) | About 6 to 14 per update for this household; the limit is 30 per update and resets on each update |
+
 ## What to report
 
 - Pass or fail per step, with what was on screen when it failed.
@@ -58,10 +71,8 @@ are not a substitute for it.
 
 ## Known limitations going in
 
-- The next action can read "Approve …" while Approve version is still blocked by a cash reserve; the approval dialog and
-  "Still to resolve" name the reserve.
 - Each trade group is checked on its own against reserves. When an account is already below its reserve, Claude must
   raise the difference within the group that buys there (Stratovell's reason now says this).
-- Through the connector, the advisor profile and disclosures checks read "not shared" (judged in Stratovell), so
-  Stratovell can show more items to resolve than Claude reports.
+- Through the connector, the advisor profile and disclosures checks are judged in Stratovell, not by Claude (Claude is
+  told why, without the private details), so Stratovell can show more items to resolve than Claude reports.
 - Plugin 0.1.2's skill doesn't mention `check_allocation`; Claude still sees the tool in the connector's tool list.

@@ -501,3 +501,71 @@ pages) and its 14-page advisor record.
 | Final-PDF route | **Affected.** Drafts render v2; a version renders its frozen marker. The route's readiness gates are unchanged. |
 | Copilot and connector | **N/A.** No tool, share projection or `TOOLS_VERSION` change. |
 | Privacy | **N/A.** The client PDF prints no new private field: the liquidity text is the reviewed answer the brief already prints; the advisor's funding note (`workingDraft.liquidity.assumptions`) is never in a version or a document. |
+
+## 14. C5: the Okafor shortfall and the connector's call budget (Part 2)
+
+### The scenario, as the household's own figures give it
+
+Fictional Okafor household, two accounts in scope (Okafor Joint Brokerage, Okafor Rollover IRA), the advisor's
+60 / 35 / 5 target and a reviewed **$250,000 withdrawal within one year**:
+
+| Figure | Value | Where it comes from |
+|---|---|---|
+| Household assets in scope | $4,019,135 | the shared desk (equity $3,380,295, fixed income $445,450, cash $193,390) |
+| 5% cash target | $200,957 | 5% of the scope total |
+| Gap to the withdrawal | $49,043 | $250,000 less the target's cash |
+| Eligible cash in the joint account | $96,400 | one cash line; no funding rule until the advisor sets one |
+| Eligible cash in the IRA | $96,990 | one cash line |
+
+Stratovell names the gap before anything is confirmed ("The 5% cash target comes to $200,957, $49,043 less") and the
+first step is to confirm the reserve. It never changes the target, the withdrawal or the scope to make the gap disappear.
+
+### How the gap is resolved, and what Stratovell checks for each
+
+| Resolution | What Stratovell says | Test |
+|---|---|---|
+| **Change the target** (the advisor's own alternative, for example 58 / 35 / 7) | "The 7% cash target comes to $281,339, enough to cover it." Claude works from the new target | `okaforShortfall.test.ts` "an advisor-approved alternative allocation" |
+| **Keep the target and hold more cash** (Claude's decision raises cash to cover the withdrawal) | New in C5: "The proposal holds $X in cash, $Y above the 5% target, to cover it: approving the proposal approves that departure from your target. Or change the target." The same line is a warning in Before you approve | "a proposal that holds cash above the advisor's target" |
+| **A documented funding plan** (a $96,400 reserve in the joint account plus a funding note for the other $153,600) | "Partly funded: the $96,400 reserve in Okafor Joint Brokerage covers part of the withdrawal; the other $153,600 relies on your funding note." Never "fully funded" | "a documented funding plan" |
+| **The whole reserve in one account** ($250,000 in the joint account) | "Not funded: Okafor Joint Brokerage's eligible cash is $96,400, $153,600 below the $250,000 reserve kept there"; the first step is "Raise $153,600 in Okafor Joint Brokerage for its $250,000 reserve". A household target large enough to cover the withdrawal changes nothing in the account | "checks the reserve in the account that pays it" |
+
+The departure line is derived from figures the plan already holds (the target's cash and the proposal's cash); it adds
+no gate and changes no calculation. Approving with it showing is allowed: the advisor approves the departure knowingly.
+
+### A refused submission against a partly accepted one (through the real connector)
+
+| Submission | Result | Saved? | The share's one decision |
+|---|---|---|---|
+| Weights totalling 105% | "Proposed weights not usable: The weights total 105%, not 100% (cash included)." | No | Still available |
+| A valid decision with one group that can't be funded (sells more than a holding's value) | Saved for review; the result lists group 1 feasible and group 2 not feasible, with the reason | Yes | **Used**: a corrected decision on the same update is refused ("A proposal was already returned for update N … Nothing was saved."). The advisor's **Ask Claude to revise** shares the same facts as a new update |
+| `check_allocation` with the same problem | `passed_with_problems`, `saved: false` | No | Still available |
+
+So a preflight check costs one call and nothing else; a submitted decision with a problem costs the share's decision.
+The plugin skill (0.1.3) tells Claude to check first.
+
+### The 30-call budget, measured (not changed)
+
+`MAX_CONNECTOR_CALLS = 30` per share revision (`src/server/connector/session.ts`). Every recorded tool call counts:
+reads, simulations, `check_allocation`, refused submissions. An identical retry of the saved decision (a dropped
+response) is not counted. When the advisor shares an update (including **Ask Claude to revise**), the count starts again
+from zero. The 31st call is refused with "This share has reached its limit of 30 tool calls. Ask the advisor to share
+the engagement again from Stratovell."
+
+| Workflow (one share revision) | Calls | Left |
+|---|---|---|
+| Skill minimum: four reads, readiness, one submission | 6 | 24 |
+| With one preflight check | 7 | 23 |
+| Measured realistic Okafor pass: four reads, readiness, two simulations, a check that finds a problem, a refused submission, a clean check, the submission | 11 | 19 |
+| Simulating every leg of the Okafor two-account decision (about six legs) plus two checks | 14 | 16 |
+| A revision after **Ask Claude to revise** | resets | 30 |
+| Pathological: simulating each leg of a 40-leg decision before submitting | over 30 | none: the submission can't be made on that revision |
+
+Assessment: 30 calls leave roughly two to three times the realistic workflow's needs and stop a looping session. The
+risk is a session that spends its budget on simulations before submitting: it then can't submit on that revision, and the
+advisor has to share again. Options for the owner (none implemented, and the limit is unchanged): keep 30 and rely on the
+0.1.3 skill's guidance (check once, don't simulate every leg); or reserve the last calls of a revision for
+`check_allocation` and `propose_allocation`. Either is the owner's decision.
+
+Tests: `tests/advisorWorkflow/okaforShortfall.test.ts` (7 tests: the scenario figures, the account-level check, the
+alternative target, the documented plan, the departure line, the refused against partly accepted submissions, the
+budget measurement including the retry, the 31st call and the reset on an update).
