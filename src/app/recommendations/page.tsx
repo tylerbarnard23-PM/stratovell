@@ -116,8 +116,8 @@ function Inner() {
   // Correction C1: the liquidity and reserve checks for Before you approve, from the shared desk (draft view) and plan.
   const liquidity = React.useMemo(() => {
     const desk = evaluateDesk({ holdings: normalized, accounts, recommendations: recs, draft: activeDraft, fx, view: "draft" });
-    return liquidityReview(liquidityPlan({ client, accounts, holdings: rawHoldings, draft: activeDraft, fxRates, desk }), desk, activeDraft);
-  }, [normalized, accounts, recs, activeDraft, fx, client, rawHoldings, fxRates]);
+    return liquidityReview(liquidityPlan({ client, accounts, holdings: rawHoldings, draft: activeDraft, others: otherDrafts, fxRates, desk }), desk, activeDraft);
+  }, [normalized, accounts, recs, activeDraft, otherDrafts, fx, client, rawHoldings, fxRates]);
   const isRejected = (r: Recommendation) => r.status === "excluded";
   const rejectRec = useAtlasStore((s) => s.rejectRecommendation);
   const reopenRec = useAtlasStore((s) => s.reopenRecommendation);

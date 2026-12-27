@@ -26,11 +26,12 @@ export function LiquidityReserve() {
   const holdings = useAtlasStore((s) => s.holdings);
   const recommendations = useAtlasStore((s) => s.recommendations);
   const draft = useAtlasStore((s) => s.workingDraft);
+  const others = useAtlasStore((s) => s.alternatives);
   const fxRates = useAtlasStore((s) => s.fxRates);
   const plan = React.useMemo(() => {
     const desk = evaluateDesk({ holdings: normalized.holdings, accounts, recommendations, draft, fx: { reportingCurrency: normalized.reportingCurrency, rates: fxRates, now }, view: "draft" });
-    return liquidityPlan({ client, accounts, holdings, draft, fxRates, desk });
-  }, [normalized, accounts, holdings, recommendations, draft, fxRates, now, client]);
+    return liquidityPlan({ client, accounts, holdings, draft, others, fxRates, desk });
+  }, [normalized, accounts, holdings, recommendations, draft, others, fxRates, now, client]);
   const leftOver = plan.status === "none" || plan.status === "planned" ? plan.leftOver : undefined;
   if (plan.status === "none" && !leftOver) return null;
   const funding = plan.status === "planned" ? plan.funding : null;
