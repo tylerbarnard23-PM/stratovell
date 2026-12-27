@@ -16,7 +16,7 @@ import { applyFix } from "@/components/connector/shareFix";
 import type { ShareCheck, ShareLevel } from "@/engines/shareChecks";
 import { SharePreview } from "@/components/connector/SharePreview";
 import { CLAUDE_NEW_CHAT_URL, CONTINUE_PROMPT, copyText } from "@/components/connector/useConnector";
-import { markRevised, reviseOffer, reviseProgress, revisedPrompt, timelineLines, type ShareStatusView } from "@/components/connector/shareStatus";
+import { markRevised, reviseAfterSend, reviseOffer, reviseProgress, revisedPrompt, timelineLines, type ShareStatusView } from "@/components/connector/shareStatus";
 import { useShareAction } from "@/components/connector/useShareAction";
 
 // Task 5: the one share control for the engagement open here. Its status, next action and history come only from what
@@ -172,9 +172,9 @@ type ShareAction = ReturnType<typeof useShareAction>;
 function RevisePanel({ a, shareId, offer, grantHours, onDone }: { a: ShareAction; shareId: string; offer: NonNullable<ReturnType<typeof reviseOffer>>; grantHours: number; onDone: () => void }) {
   const { build, checks, blocked, confirmed, reconfirm } = a;
   const send = async () => {
-    await a.share();
-    markRevised(shareId, offer.next);
-    onDone();
+    const after = reviseAfterSend(await a.share());
+    if (after.markRevised) markRevised(shareId, offer.next);
+    if (after.close) onDone();
   };
   return (
     <div className="space-y-3 rounded-md bg-slatey-50 px-3 py-3" data-testid="share-revise">
@@ -241,9 +241,12 @@ export function ReviseShare(p: { view: ShareView; changed: boolean; grantHours: 
       <RevisePanel a={a} shareId={p.view.id} offer={offer} grantHours={p.grantHours} onDone={() => setOpen(false)} />
     </div>
   ) : (
-    <Button variant="secondary" onClick={() => setOpen(true)} iconLeft={<RotateCcw className="h-4 w-4" />} className="min-h-11 sm:min-h-0" data-testid="share-revise-open">
-      Ask Claude to revise
-    </Button>
+    <>
+      {said}
+      <Button variant="secondary" onClick={() => setOpen(true)} iconLeft={<RotateCcw className="h-4 w-4" />} className="min-h-11 sm:min-h-0" data-testid="share-revise-open">
+        Ask Claude to revise
+      </Button>
+    </>
   );
 }
 

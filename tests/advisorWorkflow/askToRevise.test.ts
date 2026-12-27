@@ -169,3 +169,14 @@ describe("PR 3 (Codex on d00d428): Ask Claude to revise while the review link na
     expect(namedShareMoved(at, undefined)).toBe(false);
   });
 });
+
+describe("PR 3 (Codex on 45fd3f6): a refused revision stays said", () => {
+  it("the panel closes, and the prompt asks for the revision, only once the update was saved or is waiting for Retry", async () => {
+    const { reviseAfterSend } = await S();
+    expect(reviseAfterSend("saved")).toEqual({ close: true, markRevised: true });
+    expect(reviseAfterSend("retry")).toEqual({ close: true, markRevised: true });
+    // Refused (validation, a stale base answered in another tab), ended, or nothing sent because the copy changed after
+    // the tick: the panel stays open with the reason, and nothing claims a revision was shared.
+    for (const k of ["refused", "gone", "ended", "not_sent", "busy"] as const) expect(reviseAfterSend(k)).toEqual({ close: false, markRevised: false });
+  });
+});

@@ -506,6 +506,18 @@ export function reviseProgress(status: ShareStatusView): { state: "sending" | "f
   return null;
 }
 
+/** How a share attempt ended, as the share action reports it. */
+export type ShareSendResult = "saved" | "retry" | "refused" | "gone" | "ended" | "not_sent" | "busy";
+/**
+ * Codex on 45fd3f6: Ask Claude to revise closes its panel, and marks the update as the revision, only when the update was
+ * saved or is waiting for Retry (said with Retry). A refusal, an update answered elsewhere, or a copy that changed after
+ * the tick keeps the panel open with its reason.
+ */
+export function reviseAfterSend(r: ShareSendResult): { close: boolean; markRevised: boolean } {
+  const ok = r === "saved" || r === "retry";
+  return { close: ok, markRevised: ok };
+}
+
 /** What to paste in Claude after asking for a revision. */
 export const REVISE_PROMPT = "I shared the same engagement again in Stratovell so you can revise your proposal. Please read it again, check the corrected decision with check_allocation, and return it with Stratovell.";
 
