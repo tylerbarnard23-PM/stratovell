@@ -143,3 +143,29 @@ describe("a draft from a share gives way to a newer update with no draft yet", (
     expect(src).toMatch(/supersededOnPage\(resultFrom\.current, shares\)/);
   });
 });
+
+describe("PR 3 (Codex on d00d428): Ask Claude to revise while the review link names the share", () => {
+  it("a failed or in-flight revision update is shown beside the returned proposal, with Retry when it failed", async () => {
+    const { reviseProgress, shareStatus } = await S();
+    const { token } = await connect(h, m, owner);
+    expect((await propose(h, token)).isError).toBe(false);
+    const returned = (await list(h, owner))[0];
+    const at = { ...base, view: returned, inputRevision: returned.engagement.inputRevision };
+    expect(reviseProgress(shareStatus(at))).toBeNull();
+    const copy = { key: "k" } as never;
+    const failed = reviseProgress(shareStatus({ ...at, pending: copy, failure: null }));
+    expect(failed).toMatchObject({ state: "failed", retry: true });
+    expect(failed!.text).toMatch(/wasn't confirmed\. Retrying is safe/);
+    expect(reviseProgress(shareStatus({ ...at, sending: { baseRevision: 1 } as never }))).toMatchObject({ state: "sending", retry: false, text: "Sending update 2" });
+  });
+
+  it("re-reads the named share when its listed update or draft changes, and not otherwise", async () => {
+    const { namedShareMoved } = await import("@/components/connector/shareState");
+    const at = { id: "s", revision: 1, hasDraft: true };
+    expect(namedShareMoved(null, at)).toBe(false);
+    expect(namedShareMoved(at, at)).toBe(false);
+    expect(namedShareMoved(at, { ...at, revision: 2, hasDraft: false })).toBe(true);
+    expect(namedShareMoved({ ...at, revision: 2, hasDraft: false }, { ...at, revision: 2, hasDraft: true })).toBe(true);
+    expect(namedShareMoved(at, undefined)).toBe(false);
+  });
+});

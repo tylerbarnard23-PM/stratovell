@@ -16,7 +16,7 @@ import { applyFix } from "@/components/connector/shareFix";
 import type { ShareCheck, ShareLevel } from "@/engines/shareChecks";
 import { SharePreview } from "@/components/connector/SharePreview";
 import { CLAUDE_NEW_CHAT_URL, CONTINUE_PROMPT, copyText } from "@/components/connector/useConnector";
-import { markRevised, reviseOffer, revisedPrompt, timelineLines, type ShareStatusView } from "@/components/connector/shareStatus";
+import { markRevised, reviseOffer, reviseProgress, revisedPrompt, timelineLines, type ShareStatusView } from "@/components/connector/shareStatus";
 import { useShareAction } from "@/components/connector/useShareAction";
 
 // Task 5: the one share control for the engagement open here. Its status, next action and history come only from what
@@ -220,6 +220,20 @@ export function ReviseShare(p: { view: ShareView; changed: boolean; grantHours: 
       {a.message}
     </p>
   ) : null;
+  // Codex on d00d428: a revision update in flight, or one that failed before the server answered, is said here with
+  // Retry: the share control that would otherwise offer it isn't mounted while the returned proposal leads.
+  const progress = reviseProgress(a.status);
+  if (progress && !a.message)
+    return (
+      <div className="basis-full flex flex-wrap items-center gap-3" role="status" data-testid="share-revise-progress">
+        <p className="text-[13px] text-ink-800">{progress.text}</p>
+        {progress.retry && (
+          <Button variant="secondary" onClick={() => void a.retry()} iconLeft={<RotateCcw className="h-4 w-4" />} className="min-h-11 sm:min-h-0" data-testid="share-revise-retry">
+            Retry
+          </Button>
+        )}
+      </div>
+    );
   if (!offer) return said;
   return open ? (
     <div className="basis-full space-y-2">

@@ -160,6 +160,15 @@ export function supersededOnPage(shown: ShownResult, shares: readonly { id: stri
 }
 
 /**
+ * Codex on d00d428: whether the share the review link names moved in the share list (a newer update, or a draft
+ * returned or withdrawn) since the page last saw it there. The page then reads that share again, as on focus, so a
+ * revision asked for here withdraws the earlier proposal and the corrected one appears without a reload.
+ */
+export function namedShareMoved(seen: { revision: number; hasDraft: boolean } | null, listed: { revision: number; hasDraft: boolean } | undefined): boolean {
+  return !!seen && !!listed && (listed.revision !== seen.revision || listed.hasDraft !== seen.hasDraft);
+}
+
+/**
  * Whether a share lookup's answer arrives too late to use (Codex's re-review of 663a60d): the page has moved on
  * (`live` is false), or the share was stopped or its draft discarded here while the lookup was in flight. Such an
  * answer, success or error, holds what the server said before, so it never puts the draft back on the page.

@@ -496,6 +496,16 @@ export function reviseOffer(view: ShareView, status: ShareStatusView): { next: n
   };
 }
 
+/**
+ * Codex on d00d428: an update Ask Claude to revise is sending, or one that failed, said beside the returned proposal
+ * (where the share control isn't on the page), with Retry when it failed. Null otherwise.
+ */
+export function reviseProgress(status: ShareStatusView): { state: "sending" | "failed"; text: string; retry: boolean } | null {
+  if (status.state === "sending") return { state: "sending", text: status.headline, retry: false };
+  if (status.state === "failed") return { state: "failed", text: `${status.headline}. ${status.notice ?? ""}`.trim(), retry: true };
+  return null;
+}
+
 /** What to paste in Claude after asking for a revision. */
 export const REVISE_PROMPT = "I shared the same engagement again in Stratovell so you can revise your proposal. Please read it again, check the corrected decision with check_allocation, and return it with Stratovell.";
 
