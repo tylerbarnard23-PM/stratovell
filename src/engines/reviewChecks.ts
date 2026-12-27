@@ -44,7 +44,8 @@ export interface StandaloneTax {
 export function standaloneSales(shown: Recommendation[], groups: TradeGroup[], factsOf: (r: Recommendation) => MissingTaxFact[]): StandaloneTax[] {
   const inGroup = new Set(groups.flatMap((g) => g.legs.map((l) => l.id)));
   return shown.flatMap((r) => {
-    if (inGroup.has(r.id) || r.allocationStrategy) return [];
+    // Codex on 0f0152d: a card rejected here stays in view to be reopened, but is in no proposal.
+    if (inGroup.has(r.id) || r.allocationStrategy || r.status === "excluded") return [];
     const facts = factsOf(r);
     return facts.length > 0 ? [{ id: r.id, title: r.title, facts }] : [];
   });
@@ -70,7 +71,8 @@ export function standaloneRestrictions(
 ): StandaloneRestriction[] {
   const inGroup = new Set(groups.flatMap((g) => g.legs.map((l) => l.id)));
   return shown.flatMap((r) => {
-    if (inGroup.has(r.id) || r.allocationStrategy) return [];
+    // Codex on 0f0152d: a card rejected here stays in view to be reopened, but is in no proposal.
+    if (inGroup.has(r.id) || r.allocationStrategy || r.status === "excluded") return [];
     const p = previewOf(r);
     const moved = p?.standalone?.applied ? p.standalone.position?.change ?? null : null;
     const buys = moved != null && Math.abs(moved) >= 0.005 ? moved > 0 : PURCHASE_TYPES.has(r.type) && !EXPLICIT_SALE.has(r.type);

@@ -296,3 +296,27 @@ describe("PR 4 (Codex on cf8c427): a standalone card's restriction check follows
     expect(standaloneRestrictions(s2.recommendations, groups, { client: s2.client, holdings: s2.holdings, classifications: [] }, previewOf2)).toEqual([]);
   });
 });
+
+describe("PR 4 (Codex on 0f0152d): a rejected standalone card leaves the review checks", () => {
+  it("rejecting the advisor's own restricted purchase removes it from Before you approve, though the card stays shown", async () => {
+    const { m, r } = await decided([BOND_GROUP]);
+    addAll(m, r);
+    const s0 = store(m);
+    const target = s0.holdings.find((h) => h.assetName && !r.drafts.some((d) => d.relatedHoldingId === h.id && (d.type === "buy" || d.type === "increase")))!;
+    const solo = { ...r.drafts.find((d) => d.allocationLeg)!, allocationLeg: undefined, id: "advisor-solo-rejected", title: "Advisor's own purchase", type: "increase" as const, relatedHoldingId: target.id };
+    m.useAtlasStore.setState({ recommendations: [...s0.recommendations, solo], workingDraft: { ...s0.workingDraft, memberIds: [...s0.workingDraft.memberIds, solo.id] } });
+    m.useAtlasStore.getState().setDiscoveryAnswer("restrictedInvestments", { securities: [target.assetName], categories: [] } as never);
+    m.useAtlasStore.getState().reviewDiscoveryAnswers(["restrictedInvestments"]);
+    const { tradeGroups } = await import("@/engines/recommendationGroups");
+    const { standaloneRestrictions, standaloneSales } = await import("@/engines/reviewChecks");
+    const ws = () => ({ client: store(m).client, holdings: store(m).holdings, classifications: [] });
+    const groups = tradeGroups(store(m).recommendations, { holdings: store(m).holdings, accounts: store(m).accounts });
+    expect(standaloneRestrictions(store(m).recommendations, groups, ws()).map((x) => x.id)).toEqual([solo.id]);
+    m.useAtlasStore.getState().rejectRecommendation(solo.id, "Not for this client");
+    // The page keeps a card rejected here in view (to reopen it), so the checks receive it: they must skip it.
+    const shown = store(m).recommendations;
+    expect(shown.find((x) => x.id === solo.id)?.status).toBe("excluded");
+    expect(standaloneRestrictions(shown, groups, ws())).toEqual([]);
+    expect(standaloneSales(shown, groups, () => [{ kind: "cost_basis" } as never])).toEqual([]);
+  });
+});
