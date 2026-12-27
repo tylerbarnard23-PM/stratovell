@@ -445,3 +445,8 @@ calculation path. Its figures stay the shared desk's (`evaluateDesk`, draft view
 - C2 implementation: the confirmation's existing optional note records how the rest of a partly funded withdrawal is
   paid; it is relabelled, not a new field, and still never leaves the browser. (A note that says nothing about funding
   still clears the step; the plan says the rest "relies on your funding note", so the advisor sees what it rests on.)
+- C3 implementation: `check_proposal_readiness` adds `stratovell_decides` (the two check labels) and `explanation`
+  only when a share withholds checks; `ready`, `checks` and `not_shared` are unchanged, so `TOOLS_VERSION` stays
+  `claude-led-2026-12-27-preflight` and plugin 0.1.2 reads the result as before. The reason sentence is one constant
+  (`WITHHELD_READINESS_REASON`) shown by the tool and by the share preview. (A client pinned to the old shape ignores
+  the two new keys.)

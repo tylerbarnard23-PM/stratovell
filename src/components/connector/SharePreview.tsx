@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useAtlasStore, SAMPLE_MODE } from "@/store/useStore";
-import { CONNECTOR_NEVER_SHARED, type ConnectorPreview } from "@/copilot/connectorInputs";
+import { CONNECTOR_NEVER_SHARED, WITHHELD_READINESS_REASON, type ConnectorPreview } from "@/copilot/connectorInputs";
 import { newShareSalt } from "@/copilot/connectorMask";
 import { buildShare, type ShareBuild } from "@/components/connector/shareBuild";
 import { ShareModeChooser } from "@/components/connector/ShareModeChooser";
@@ -136,6 +136,9 @@ export function SharePreview({ build, recipient, grantHours, heading = true }: {
       <h3 className={H3}>Never shared</h3>
       <p className="text-[13px] text-ink-700" data-testid="connector-never">
         {CONNECTOR_NEVER_SHARED.join("; ")}.
+      </p>
+      <p className="text-[13px] text-ink-700" data-testid="connector-readiness-scope">
+        Readiness: {WITHHELD_READINESS_REASON} Claude reports them as checked by Stratovell, not as passing or failing. Stratovell&apos;s readiness, on Proposal, decides.
       </p>
 
       <p className="text-[13px] text-ink-600">

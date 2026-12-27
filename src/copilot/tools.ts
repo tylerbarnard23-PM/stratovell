@@ -14,7 +14,7 @@ import { evaluateWorkspaceReadiness, readinessOk } from "@/engines/complianceEng
 import { todayIso } from "@/utils/formatting";
 import { describeImportIssue, importIssues, type ImportIssue } from "@/engines/importCompleteness";
 import { agentContextOf, type AgentContext } from "./context";
-import { connectorInputs, sharedDiscoveryFacts, type ConnectorSource } from "./connectorInputs";
+import { connectorInputs, sharedDiscoveryFacts, WITHHELD_READINESS_REASON, type ConnectorSource } from "./connectorInputs";
 import { capacityEvidence, citableOf, clientEvidenceResult, EVIDENCE_SCHEMA, evidenceRegister, exposureResult, questionRef, type Citable, type EvidenceRegister } from "./evidenceRegister";
 import { figuresIn, type EvidenceValue } from "./evidence";
 import type { CopilotSnapshot } from "./snapshot";
@@ -692,7 +692,14 @@ function checkReadiness(ctx: CopilotContext) {
   return {
     ready: readinessOk(judged),
     checks: checks.map((c) => (withheld(c) ? { check: c.label, passed: null, detail: NOT_SHARED_CHECK } : { check: c.label, passed: c.passed, detail: c.detail ?? null })),
-    ...(judged.length < checks.length ? { not_shared: "The advisor profile and the required disclosures stay in Stratovell and aren't shared with you; Stratovell checks them before it produces any document. Don't report them as failing." } : {}),
+    ...(judged.length < checks.length
+      ? {
+          not_shared: "The advisor profile and the required disclosures stay in Stratovell and aren't shared with you; Stratovell checks them before it produces any document. Don't report them as failing.",
+          // Correction C3: which checks Stratovell decides, and why, so "ready" here never reads as Stratovell's verdict.
+          stratovell_decides: checks.filter(withheld).map((c) => c.label),
+          explanation: `${WITHHELD_READINESS_REASON} "ready" covers only the checks shared with you. Stratovell decides whether the proposal is ready: it checks those two before it approves a version or produces any document. Tell the advisor that Stratovell shows the overall readiness, and don't report the two as passing or failing.`,
+        }
+      : {}),
   };
 }
 
