@@ -437,3 +437,11 @@ calculation path. Its figures stay the shared desk's (`evaluateDesk`, draft view
   test asserts staleness on a raise; the lowering test stands.)
 - Rollback to 5f2e2cc: a confirmation made here on an account that also has its own reserve reads as stale there and
   asks to be confirmed again; nothing is lost and nothing passes silently.
+- C2 implementation: with no withdrawal planned, the plan stays `none` for every consumer and carries the left-over
+  confirmation beside it (`leftOver`); the confirmation status is `left_over` only once the changed answer is reviewed,
+  so an unreviewed edit releases nothing. (A consumer that ignores `leftOver` shows nothing, as before.)
+- C2 implementation: confirming in an account whose own reserve is in another currency than its eligible cash line is
+  refused with the reason, rather than replacing that reserve. (The advisor changes it under Funding first.)
+- C2 implementation: the confirmation's existing optional note records how the rest of a partly funded withdrawal is
+  paid; it is relabelled, not a new field, and still never leaves the browser. (A note that says nothing about funding
+  still clears the step; the plan says the rest "relies on your funding note", so the advisor sees what it rests on.)

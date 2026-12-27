@@ -19,8 +19,27 @@ export interface LiquidityAfterRow {
   afterPct: number;
 }
 
+/**
+ * Correction C2: a confirmed withdrawal reserve the reviewed answer no longer asks for (no withdrawal planned, or one
+ * more than three years away). Its cash is still kept on the account's funding rule; only the advisor releases it or
+ * keeps it as the account's own. `held`: the part of the account's reserve that is the withdrawal's.
+ */
+export interface LiquidityLeftOver {
+  accountId: string;
+  accountName: string;
+  reserve: number;
+  currency: CurrencyCode;
+  held: number;
+}
+
+/** Correction C2, item 6: how the confirmed reserve funds the withdrawal. Never "funded" because an amount was typed. */
+export type LiquidityFunding =
+  | { state: "funded"; accountName: string; reserve: number; currency: CurrencyCode }
+  | { state: "partial"; accountName: string; reserve: number; reserveCurrency: CurrencyCode; uncovered: number; currency: CurrencyCode; noted: boolean }
+  | { state: "short"; accountName: string; reserve: number; available: number; gap: number; currency: CurrencyCode };
+
 export type LiquidityPlan =
-  | { status: "none" }
+  | { status: "none"; leftOver?: LiquidityLeftOver }
   | { status: "unreviewed"; reason: string }
   | { status: "unusable"; reason: string }
   | {
@@ -40,6 +59,12 @@ export type LiquidityPlan =
        * withdrawal while that account can't hold it, and the desk then blocks approval.
        */
       reserveAccount: { accountName: string; currency: CurrencyCode; reserve: number; available: number; short: number } | null;
+      /** Correction C2: how the confirmed reserve funds the withdrawal (null unless confirmed and due within three years). */
+      funding: LiquidityFunding | null;
+      /** Correction C2: the confirmed account's reserve split into the withdrawal's part and its own (null when it has none of its own). */
+      split: { accountName: string; currency: CurrencyCode; withdrawal: number; own: number; total: number } | null;
+      /** Correction C2: a confirmation kept from when the withdrawal was nearer (confirmation "left_over"). */
+      leftOver?: LiquidityLeftOver;
       /**
        * In-scope holdings the desk can't value (Codex on cb0eaf4): while any remain, the totals are partial, so the cash
        * target and the before/after allocation are withheld (`targetCash` null, `after.cashShort` null).
@@ -49,7 +74,7 @@ export type LiquidityPlan =
       after: { ok: true; total: number; rows: LiquidityAfterRow[] } | { ok: false; cashShort: number | null };
     };
 
-export type LiquidityConfirmationStatus = "not_needed" | "unconfirmed" | "confirmed" | "stale";
+export type LiquidityConfirmationStatus = "not_needed" | "unconfirmed" | "confirmed" | "stale" | "left_over";
 
 const NEAR: Timing[] = ["within_1_year", "1_to_3_years"];
 
@@ -74,15 +99,34 @@ function reviewedNeed(client: ClientProfile): { ok: true; amount: number; curren
  */
 export function liquidityConfirmation(client: ClientProfile, accounts: Account[], draft: WorkingDraft, holdings: Holding[]): LiquidityConfirmationStatus {
   const need = reviewedNeed(client);
-  if (!need.ok || !NEAR.includes(need.timing)) return "not_needed";
   const c = draft.liquidity;
+  if (!need.ok || !NEAR.includes(need.timing)) {
+    // Correction C2: the reviewed answer no longer plans a withdrawal within three years, but its confirmation (and
+    // the reserve it put on the account) is still there. Never released silently; an unreviewed edit changes nothing.
+    const l = answerValue(client, "liquidity");
+    const noLonger = !l || l.need !== "planned" || (!!l.timing && !NEAR.includes(l.timing));
+    return c && noLonger && questionStatus(client, "liquidity") === "reviewed" ? "left_over" : "not_needed";
+  }
   if (!c) return "unconfirmed";
   const account = accounts.find((a) => a.id === c.accountId);
   const funding = account?.funding;
   const inScope = scopeAccountIds(accounts, draft).includes(c.accountId);
   const resolves = !!account && fundingProblem(account, holdings) == null;
-  const same = inScope && resolves && c.answerHash === answerHash(client, "liquidity") && c.timing === need.timing && !!funding && funding.reserve === c.reserve && funding.reserveCurrency === c.currency;
+  const same = inScope && resolves && c.answerHash === answerHash(client, "liquidity") && c.timing === need.timing && !!funding && funding.reserve + 0.005 >= c.reserve && funding.reserveCurrency === c.currency;
   return same ? "confirmed" : "stale";
+}
+
+/** The part of the account's reserve that is the confirmed withdrawal's (0 when the currencies differ or none is kept). */
+export function withdrawalPart(account: Pick<Account, "funding"> | undefined, c: Pick<LiquidityConfirmation, "reserve" | "currency"> | undefined): number {
+  const f = account?.funding;
+  return f && c && f.reserveCurrency === c.currency ? Math.max(0, Math.min(c.reserve, f.reserve)) : 0;
+}
+
+function leftOverOf(accounts: Account[], draft: WorkingDraft): LiquidityLeftOver | undefined {
+  const c = draft.liquidity;
+  if (!c) return undefined;
+  const a = accounts.find((x) => x.id === c.accountId);
+  return { accountId: c.accountId, accountName: a?.name ?? "the account", reserve: c.reserve, currency: c.currency, held: withdrawalPart(a, c) };
 }
 
 function toReporting(amount: number, from: CurrencyCode, to: CurrencyCode, rates: FxRate[]) {
@@ -101,7 +145,8 @@ export function liquidityPlan(input: {
 }): LiquidityPlan {
   const { client, accounts, holdings, draft, fxRates, desk } = input;
   const need = reviewedNeed(client);
-  if (!need.ok) return need.plan;
+  const conf = liquidityConfirmation(client, accounts, draft, holdings);
+  if (!need.ok) return need.plan.status === "none" && conf === "left_over" ? { status: "none", leftOver: leftOverOf(accounts, draft) } : need.plan;
   const to = desk.reportingCurrency;
   const w = toReporting(need.amount, need.currency, to, fxRates);
   if (!w) return { status: "unusable", reason: `There is no ${need.currency}→${to} rate to compare the withdrawal with the proposal.` };
@@ -142,6 +187,30 @@ export function liquidityPlan(input: {
       ? { accountName: held.accountName, currency: cur, reserve: held.reserve, available: held.available, short: held.reserve - held.available }
       : null;
 
+  // Correction C2, item 6: funded only when the reserve covers the withdrawal and the account's eligible cash holds it.
+  const c = draft.liquidity;
+  let funding: LiquidityFunding | null = null;
+  let split: Extract<LiquidityPlan, { status: "planned" }>["split"] = null;
+  if (conf === "confirmed" && c && NEAR.includes(need.timing)) {
+    const account = accounts.find((a) => a.id === c.accountId);
+    const name = account?.name ?? "the account";
+    const total = account?.funding?.reserve ?? c.reserve;
+    if (total - c.reserve > 0.005) split = { accountName: name, currency: c.currency, withdrawal: c.reserve, own: total - c.reserve, total };
+    if (reserveAccount) funding = { state: "short", accountName: name, reserve: reserveAccount.reserve, available: reserveAccount.available, gap: reserveAccount.short, currency: reserveAccount.currency };
+    else {
+      // In the withdrawal's own currency when the reserve is in it; otherwise both in the reporting currency.
+      const same = c.currency === need.currency;
+      const covered = same ? c.reserve : toReporting(c.reserve, c.currency, to, fxRates)?.value;
+      if (covered != null) {
+        const uncovered = (same ? need.amount : due) - covered;
+        funding =
+          uncovered > 0.005
+            ? { state: "partial", accountName: name, reserve: c.reserve, reserveCurrency: c.currency, uncovered, currency: same ? need.currency : to, noted: !!c.assumptions?.trim() }
+            : { state: "funded", accountName: name, reserve: c.reserve, currency: c.currency };
+      }
+    }
+  }
+
   return {
     status: "planned",
     withdrawal: { amount: need.amount, currency: need.currency, timing: need.timing, timingLabel: TIMING_LABEL[need.timing], reporting: due, near: NEAR.includes(need.timing), rate: w.rate },
@@ -149,8 +218,11 @@ export function liquidityPlan(input: {
     targetCash: targetPct == null || unvalued.length ? null : { pct: targetPct, amount: (targetPct / 100) * total, shortfall: short((targetPct / 100) * total) },
     proposedCash: { amount: proposedCash, shortfall: short(proposedCash) },
     reserved: { amount: reserved, shortfall: reserved == null ? null : short(reserved) },
-    confirmation: liquidityConfirmation(client, accounts, draft, holdings),
+    confirmation: conf,
     reserveAccount,
+    funding,
+    split,
+    ...(conf === "left_over" ? { leftOver: leftOverOf(accounts, draft) } : {}),
     unvalued,
     after,
   };
@@ -164,7 +236,12 @@ export function money(n: number, currency: CurrencyCode): string {
 
 /** The plan in one or two sentences, for Prepare and the share check. */
 export function liquidityMessage(p: LiquidityPlan): string {
-  if (p.status === "none") return "No withdrawal is planned.";
+  if (p.status === "none") {
+    const o = p.leftOver;
+    return o
+      ? `No withdrawal is planned now, but ${money(o.held, o.currency)} is still kept in ${o.accountName} for the one you confirmed. Release it, or keep it as the account's own reserve.`
+      : "No withdrawal is planned.";
+  }
   if (p.status !== "planned") return p.reason;
   const w = p.withdrawal;
   const cur = p.reportingCurrency;
@@ -178,14 +255,24 @@ export function liquidityMessage(p: LiquidityPlan): string {
     const t = p.targetCash;
     parts.push(t.shortfall > 0 ? `The ${t.pct}% cash target comes to ${money(t.amount, cur)}, ${money(t.shortfall, cur)} less.` : `The ${t.pct}% cash target comes to ${money(t.amount, cur)}, enough to cover it.`);
   } else parts.push(`The proposal holds ${money(p.proposedCash.amount, cur)} in cash${p.proposedCash.shortfall > 0 ? `, ${money(p.proposedCash.shortfall, cur)} less` : ""}.`);
-  if (!w.near) parts.push("It is more than three years away, so no reserve is asked for.");
-  else if (p.confirmation === "confirmed") {
-    parts.push("You confirmed the reserve for it.");
-    const a = p.reserveAccount;
-    if (a)
+  if (!w.near) {
+    parts.push("It is more than three years away, so no reserve is asked for.");
+    const o = p.leftOver;
+    if (o) parts.push(`The ${money(o.held, o.currency)} kept in ${o.accountName} for it when it was nearer is still there: release it, or keep it as the account's own reserve.`);
+  } else if (p.confirmation === "confirmed") {
+    const f = p.funding;
+    if (!f) parts.push("You confirmed a reserve for it, but it can't be compared with the withdrawal without an exchange rate.");
+    else if (f.state === "funded") parts.push(`The withdrawal is fully funded: ${f.accountName}'s eligible cash holds the ${money(f.reserve, f.currency)} reserve.`);
+    else if (f.state === "short")
       parts.push(
-        `The eligible cash in ${a.accountName} is ${money(a.available, a.currency)}, ${money(a.short, a.currency)} below the ${money(a.reserve, a.currency)} reserve kept there, so the proposal can't be approved until it raises that cash in ${a.accountName} or the reserve changes.`
+        `Not funded: ${f.accountName}'s eligible cash is ${money(f.available, f.currency)}, ${money(f.gap, f.currency)} below the ${money(f.reserve, f.currency)} reserve kept there, so the proposal can't be approved until it raises that cash in ${f.accountName} or the reserve changes.`
       );
+    else {
+      const rest = `the ${f.reserve > 0 ? "other " : ""}${money(f.uncovered, f.currency)} ${f.noted ? "relies on your funding note" : "has no recorded funding"}.`;
+      parts.push(f.reserve > 0 ? `Partly funded: the ${money(f.reserve, f.reserveCurrency)} reserve in ${f.accountName} covers part of the withdrawal; ${rest}` : `No reserve is kept for it in the proposal's accounts; ${rest}`);
+    }
+    const s = p.split;
+    if (s) parts.push(`${s.accountName}'s ${money(s.total, s.currency)} reserve is ${money(s.withdrawal, s.currency)} for the withdrawal and ${money(s.own, s.currency)} of its own.`);
   }
   else if (p.confirmation === "stale") parts.push("The withdrawal or the reserve changed after you confirmed it; confirm it again.");
   else parts.push("Confirm the reserve, the account it comes from and the timing.");
@@ -228,7 +315,7 @@ export function liquidityReview(plan: LiquidityPlan, desk: Pick<DeskResult, "res
   const confirmedIn = draft.liquidity?.accountId ?? null;
   const steps: LiquidityStep[] = [];
   const lines: LiquidityLine[] = [];
-  const hrefFor = (accountId: string) => (accountId === confirmedIn && plan.status === "planned" ? LIQUIDITY_HREF : FUNDING_HREF);
+  const hrefFor = (accountId: string) => (accountId === confirmedIn ? LIQUIDITY_HREF : FUNDING_HREF);
 
   for (const r of desk.reserves) {
     if (!scope.has(r.accountId) || (r.reserve === 0 && !r.problem)) continue;
@@ -263,12 +350,21 @@ export function liquidityReview(plan: LiquidityPlan, desk: Pick<DeskResult, "res
   }
 
   let withdrawal: string | null = null;
+  // Correction C2: a reserve kept for a withdrawal no longer asked for comes first; the advisor releases or keeps it.
+  const o = plan.status === "none" || plan.status === "planned" ? plan.leftOver : undefined;
+  if (o) {
+    const r = money(o.held, o.currency);
+    const why = plan.status === "none" ? "no longer planned" : "now more than three years away";
+    const detail = `${r} is still kept in ${o.accountName} for a withdrawal ${why}. Release it, or keep it as the account's own reserve.`;
+    steps.unshift({ label: `Release or keep the ${r} reserve kept for a withdrawal ${why}`, button: "Release or keep", href: LIQUIDITY_HREF, detail });
+    lines.unshift({ tone: "warn", text: detail, href: LIQUIDITY_HREF });
+  }
   if (plan.status === "unreviewed" || plan.status === "unusable") lines.unshift({ tone: "warn", text: plan.reason, href: LIQUIDITY_HREF });
   if (plan.status === "planned") {
     const w = plan.withdrawal;
     const amount = money(w.amount, w.currency);
     withdrawal = `${amount} withdrawal ${w.timingLabel}`;
-    if (!w.near) lines.unshift({ tone: "ok", text: "It is more than three years away, so no reserve is asked for.", href: LIQUIDITY_HREF });
+    if (!w.near) lines.push({ tone: "ok", text: "It is more than three years away, so no reserve is asked for.", href: LIQUIDITY_HREF });
     else if (plan.confirmation === "unconfirmed") {
       const detail = `A ${amount} withdrawal is planned ${w.timingLabel} and no reserve is confirmed for it. Confirm the reserve, the account it comes from and the timing.`;
       steps.push({ label: `Confirm the reserve for the ${amount} withdrawal`, button: "Confirm the reserve", href: LIQUIDITY_HREF, detail });
@@ -278,8 +374,20 @@ export function liquidityReview(plan: LiquidityPlan, desk: Pick<DeskResult, "res
       // A confirmation that no longer matches comes first: the reserve it wrote may be what now looks short.
       steps.unshift({ label: `Confirm the reserve for the ${amount} withdrawal again`, button: "Confirm the reserve", href: LIQUIDITY_HREF, detail });
       lines.unshift({ tone: "warn", text: detail, href: LIQUIDITY_HREF });
-    } else if (plan.confirmation === "confirmed" && draft.liquidity && draft.liquidity.reserve === 0)
-      lines.unshift({ tone: "ok", text: "You confirmed that no reserve is kept for it in the proposal's accounts.", href: LIQUIDITY_HREF });
+    } else if (plan.confirmation === "confirmed" && plan.funding) {
+      const f = plan.funding;
+      if (f.state === "funded") lines.push({ tone: "ok", text: "The withdrawal is fully funded by that reserve.", href: LIQUIDITY_HREF });
+      else if (f.state === "partial") {
+        const u = money(f.uncovered, f.currency);
+        const of = f.reserve > 0 ? `the other ${u} of the ${amount} withdrawal` : `the ${amount} withdrawal`;
+        if (f.noted) lines.push({ tone: "ok", text: `${f.reserve > 0 ? "Partly funded: " : ""}${f.reserve > 0 ? `the other ${u}` : `The ${amount}`} relies on your funding note.`, href: LIQUIDITY_HREF });
+        else {
+          const detail = `${f.reserve > 0 ? `Partly funded: the ${money(f.reserve, f.reserveCurrency)} reserve in ${f.accountName} covers part of it, and the other ${u}` : `No reserve is kept for it, and the ${u}`} has no recorded funding. Raise the reserve, or record how the rest is funded.`;
+          steps.push({ label: `Fund ${of}`, button: "Record the funding", href: LIQUIDITY_HREF, detail });
+          lines.push({ tone: "warn", text: detail, href: LIQUIDITY_HREF });
+        }
+      }
+    }
   }
   return { withdrawal, steps, lines };
 }

@@ -42,6 +42,7 @@ import { DEFAULT_PROPOSAL_SECTIONS } from "@/engines/proposalEngine";
 import { confirmStaleRates } from "@/engines/fxPolicy";
 import { fxClock } from "@/engines/fxClock";
 import { cashBasisCurrency, markRemovedLinks } from "@/engines/recommendationLinks";
+import { liquidityConfirmation, withdrawalPart } from "@/engines/liquidityPlan";
 import { contextMismatch, type AgentContext } from "@/copilot/context";
 import { forReadiness } from "@/engines/importCompleteness";
 import { migrateRecommendationCurrency, withApprovalRule } from "@/engines/recommendationAmounts";
@@ -451,6 +452,12 @@ export interface AtlasActions {
    * that cash line's currency), and the confirmation is recorded on the working draft. Creates no trade.
    */
   confirmLiquidityReserve: (input: { accountId: string; reserve: number; assumptions?: string }) => { ok: true } | { ok: false; reason: string };
+  /**
+   * Correction C2: for a confirmed reserve the reviewed answer no longer asks for ("left_over"), releases the
+   * withdrawal's part of the account's reserve (`keep: false`) or keeps it as the account's own (`keep: true`), and
+   * clears the confirmation. The account's own reserve is never touched. Refused for any other state.
+   */
+  releaseLiquidityReserve: (input: { keep: boolean }) => { ok: true } | { ok: false; reason: string };
   /** Copies the active draft into a new named alternative with new action IDs and no approvals, and makes it active. */
   duplicateDraft: (name: string) => void;
   /** Makes another alternative the active (editable) draft. */
@@ -1261,10 +1268,36 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
         if (!h || h.accountId !== accountId || h.assetClass !== "cash" || h.isLiability) return { ok: false, reason: `${account.name}'s eligible cash line no longer resolves; choose it again.` };
         if (!Number.isFinite(reserve) || reserve < 0) return { ok: false, reason: "The reserve must be zero or more." };
         const currency = cashBasisCurrency(h);
-        get().setAccountFunding(accountId, { cashHoldingId: h.id, reserve, reserveCurrency: currency });
+        // Correction C2: the account's reserve is its own plus the withdrawal's. Only the withdrawal's earlier part is
+        // replaced, here or on the account it moves from; the advisor's own reserve is kept.
+        const prior = s.workingDraft.liquidity;
+        const own = Math.max(0, account.funding.reserve - (prior?.accountId === accountId ? withdrawalPart(account, prior) : 0));
+        if (own > 0.005 && account.funding.reserveCurrency !== currency)
+          return { ok: false, reason: `${account.name}'s own reserve is in ${account.funding.reserveCurrency}, not ${currency}. Change it under Funding first.` };
+        if (prior && prior.accountId !== accountId) {
+          const old = s.accounts.find((a) => a.id === prior.accountId);
+          const part = withdrawalPart(old, prior);
+          if (old?.funding && part > 0) get().setAccountFunding(old.id, { cashHoldingId: old.funding.cashHoldingId, reserve: old.funding.reserve - part, reserveCurrency: prior.currency });
+        }
+        get().setAccountFunding(accountId, { cashHoldingId: h.id, reserve: own + reserve, reserveCurrency: currency });
         const note = assumptions?.trim();
         const liquidity = { answerHash: answerHash(get().client, "liquidity"), accountId, reserve, currency, timing: l.timing, ...(note ? { assumptions: note } : {}), confirmedAt: new Date().toISOString() };
         set((st) => ({ workingDraft: { ...st.workingDraft, liquidity, updatedAt: liquidity.confirmedAt } }));
+        return { ok: true };
+      },
+      releaseLiquidityReserve: ({ keep }) => {
+        const s = get();
+        const c = s.workingDraft.liquidity;
+        if (!c || liquidityConfirmation(s.client, s.accounts, s.workingDraft, s.holdings) !== "left_over")
+          return { ok: false, reason: "No confirmed reserve is left over from a withdrawal no longer planned. Change the reserve under Planned withdrawal instead." };
+        const account = s.accounts.find((a) => a.id === c.accountId);
+        const part = withdrawalPart(account, c);
+        if (!keep && account?.funding && part > 0) get().setAccountFunding(account.id, { cashHoldingId: account.funding.cashHoldingId, reserve: account.funding.reserve - part, reserveCurrency: c.currency });
+        const now = new Date().toISOString();
+        set((st) => {
+          const { liquidity: _released, ...rest } = st.workingDraft;
+          return { workingDraft: { ...rest, updatedAt: now } };
+        });
         return { ok: true };
       },
       duplicateDraft: (name) =>

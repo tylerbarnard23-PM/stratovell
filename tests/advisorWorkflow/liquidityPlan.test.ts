@@ -207,8 +207,9 @@ describe("PR 2 (integrated acceptance, 27 Dec): Prepare says when the reserve's 
     expect(p.confirmation).toBe("confirmed");
     expect(p.reserveAccount).toEqual({ accountName: "Okafor Joint Brokerage", currency: "USD", reserve: 150_000, available: r.available, short: 150_000 - r.available! });
     const msg = m.liquidityMessage(p);
-    expect(msg).toContain("You confirmed the reserve for it.");
-    expect(msg).toContain(`The eligible cash in Okafor Joint Brokerage is ${m.money(r.available!, "USD")}, ${m.money(150_000 - r.available!, "USD")} below the $150,000 reserve kept there`);
+    // Correction C2 (item 6): a confirmed amount the account's cash doesn't hold reads "Not funded", never "confirmed".
+    expect(msg).not.toContain("You confirmed the reserve for it.");
+    expect(msg).toContain(`Not funded: Okafor Joint Brokerage's eligible cash is ${m.money(r.available!, "USD")}, ${m.money(150_000 - r.available!, "USD")} below the $150,000 reserve kept there`);
     expect(msg).toMatch(/can't be approved until it raises that cash in Okafor Joint Brokerage or the reserve changes\.$/);
     const recs = store(m).recommendations.length;
 

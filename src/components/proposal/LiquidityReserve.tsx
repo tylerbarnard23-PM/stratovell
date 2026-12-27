@@ -5,7 +5,7 @@ import { useAtlasStore } from "@/store/useStore";
 import { useNormalizedHoldings } from "@/hooks/useNormalizedHoldings";
 import { useFxNow } from "@/hooks/useFxNow";
 import { evaluateDesk, scopeAccountIds } from "@/engines/allocationDesk";
-import { liquidityMessage, liquidityPlan, money, type LiquidityPlan } from "@/engines/liquidityPlan";
+import { liquidityMessage, liquidityPlan, money, type LiquidityLeftOver, type LiquidityPlan } from "@/engines/liquidityPlan";
 import { cashBasisCurrency } from "@/engines/recommendationLinks";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/utils/cn";
@@ -31,15 +31,18 @@ export function LiquidityReserve() {
     const desk = evaluateDesk({ holdings: normalized.holdings, accounts, recommendations, draft, fx: { reportingCurrency: normalized.reportingCurrency, rates: fxRates, now }, view: "draft" });
     return liquidityPlan({ client, accounts, holdings, draft, fxRates, desk });
   }, [normalized, accounts, holdings, recommendations, draft, fxRates, now, client]);
-  if (plan.status === "none") return null;
-  const warn = plan.status !== "planned" || (plan.withdrawal.near && plan.confirmation !== "confirmed");
+  const leftOver = plan.status === "none" || plan.status === "planned" ? plan.leftOver : undefined;
+  if (plan.status === "none" && !leftOver) return null;
+  const funding = plan.status === "planned" ? plan.funding : null;
+  const warn = !!leftOver || plan.status !== "planned" || (plan.withdrawal.near && (plan.confirmation !== "confirmed" || funding?.state === "short" || (funding?.state === "partial" && !funding.noted)));
   return (
     <>
       <dt id="liquidity" className={cn("scroll-mt-24 font-medium", warn ? "text-warning-700" : "text-ink-800")}>
         Planned withdrawal
       </dt>
-      <dd className="min-w-0 space-y-2 text-ink-700" data-testid="prepare-liquidity" data-status={plan.status === "planned" ? plan.confirmation : plan.status}>
+      <dd className="min-w-0 space-y-2 text-ink-700" data-testid="prepare-liquidity" data-status={plan.status === "planned" ? plan.confirmation : leftOver ? "left_over" : plan.status}>
         <p data-testid="liquidity-message">{liquidityMessage(plan)}</p>
+        {leftOver && <LeftOver o={leftOver} />}
         {plan.status === "planned" && (
           <>
             {plan.unvalued.length === 0 && (
@@ -53,6 +56,31 @@ export function LiquidityReserve() {
         )}
       </dd>
     </>
+  );
+}
+
+/** Correction C2: a reserve kept for a withdrawal no longer asked for. Nothing changes until the advisor chooses. */
+function LeftOver({ o }: { o: LiquidityLeftOver }) {
+  const release = useAtlasStore((s) => s.releaseLiquidityReserve);
+  const [error, setError] = React.useState<string | null>(null);
+  const choose = (keep: boolean) => {
+    const r = release({ keep });
+    setError(r.ok ? null : r.reason);
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-2" data-testid="liquidity-left-over">
+      <Button type="button" size="sm" variant="secondary" className="h-11 sm:h-8" data-testid="liquidity-release" onClick={() => choose(false)}>
+        Release the {money(o.held, o.currency)} reserve
+      </Button>
+      <Button type="button" size="sm" variant="ghost" className="h-11 sm:h-8" data-testid="liquidity-keep" onClick={() => choose(true)}>
+        Keep it as {o.accountName}&apos;s own reserve
+      </Button>
+      {error && (
+        <p className="w-full text-[12px] text-negative-600" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -184,7 +212,7 @@ function Confirm({ p, accounts, holdings }: { p: Planned; accounts: import("@/do
       </div>
       {account && !account.funding && <p className="text-[12px] text-warning-700">Confirm {account.name}&apos;s eligible cash under Funding first; the reserve is kept in that cash line.</p>}
       <label className="block text-[12px] text-ink-700">
-        <span className="block">Assumptions (optional, kept in Stratovell)</span>
+        <span className="block">Assumptions, or how the rest of the withdrawal is funded (optional, kept in Stratovell)</span>
         <textarea rows={2} maxLength={500} className="mt-0.5 w-full rounded-md border border-ink-200 px-2 py-1 text-[13px]" value={assumptions} onChange={(e) => setAssumptions(e.target.value)} data-testid="liquidity-assumptions" />
       </label>
       {error && (
