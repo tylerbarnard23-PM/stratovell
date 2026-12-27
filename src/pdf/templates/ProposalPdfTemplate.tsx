@@ -274,6 +274,8 @@ export interface ProposalPdfTemplateProps {
    * targets). Only executive-v2 reads it, for the Target column of Your Proposal; absent, there is no Target column.
    */
   allocationTargets?: Partial<Record<AssetClass, number>>;
+  /** Codex on 881aa49: the reserve confirmed for the planned withdrawal (a version's frozen one); absent or null: none. */
+  withdrawalReserve?: import("@/engines/clientLiquidity").WithdrawalReserve | null;
 }
 
 /**
@@ -874,7 +876,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
         });
     const whole = (n: number, ccy: string) => new Intl.NumberFormat("en-US", { style: "currency", currency: ccy, minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(n);
     const joinAnd = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
-    const liq = execDesk ? clientLiquidity({ client, desk: execDesk, fxRates }) : null;
+    const liq = execDesk ? clientLiquidity({ client, desk: execDesk, fxRates, withdrawalReserve: props.withdrawalReserve ?? null }) : null;
     // C4 review: the constraints the client said are none take one line, not one line each.
     const NONE_FOLD = new Set(["securitiesToRetain", "restrictedInvestments", "otherConstraints"]);
     const reviewedAnswers = exec2 && brief ? brief.answers.filter((a) => a.status === "reviewed") : [];
@@ -965,6 +967,9 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
       if (topics.manualValues) execRisks.push(EXEC_TOPIC_LINE.manualValues);
       for (const r of liq?.reserves ?? []) if (r.state === "short") execRisks.push(`${r.accountName}'s cash after the proposed changes is ${whole(r.gap, r.currency)} below its ${whole(r.reserve, r.currency)} reserve.`);
     }
+    // Codex on 881aa49: a reserve is for the withdrawal only in the part the advisor confirmed for it.
+    const purposeOf = (r: NonNullable<typeof liq>["reserves"][number]) =>
+      r.withdrawal <= 0.005 ? "as a reserve" : r.own > 0.005 ? `(${whole(r.withdrawal, r.currency)} for it and ${whole(r.own, r.currency)} as its own reserve)` : "for it";
     const reserveLine = (r: NonNullable<typeof liq>["reserves"][number], purpose: string) =>
       r.state === "held"
         ? `${r.accountName} keeps ${whole(r.reserve, r.currency)} in cash ${purpose}; after the proposed changes its eligible cash is ${whole(r.available!, r.currency)}.`
@@ -985,7 +990,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
           ) : (
             <>
               <p className="pdf-text">{`Planned withdrawal: ${liquidityText?.replace(/^Planned withdrawal:\s*/, "") ?? `${whole(liq.amount, liq.currency)}, ${liq.timing}`}.`}</p>
-              {liq.reserves.map((r) => <p className="pdf-text" key={r.accountName}>{reserveLine(r, "for it")}</p>)}
+              {liq.reserves.map((r) => <p className="pdf-text" key={r.accountName}>{reserveLine(r, purposeOf(r))}</p>)}
               <p className="pdf-text" data-testid="story-liquidity-coverage">
                 {liq.coverage === "full"
                   ? "The withdrawal is set aside in full in the accounts this proposal covers."
@@ -1023,7 +1028,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
           {(liq?.reserves ?? [])
             .filter((r) => r.state !== "unchecked")
             .map((r) => (
-              <p className="pdf-text" key={`keep-${r.accountName}`}>{`Keep ${whole(r.reserve, r.currency)} of ${r.accountName}'s cash ${liq?.kind === "planned" ? "for the planned withdrawal" : "as its reserve"}.`}</p>
+              <p className="pdf-text" key={`keep-${r.accountName}`}>{`Keep ${whole(r.reserve, r.currency)} of ${r.accountName}'s cash ${liq?.kind !== "planned" || r.withdrawal <= 0.005 ? "as its reserve" : r.own > 0.005 ? `(${whole(r.withdrawal, r.currency)} for the planned withdrawal and ${whole(r.own, r.currency)} as its own reserve)` : "for the planned withdrawal"}.`}</p>
             ))}
           <p className="pdf-text">No trade has been placed: these are recommendations to discuss with your advisor.</p>
         </div>
@@ -1032,6 +1037,10 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
     pages.push(
       <PageWrap key="story" title="Your Proposal" eyebrow="00">
         <div data-section="your-proposal">
+          {/* Codex on 881aa49: the advisor's engagement note, which only the Executive Summary printed, opens v2's summary. */}
+          {exec2 && proposal.notes?.trim() && (
+            <div className="pdf-summary-box" data-testid="story-note">{proposal.notes}</div>
+          )}
           {exec2 && objectives.length > 0 ? (
             <>
               <h3 style={{ ...h3, marginTop: 0 }}>Your objectives</h3>
@@ -1068,7 +1077,8 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
                   )}
                 </thead>
                 <tbody>
-                  {beforeAfterRows().map((r) => (
+                  {/* Codex on 881aa49: a target asset class with nothing held now or recommended still gets its row. */}
+                  {[...beforeAfterRows(), ...(exec2 && targetOf ? [...targetOf.keys()].filter((l) => !beforeAfterRows().some((r) => r.label === l)).map((label) => ({ label, now: 0, proposed: 0 })) : [])].map((r) => (
                     <tr key={r.label}><td>{r.label}</td><td className="right">{r.now.toFixed(1)}%</td><td className="right">{r.proposed.toFixed(1)}%</td>{exec2 && targetOf && <td className="right">{targetOf.has(r.label) ? `${targetOf.get(r.label)!.toFixed(1)}%` : "—"}</td>}</tr>
                   ))}
                 </tbody>

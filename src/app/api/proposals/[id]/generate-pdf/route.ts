@@ -36,6 +36,7 @@ import { finalIssuanceBlockers, snapshotFileName, snapshotTemplateProps } from "
 import type { ProposalPdfTemplateProps } from "@/pdf/templates/ProposalPdfTemplate";
 import type { SecurityClassification } from "@/domain/classification";
 import { presentedClientBrief, presentedRiskAssessment, requiredDiscoveryCount } from "@/engines/clientDiscovery";
+import { currentWithdrawalReserve } from "@/engines/clientLiquidity";
 import { PDF_PRINT_OPTIONS } from "@/pdf/printOptions";
 
 export const runtime = "nodejs";
@@ -210,16 +211,21 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   let riskAssessment: ProposalPdfTemplateProps["riskAssessment"];
   // ADVISOR_WORKFLOW_QUALITY.md PR 5: and the required discovery count, by the same rule readiness uses (never from the request).
   let requiredDiscovery: ProposalPdfTemplateProps["requiredDiscovery"];
+  // Codex on 881aa49: and the reserve confirmed for the planned withdrawal, from the posted workspace's own records
+  // (never a value the request supplies: it is set after the state is spread).
+  let withdrawalReserve: ProposalPdfTemplateProps["withdrawalReserve"] = null;
   try {
     clientBrief = presentedClientBrief(body.state.client);
     riskAssessment = presentedRiskAssessment(body.state.client);
     const fx = Array.isArray(body.state.fxRates) ? body.state.fxRates : [];
     requiredDiscovery = requiredDiscoveryCount(body.state.client, discoveryFactsOf(body.state.holdings, fx, body.state.client.proposalOutputCurrency, usableRecords(body.state.classifications)));
+    if (body.state.workingDraft)
+      withdrawalReserve = currentWithdrawalReserve({ client: body.state.client, accounts: body.state.accounts, holdings: body.state.holdings, draft: body.state.workingDraft, others: Array.isArray(body.state.alternatives) ? body.state.alternatives : [] });
   } catch {
     return NextResponse.json({ error: "The client discovery record couldn't be read. Nothing was generated." }, { status: 422 });
   }
   // Codex's review of 54743d3 (finding 3): a workspace draft names accounts by type and the recorded tax treatment.
-  const props = { ...body.state, fxRates: Array.isArray(body.state.fxRates) ? body.state.fxRates : [], fxConfirmation, now: now.toISOString(), timeZone, variant, clientBrief, riskAssessment, accountWording: ACCOUNT_WORDING, deliveryLayout: DELIVERY_LAYOUT, holdingCurrencyLabels: HOLDING_CURRENCY_LABELS, recordLayout: RECORD_LAYOUT, clientSections: CLIENT_SECTIONS, clientWording: CLIENT_WORDING, clientProposal: CLIENT_PROPOSAL, allocationTargets: body.state.workingDraft?.targets, requiredDiscovery };
+  const props = { ...body.state, fxRates: Array.isArray(body.state.fxRates) ? body.state.fxRates : [], fxConfirmation, now: now.toISOString(), timeZone, variant, clientBrief, riskAssessment, accountWording: ACCOUNT_WORDING, deliveryLayout: DELIVERY_LAYOUT, holdingCurrencyLabels: HOLDING_CURRENCY_LABELS, recordLayout: RECORD_LAYOUT, clientSections: CLIENT_SECTIONS, clientWording: CLIENT_WORDING, clientProposal: CLIENT_PROPOSAL, allocationTargets: body.state.workingDraft?.targets, requiredDiscovery, withdrawalReserve };
   const safeName = (body.state.client.householdName ?? body.state.client.fullName)
     .replace(/[^A-Za-z0-9]+/g, "_")
     .replace(/^_+|_+$/g, "");
