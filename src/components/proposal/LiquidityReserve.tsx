@@ -32,7 +32,7 @@ export function LiquidityReserve() {
     const desk = evaluateDesk({ holdings: normalized.holdings, accounts, recommendations, draft, fx: { reportingCurrency: normalized.reportingCurrency, rates: fxRates, now }, view: "draft" });
     return liquidityPlan({ client, accounts, holdings, draft, others, fxRates, desk });
   }, [normalized, accounts, holdings, recommendations, draft, others, fxRates, now, client]);
-  const leftOver = plan.status === "none" || plan.status === "planned" ? plan.leftOver : undefined;
+  const leftOver = plan.status === "none" || plan.status === "planned" || plan.status === "unusable" ? plan.leftOver : undefined;
   if (plan.status === "none" && !leftOver) return null;
   const funding = plan.status === "planned" ? plan.funding : null;
   const warn = !!leftOver || plan.status !== "planned" || (plan.withdrawal.near && (plan.confirmation !== "confirmed" || funding?.state === "short" || funding?.state === "unchecked" || (funding?.state === "partial" && !funding.noted)));
