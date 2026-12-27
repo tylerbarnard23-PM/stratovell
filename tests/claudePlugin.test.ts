@@ -239,6 +239,25 @@ describe("Codex on e013605: the live check calls the deployment it was given", (
   });
 });
 
+describe("Codex on 997f9b6: an incompatible package fails the live check", () => {
+  type Checked = { incompatible: number; lines: string[] };
+  const checkPackages = (liveCheck as { checkPackages?: (zips: string[], tools: unknown[], validate: unknown) => Checked }).checkPackages;
+  const zips = ["0.1.3", "0.1.2"].map((v) => join(P.PACKAGE_DIR, "..", "upload", `stratovell-plugin-${v}.zip`));
+  it("counts each package the deployment can't serve, so the script exits nonzero", () => {
+    const older = tools.filter((t) => t.name !== "check_allocation");
+    const r = checkPackages?.(zips, older, P.validatePackage);
+    expect(r?.incompatible).toBe(1);
+    expect(r?.lines.join("\n")).toMatch(/stratovell-plugin-0\.1\.3\.zip[\s\S]*INCOMPATIBLE[\s\S]*check_allocation[\s\S]*stratovell-plugin-0\.1\.2\.zip[\s\S]*compatible with this deployment/);
+  });
+  it("both packages against the matching connector: nothing incompatible", () => {
+    expect(checkPackages?.(zips, tools, P.validatePackage)?.incompatible).toBe(0);
+  });
+  it("the script sets a failing exit status after revoking the token and closing the browser", async () => {
+    const src = (await import("node:fs")).readFileSync("integrations/claude-plugin/live-check.cjs", "utf8");
+    expect(src).toMatch(/token revoked[\s\S]*browser\.close\(\)[\s\S]*process\.exitCode = 1/);
+  });
+});
+
 describe("Codex on dc89492: one canonical origin for the browser and the resource parameter", () => {
   const { canonicalOrigin, apiBase } = liveCheck as { canonicalOrigin?: (o: string) => string; apiBase?: (o: string) => string };
   it("a trailing slash or path is dropped, so the resource is <origin>/api/mcp that the connector accepts", () => {

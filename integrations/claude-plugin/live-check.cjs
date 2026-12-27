@@ -27,7 +27,30 @@ function apiBase(origin) {
   if (u.hostname === "localhost" || u.hostname.endsWith(".localhost")) u.hostname = "127.0.0.1";
   return u.origin;
 }
-module.exports = { apiBase, canonicalOrigin };
+/**
+ * Codex on 997f9b6: validates each package zip against the deployment's tool list and counts the ones it can't serve,
+ * so the caller can fail the check. Returns the report lines rather than printing them.
+ */
+function checkPackages(zipPaths, tools, validatePackage) {
+  const lines = [];
+  let incompatible = 0;
+  for (const zip of zipPaths) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "plugin-"));
+    execFileSync("unzip", ["-q", zip, "-d", dir]);
+    const mcp = JSON.parse(fs.readFileSync(path.join(dir, ".mcp.json"), "utf8"));
+    const version = JSON.parse(fs.readFileSync(path.join(dir, ".claude-plugin", "plugin.json"), "utf8")).version;
+    const sha = crypto.createHash("sha256").update(fs.readFileSync(zip)).digest("hex");
+    const errors = validatePackage({ dir, tools });
+    if (errors.length) incompatible++;
+    lines.push(`\n${path.basename(zip)} (version ${version}, sha256 ${sha})`);
+    lines.push(`  connector URL in the package: ${mcp.mcpServers?.stratovell?.url}`);
+    lines.push(`  ${errors.length ? "INCOMPATIBLE with this deployment" : "compatible with this deployment"}`);
+    for (const e of errors) lines.push(`  - ${e}`);
+  }
+  return { incompatible, lines };
+}
+
+module.exports = { apiBase, canonicalOrigin, checkPackages };
 
 const O = process.env.ORIGIN ? canonicalOrigin(process.env.ORIGIN) : undefined;
 const CB = "https://claude.ai/api/mcp/auth_callback";
@@ -70,21 +93,13 @@ async function main() {
   console.log(`deployment: ${O}`);
   console.log(`server: ${JSON.stringify(init.body?.result?.serverInfo ?? null)}`);
   console.log(`tools offered (${tools.length}): ${tools.map((t) => t.name).join(", ")}`);
-  for (const zip of zips) {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "plugin-"));
-    execFileSync("unzip", ["-q", zip, "-d", dir]);
-    const mcp = JSON.parse(fs.readFileSync(path.join(dir, ".mcp.json"), "utf8"));
-    const version = JSON.parse(fs.readFileSync(path.join(dir, ".claude-plugin", "plugin.json"), "utf8")).version;
-    const sha = crypto.createHash("sha256").update(fs.readFileSync(zip)).digest("hex");
-    const errors = validatePackage({ dir, tools });
-    console.log(`\n${path.basename(zip)} (version ${version}, sha256 ${sha})`);
-    console.log(`  connector URL in the package: ${mcp.mcpServers?.stratovell?.url}`);
-    console.log(`  ${errors.length ? "INCOMPATIBLE with this deployment" : "compatible with this deployment"}`);
-    for (const e of errors) console.log(`  - ${e}`);
-  }
+  const checked = checkPackages(zips, tools, validatePackage);
+  for (const line of checked.lines) console.log(line);
   const stop = await api("/api/oauth/revoke", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ token }).toString() });
   console.log(`\ntoken revoked: ${stop.status}`);
   await browser.close();
+  // A package the deployment can't serve (or no package checked, or a token that wasn't revoked) fails the check.
+  if (checked.incompatible > 0 || zips.length === 0 || stop.status !== 200) process.exitCode = 1;
 }
 
 if (require.main === module)
