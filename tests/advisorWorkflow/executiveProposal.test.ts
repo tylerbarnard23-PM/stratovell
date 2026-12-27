@@ -472,3 +472,39 @@ describe("C4: clientLiquidity tells a fully funded, partly funded and short with
     expect(await plan(W, [reserve()], false)).toMatchObject({ kind: "unchecked" });
   });
 });
+
+describe("Codex on 993e3a0", () => {
+  it("a version approved before C4 isn't reported as changed by the withdrawal reserve it couldn't freeze", async () => {
+    // The workspace holds a confirmed $90,000 withdrawal reserve, unchanged since the version was approved.
+    const { m, v2 } = await okaforV2();
+    expect(v2.inputs.withdrawalReserve).toEqual({ accountId: OKAFOR_ACC, reserve: 90_000, currency: "USD" });
+    expect(m.snapshotStatus(withMarker(m, v2, "executive-v1"), store(m) as never, NOW)).toEqual({ kind: "matches" });
+    expect(m.snapshotStatus(withMarker(m, v2, null), store(m) as never, NOW)).toEqual({ kind: "matches" });
+  });
+
+  it("a version that froze the withdrawal reserve is still compared on it", async () => {
+    const { m, v2 } = await okaforV2();
+    const b = { ...v2, inputs: { ...v2.inputs, withdrawalReserve: { accountId: OKAFOR_ACC, reserve: 80_000, currency: "USD" as const } } };
+    expect(m.snapshotStatus({ ...b, fingerprint: m.snapshotFingerprint(b) }, store(m) as never, NOW).kind).toBe("changed");
+  });
+
+  /** Version 2 with an approved value on the total market fund, at its current amount, from `asOf`. */
+  const approvedOn = (m: L, v2: ApprovedSnapshot, asOf: string | undefined): ApprovedSnapshot => {
+    const s = json(v2);
+    const h = s.inputs.holdings.find((x) => x.id === VTI)!;
+    h.proposalApprovedValue = { amount: h.nativeMarketValue, currency: h.currency, source: { kind: "statement", ...(asOf ? { asOf } : {}), confidence: "high" } as never, lockedAt: NOW.toISOString(), lockedBy: "Fictional Approver" };
+    return { ...s, fingerprint: m.snapshotFingerprint(s) };
+  };
+
+  it("risks: the value dates are the dates of the values used, including an approved value's own date", async () => {
+    const { m, v2 } = await okaforV2();
+    const story = section(html(m, approvedOn(m, v2, "2026-12-10"), "issued"), "your-proposal");
+    expect(story).toContain("Values are statement and advisor-recorded values dated Nov 30, 2026 to Dec 10, 2026, not live prices; they may have changed since.");
+  });
+
+  it("risks: a value used without a recorded date stays undated, never given the holding's statement date", async () => {
+    const { m, v2 } = await okaforV2();
+    const story = section(html(m, approvedOn(m, v2, undefined), "issued"), "your-proposal");
+    expect(story).toContain("Values are statement and advisor-recorded values dated Nov 30, 2026, not live prices; they may have changed since. 1 value has no recorded date.");
+  });
+});

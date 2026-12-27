@@ -955,9 +955,13 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
           ? `Cost basis is recorded for ${completeness.costBasis} of ${completeness.holdings} holding${completeness.holdings === 1 ? "" : "s"}, so the gains or losses on the proposed sales, and any tax on them, aren't estimated. This proposal includes no tax analysis.`
           : "This proposal includes no tax analysis."
       );
-      const dates = [...new Set(holdings.filter(inExecScope).map((h) => h.valuationDate).filter((d): d is string => !!d))].sort();
-      if (dates.length)
-        execRisks.push(`Values are statement and advisor-recorded values dated ${dates.length === 1 ? formatCalendarDate(dates[0]) : `${formatCalendarDate(dates[0])} to ${formatCalendarDate(dates[dates.length - 1])}`}, not live prices; they may have changed since.`);
+      // Codex on 993e3a0: the date of each value used (an approved value's or override's own), never the holding's
+      // original date; a value with no recorded date is said as undated.
+      const days = valueDateSummary(holdings.filter(inExecScope));
+      const undated = days.undated ? `${days.undated} ${days.undated === 1 ? "value has" : "values have"} no recorded date.` : "";
+      if (days.earliest)
+        execRisks.push(`Values are statement and advisor-recorded values dated ${days.earliest === days.latest ? formatCalendarDate(days.earliest) : `${formatCalendarDate(days.earliest)} to ${formatCalendarDate(days.latest!)}`}, not live prices; they may have changed since.${undated ? ` ${undated}` : ""}`);
+      else if (undated) execRisks.push(`Values are statement and advisor-recorded values, not live prices; they may have changed since. ${undated}`);
       if (execDesk && execDesk.unvalued.length) execRisks.push(`${joinAnd(execDesk.unvalued.map((u) => u.name))} couldn't be valued and ${execDesk.unvalued.length === 1 ? "is" : "are"} left out of the figures.`);
       if (liq?.kind === "planned") {
         if ((liq.coverage === "partial" || liq.coverage === "none") && liq.uncovered != null) execRisks.push(`${whole(liq.uncovered, liq.currency)} of the planned withdrawal isn't set aside in cash in the accounts this proposal covers.`);
