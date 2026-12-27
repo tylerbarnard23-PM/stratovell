@@ -5,10 +5,12 @@ import { useSearchParams } from "next/navigation";
 import { useAtlasStore } from "@/store/useStore";
 import { useNormalizedHoldings } from "@/hooks/useNormalizedHoldings";
 import { useFxNow } from "@/hooks/useFxNow";
-import { presentedClientBrief, presentedRiskAssessment } from "@/engines/clientDiscovery";
+import { presentedClientBrief, presentedRiskAssessment, requiredDiscoveryCount } from "@/engines/clientDiscovery";
+import { discoveryFactsOfNormalized } from "@/engines/complianceEngine";
 import { ACCOUNT_WORDING } from "@/domain/accountTaxonomy";
 import { CLIENT_SECTIONS } from "@/domain/clientSections";
 import { CLIENT_WORDING } from "@/domain/clientWording";
+import { CLIENT_PROPOSAL } from "@/domain/clientProposal";
 import { DELIVERY_LAYOUT } from "@/domain/deliveryLayout";
 import { HOLDING_CURRENCY_LABELS } from "@/domain/holdingCurrencyLabels";
 import { RECORD_LAYOUT } from "@/domain/recordLayout";
@@ -50,6 +52,8 @@ function Inner() {
   const modelPin = React.useMemo(() => reviewedAlternative({ recommendations: recs, workingDraft, alternatives }).model ?? null, [recs, workingDraft, alternatives]);
   const now = useFxNow();
   const { holdings } = useNormalizedHoldings();
+  // ADVISOR_WORKFLOW_QUALITY.md PR 5: the required discovery count, by the rule readiness uses.
+  const requiredDiscovery = React.useMemo(() => requiredDiscoveryCount(client, discoveryFactsOfNormalized(holdings, classifications)), [client, holdings, classifications]);
 
   return (
     <ProposalPdfTemplate
@@ -74,6 +78,8 @@ function Inner() {
       recordLayout={RECORD_LAYOUT}
       clientSections={CLIENT_SECTIONS}
       clientWording={CLIENT_WORDING}
+      clientProposal={CLIENT_PROPOSAL}
+      requiredDiscovery={requiredDiscovery}
       classifications={classifications}
       now={now.toISOString()}
       variant={variant}

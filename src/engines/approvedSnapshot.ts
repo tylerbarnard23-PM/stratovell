@@ -1,6 +1,7 @@
 import { ACCOUNT_WORDING } from "@/domain/accountTaxonomy";
 import { CLIENT_SECTIONS } from "@/domain/clientSections";
 import { CLIENT_WORDING } from "@/domain/clientWording";
+import { CLIENT_PROPOSAL } from "@/domain/clientProposal";
 import type { SecurityClassification } from "@/domain/classification";
 import { DELIVERY_LAYOUT } from "@/domain/deliveryLayout";
 import { HOLDING_CURRENCY_LABELS } from "@/domain/holdingCurrencyLabels";
@@ -25,14 +26,14 @@ import type {
   WorkingDraft,
 } from "@/domain/types";
 import { currentDisclosure } from "@/domain/disclosureLibrary";
-import { evaluateWorkspaceReadiness, readinessOk } from "./complianceEngine";
+import { discoveryFactsOf, evaluateWorkspaceReadiness, readinessOk } from "./complianceEngine";
 import { forReadiness } from "./importCompleteness";
 import { normalizeHoldings } from "./normalizationEngine";
 import { recordInputBasis } from "./allocationDesk";
 import { classificationFor, classificationKey } from "./securityClassification";
 import { findRevision } from "./strategyProposals";
 import { checkSnapshot, projectSnapshotInputs } from "./workspaceBackup";
-import { presentedClientBrief, presentedRiskAssessment } from "./clientDiscovery";
+import { presentedClientBrief, presentedRiskAssessment, requiredDiscoveryCount } from "./clientDiscovery";
 import { approvedBeforeZeroFloor, canonicalJson, contentHash, snapshotDraft, snapshotFingerprint, snapshotResults } from "./snapshotRecord";
 import type { ProposalPdfTemplateProps, SnapshotPresentation } from "@/pdf/templates/ProposalPdfTemplate";
 
@@ -148,6 +149,9 @@ function capture(ws: SnapshotSource, now: Date): Captured {
     clientSections: CLIENT_SECTIONS,
     // UI polish PR 3: this version's client PDF prints the client's words, not the workflow's.
     clientWording: CLIENT_WORDING,
+    // ADVISOR_WORKFLOW_QUALITY.md PR 5: the executive layout, and the required discovery count it prints.
+    clientProposal: CLIENT_PROPOSAL,
+    requiredDiscovery: requiredDiscoveryCount(ws.client, discoveryFactsOf(ws.holdings, ws.fxRates, reportingCurrency, ws.classifications ?? [])),
     // PR 4: the classifications its exposure reads, only when it uses any (a version without them is unchanged).
     ...usedClassifications(ws, approved),
   });
@@ -232,10 +236,14 @@ export type SnapshotStatus = { kind: "matches" } | { kind: "changed"; parts: str
 export function snapshotStatus(s: ApprovedSnapshot, ws: SnapshotSource, now: Date): SnapshotStatus {
   const live = capture(ws, now);
   // The input basis is derived from the holdings and rates compared below, so it isn't compared twice.
+  // ADVISOR_WORKFLOW_QUALITY.md PR 5: nor is the required discovery count, which is derived from the client, holdings and
+  // classifications: a classification recorded later must not make a version that froze none look changed.
   const comparable = (c: Captured) => {
     const { inputBasis: _derived, ...alternative } = c.alternative;
     void _derived;
-    return { inputs: c.inputs, alternative };
+    const { requiredDiscovery: _count, ...inputs } = c.inputs;
+    void _count;
+    return { inputs: inputs as SnapshotInputs, alternative };
   };
   const a = comparable(s);
   const b = comparable(live);
@@ -256,6 +264,8 @@ export function snapshotStatus(s: ApprovedSnapshot, ws: SnapshotSource, now: Dat
   if (s.inputs.clientSections === undefined) delete (b.inputs as Partial<SnapshotInputs>).clientSections;
   // And one approved before the client PDF's wording marker (UI polish PR 3).
   if (s.inputs.clientWording === undefined) delete (b.inputs as Partial<SnapshotInputs>).clientWording;
+  // And one approved before the executive layout (ADVISOR_WORKFLOW_QUALITY.md PR 5): its marker isn't a change.
+  if (s.inputs.clientProposal === undefined) delete (b.inputs as Partial<SnapshotInputs>).clientProposal;
   // Release review: and one that froze no classification (approved before Exposure, or before any record for its
   // securities): a record added later, by the advisor or by automatic enrichment, isn't a change to what it approved.
   if (s.inputs.classifications === undefined) delete (b.inputs as Partial<SnapshotInputs>).classifications;
@@ -337,6 +347,9 @@ export function snapshotTemplateProps(
     // UI polish PR 3: only a version approved with the marker gets the client wording; an older one reprints its words as
     // approved.
     ...(i.clientWording ? { clientWording: i.clientWording } : {}),
+    // ADVISOR_WORKFLOW_QUALITY.md PR 5: only a version approved with the marker gets the executive layout, with the
+    // required count it froze; an older one reprints as approved.
+    ...(i.clientProposal ? { clientProposal: i.clientProposal, requiredDiscovery: i.requiredDiscovery } : {}),
     // A version approved before investments were kept at zero or more is shown as it was approved.
     ...(approvedBeforeZeroFloor(s) ? { evaluator: { allowBelowZero: true } } : {}),
     variant: opts.variant,

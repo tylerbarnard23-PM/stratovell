@@ -29,6 +29,15 @@ export function resolveFirmPlaceholder(text: string, advisor: Pick<AdvisorProfil
   return isCustomFirm(advisor) ? text.replaceAll("[Firm]", advisor.firmName.trim()) : text;
 }
 
+// ADVISOR_WORKFLOW_QUALITY.md PR 5 (finding 5a): a document approved with the executive layout names the recorded firm,
+// the fictional sample firm included (every page of such a document says the firm is fictional). Only the name is put
+// in; the disclosure's own wording is unchanged and nothing about the firm's status is added. A blank name keeps the
+// placeholder (readiness already requires a firm name before a version is approved).
+export function resolveFirmName(text: string, advisor: Pick<AdvisorProfile, "firmName">): string {
+  const name = advisor.firmName?.trim();
+  return name ? text.replaceAll("[Firm]", name) : text;
+}
+
 // --- Accent color ------------------------------------------------------------
 // Only a plain six-digit hex color is accepted: it is interpolated into CSS, so
 // anything else could inject styles into the client document.

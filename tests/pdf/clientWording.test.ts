@@ -135,6 +135,9 @@ const json = (v: ApprovedSnapshot) => JSON.parse(JSON.stringify(v)) as ApprovedS
 const beforePr3 = (m: L, v: ApprovedSnapshot): ApprovedSnapshot => {
   const inputs = { ...v.inputs } as ApprovedSnapshot["inputs"] & { clientWording?: string };
   delete inputs.clientWording;
+  // Nor the executive layout marker or the required count it froze (ADVISOR_WORKFLOW_QUALITY.md PR 5), which came later.
+  delete (inputs as { clientProposal?: string }).clientProposal;
+  delete (inputs as { requiredDiscovery?: unknown }).requiredDiscovery;
   const b = { ...v, inputs };
   return { ...b, fingerprint: m.snapshotFingerprint(b) };
 };
@@ -310,7 +313,12 @@ describe("PR 3: a version approved before this PR reprints exactly as approved",
   });
 
   it("the advisor record doesn't read the marker: with and without it, the same bytes", async () => {
-    const { m, v2 } = await okaforV2();
+    const { m, v2: approved } = await okaforV2();
+    // Compared without the executive layout (ADVISOR_WORKFLOW_QUALITY.md PR 5), which beforePr3 also removes.
+    const inputs = { ...approved.inputs } as ApprovedSnapshot["inputs"] & { clientProposal?: string; requiredDiscovery?: unknown };
+    delete inputs.clientProposal;
+    delete inputs.requiredDiscovery;
+    const v2 = { ...approved, inputs, fingerprint: m.snapshotFingerprint({ ...approved, inputs }) };
     const legacy = beforePr3(m, v2);
     const strip = (s: string) => s.replace(new RegExp(v2.fingerprint, "g"), "FP").replace(new RegExp(legacy.fingerprint, "g"), "FP");
     expect(strip(html(m, v2, "advisor_record"))).toBe(strip(html(m, legacy, "advisor_record")));

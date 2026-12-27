@@ -1622,6 +1622,15 @@ export interface SnapshotInputs {
    * Read only by the client PDF. Covered by the fingerprint.
    */
   clientWording?: "plain-v1";
+  /**
+   * ADVISOR_WORKFLOW_QUALITY.md PR 5: the client proposal's executive layout, frozen at approval (domain/clientProposal).
+   * Present: the documents resolve [Firm] to the recorded firm name, Your Proposal shows the allocation before and after,
+   * data completeness replaces the data-quality score, and the discovery count is `requiredDiscovery`'s. Absent (a
+   * version approved before it): both documents reprint exactly as approved. Covered by the fingerprint.
+   */
+  clientProposal?: "executive-v1";
+  /** PR 5: the required discovery questions at approval, frozen with `clientProposal` (only with it). */
+  requiredDiscovery?: { total: number; complete: number };
 }
 
 /** The client brief as a proposal presents it: what was recorded and reviewed, and what wasn't discussed. Never the private notes or the advisor's note for the analysis. */

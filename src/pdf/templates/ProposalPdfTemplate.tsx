@@ -25,6 +25,8 @@ import type { HoldingCurrencyLabels } from "@/domain/holdingCurrencyLabels";
 import type { RecordLayout } from "@/domain/recordLayout";
 import type { ClientSections } from "@/domain/clientSections";
 import type { ClientWording } from "@/domain/clientWording";
+import type { ClientProposal, RequiredDiscoveryCount } from "@/domain/clientProposal";
+import { costBasisText, dataCompleteness, requiredDiscoveryText, valuedText } from "@/engines/dataCompleteness";
 import { typeLabel } from "@/domain/recommendationTypes";
 import { HELD_STRATEGY_HEADING, claudeWords, clientProse, clientTitle, heldAcross, heldOutcomes, joinedTitles, plannedWithdrawal, withdrawalApart } from "@/engines/clientWording";
 import type { SecurityClassification } from "@/domain/classification";
@@ -57,7 +59,7 @@ import { normalizeHoldings, type NormalizedHolding } from "@/engines/normalizati
 import { coverageLabel, describeUnvalued, formatTotal, reportingValue, valuationSummary, valuationTotal } from "@/engines/valuationTotals";
 import { dataQualityScore } from "@/engines/dataQualityEngine";
 import { PDF_SAMPLE_NOTICE } from "@/domain/legal";
-import { accentTint, checkLogoDataUrl, isValidAccentColor, resolveFirmPlaceholder } from "@/domain/branding";
+import { accentTint, checkLogoDataUrl, isValidAccentColor, resolveFirmName, resolveFirmPlaceholder } from "@/domain/branding";
 
 // Print-safe palette used by both the pie chart and the allocation list. Order
 // is significant — pie slices and bar rows pick by index so colors match.
@@ -256,6 +258,15 @@ export interface ProposalPdfTemplateProps {
    * approved before it), it reprints its words exactly as approved. The advisor record never reads it.
    */
   clientWording?: ClientWording;
+  /**
+   * ADVISOR_WORKFLOW_QUALITY.md PR 5 (domain/clientProposal): present on a new version and a workspace draft, the
+   * documents resolve [Firm] to the recorded firm name, Your Proposal shows the allocation before and after, data
+   * completeness replaces the data-quality score and the discovery count is the required set's. Absent (a version
+   * approved before it), both reprint exactly as approved.
+   */
+  clientProposal?: ClientProposal;
+  /** PR 5: the required discovery count (a version's frozen one; a draft's computed by the caller). */
+  requiredDiscovery?: RequiredDiscoveryCount;
 }
 
 /**
@@ -341,7 +352,7 @@ function pageNumber(idx: number) {
  * (unknown, not assumed), possible conflicts and missing details. A version's brief is the one frozen at approval.
  * The older profile levels are not shown as client facts; older free texts appear only, labelled, below.
  */
-function ClientBriefSection({ brief, frozen, client, timeZone }: { brief: PresentedClientBrief; frozen: boolean; client: ClientProfile; timeZone?: string }) {
+function ClientBriefSection({ brief, frozen, client, timeZone, required }: { brief: PresentedClientBrief; frozen: boolean; client: ClientProfile; timeZone?: string; required?: RequiredDiscoveryCount }) {
   const h3 = { fontFamily: "Georgia, serif", fontSize: "13pt", margin: "18pt 0 6pt" } as const;
   const status = (a: PresentedClientBrief["answers"][number]) =>
     a.status === "reviewed" ? `Reviewed${a.reviewedAt ? ` ${formatTimestampDate(a.reviewedAt, { timeZone })}` : ""}` : a.status === "review_stale" ? "Changed since review" : "Recorded, not reviewed";
@@ -349,7 +360,8 @@ function ClientBriefSection({ brief, frozen, client, timeZone }: { brief: Presen
     <div data-section="client-brief">
       <h3 style={{ ...h3, margin: "22pt 0 4pt" }}>Client Brief</h3>
       <p className="pdf-text" style={{ fontSize: "9pt", color: "#5b6676", margin: "0 0 8pt" }}>
-        {frozen ? "As recorded and reviewed by the advisor when this version was approved" : "As recorded by the advisor; current, not yet approved"}: {brief.counts.answered} of {brief.counts.total} questions answered, {brief.counts.reviewed} reviewed.
+        {frozen ? "As recorded and reviewed by the advisor when this version was approved" : "As recorded by the advisor; current, not yet approved"}:{" "}
+        {required ? `${requiredDiscoveryText(required)}.` : `${brief.counts.answered} of ${brief.counts.total} questions answered, ${brief.counts.reviewed} reviewed.`}
         {" "}These are the advisor&apos;s records of what the client said; amounts are the client&apos;s instructions, not reserves the proposal enforces.
       </p>
       {brief.answers.length > 0 && (
@@ -423,6 +435,9 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   // UI polish PR 3: a version approved with the wording marker gets the client's words in its client document
   // (engines/clientWording). An older version, and the advisor record, print every word as approved.
   const wording = !isRecord && !!props.clientWording;
+  // ADVISOR_WORKFLOW_QUALITY.md PR 5: the executive layout (both documents of a version approved with the marker).
+  const executive = !!props.clientProposal;
+  const required = executive ? props.requiredDiscovery : undefined;
   // UI polish PR 4 (8g): a record's title as the client reads it; a strategy title still holding a figure Stratovell
   // couldn't match prints a plain heading. Leg titles are Stratovell's own and never held.
   // A title Claude wrote (a strategy's or a one-off draft's) still holding an unmatched figure prints Stratovell's own
@@ -584,6 +599,15 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   );
 
   const dq = dataQualityScore(holdings.flatMap((h) => h.dataQuality));
+  // PR 5: what the executive layout states instead of the score (counts only, nothing estimated).
+  const completeness = dataCompleteness(holdings);
+  // PR 5: Your Proposal's allocation before and after, by asset class, from the same slices as the Before / After page.
+  const beforeAfterRows = () => {
+    const now = new Map(allocClass.map((s) => [s.label, s.pct]));
+    const after = new Map(allocProposedClass.map((s) => [s.label, s.pct]));
+    const labels = [...new Set([...now.keys(), ...after.keys()])];
+    return labels.map((label) => ({ label, now: now.get(label) ?? 0, proposed: after.get(label) ?? 0 }));
+  };
   const stale = holdings.filter((h) => h.priceFreshness === "stale").length;
   const mockCount = holdings.filter((h) => h.valuationSource.kind === "mock").length;
   // What each value is based on: the valuation the resolver uses, with its own date (R18).
@@ -822,6 +846,22 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
               {story.goal.timeHorizon && <> Time horizon: {story.goal.timeHorizon}.</>}
             </p>
           )}
+          {/* ADVISOR_WORKFLOW_QUALITY.md PR 5: the allocation before and after comes straight after the goal. */}
+          {executive && (
+            <div data-testid="story-before-after" className="pdf-avoid-break">
+              <h3 style={h3}>Your allocation before and after</h3>
+              <table className="pdf-table">
+                <thead>
+                  <tr><th>Asset class</th><th className="right">Now</th><th className="right">Proposed</th></tr>
+                </thead>
+                <tbody>
+                  {beforeAfterRows().map((r) => (
+                    <tr key={r.label}><td>{r.label}</td><td className="right">{r.now.toFixed(1)}%</td><td className="right">{r.proposed.toFixed(1)}%</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
           {story.outcome === "keep_current" ? (
             <>
               <h3 style={h3}>What stays the same</h3>
@@ -931,7 +971,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
           {brief ? (
             <>
               <p className="pdf-text">
-                Client brief frozen in this version: {brief.counts.answered} of {brief.counts.total} answered, {brief.counts.reviewed} reviewed{brief.lastReviewedAt ? ` (last reviewed ${formatTimestampDate(brief.lastReviewedAt, { timeZone: props.timeZone })})` : ""}.
+                Client brief frozen in this version: {required ? requiredDiscoveryText(required) : `${brief.counts.answered} of ${brief.counts.total} answered, ${brief.counts.reviewed} reviewed`}{brief.lastReviewedAt ? ` (last reviewed ${formatTimestampDate(brief.lastReviewedAt, { timeZone: props.timeZone })})` : ""}.
               </p>
               {brief.answers.length > 0 && (
                 <table className="pdf-table">
@@ -1390,7 +1430,11 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
           <Stat label={`${netWorthLabel}${valuedOnly}`} value={formatTotal(nw.net, reportingCurrency, { compact: true })} hint="Reporting currency" />
           <Stat label={`${investibleLabel}${valuedOnly}`} value={formatTotal(investibleTotal, reportingCurrency, { compact: true })} hint={nw.complete ? `${investible.length} holdings` : `${investibleTotal.valuedCount} of ${investible.length} holdings valued`} />
           <Stat label={liabilitiesTitle} value={liabilitiesLabel} hint="Mortgage, debt" />
-          <Stat label="Data Quality Score" value={`${dq}`} hint={`${approvedRecs.length} advisor recs included`} />
+          {executive ? (
+            <Stat label="Data completeness" value={valuedText(completeness)} hint={costBasisText(completeness)} />
+          ) : (
+            <Stat label="Data Quality Score" value={`${dq}`} hint={`${approvedRecs.length} advisor recs included`} />
+          )}
         </div>
         <div className="pdf-grid-2">
           <div className="pdf-card">
@@ -1470,7 +1514,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
           </div>
         </div>
         {brief ? (
-          <ClientBriefSection brief={brief} frozen={!!props.snapshot} client={client} timeZone={props.timeZone} />
+          <ClientBriefSection brief={brief} frozen={!!props.snapshot} client={client} timeZone={props.timeZone} required={required} />
         ) : (
           <>
             {client.investmentObjective && (
@@ -2076,7 +2120,11 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
     pages.push(
       <PageWrap key="data" title="Data Sources & Quality" eyebrow={laterEyebrow(11)}>
         <div className={topics.manualValues ? "pdf-grid-3" : "pdf-grid-2"} style={{ marginBottom: 14 }}>
-          <Stat label="Data Quality Score" value={`${dq}`} hint="Portfolio aggregate" />
+          {executive ? (
+            <Stat label="Data completeness" value={valuedText(completeness)} hint={costBasisText(completeness)} />
+          ) : (
+            <Stat label="Data Quality Score" value={`${dq}`} hint="Portfolio aggregate" />
+          )}
           {topics.manualValues && <Stat label="Manually Valued" value={String(manualCount)} hint="Of total holdings" />}
           <Stat label="Mock / Fallback" value={String(mockCount)} hint="Should be replaced before delivery" />
         </div>
@@ -2179,7 +2227,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
         {(snap ? disclosures : disclosures.map(currentDisclosure)).map((d) => (
           <div className="pdf-disclosure" key={d.id}>
             <h4>{d.title}</h4>
-            <div>{resolveFirmPlaceholder(d.body, advisor)}</div>
+            <div>{executive ? resolveFirmName(d.body, advisor) : resolveFirmPlaceholder(d.body, advisor)}</div>
           </div>
         ))}
       </PageWrap>
