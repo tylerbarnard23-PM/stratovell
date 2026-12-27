@@ -5,19 +5,29 @@
 // it will be used with.
 // usage: ORIGIN=http://c5.localhost:3480 STATE=<playwright storage state with a fictional engagement> \
 //        node live-check.cjs <zip> [<zip> ...]
-const { chromium } = require("playwright");
+// ORIGIN may be a hosted deployment (https://...): every request then goes to it as configured.
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 
+/**
+ * Where the API calls go. Codex on e013605: a hosted origin is used exactly as configured; only an isolated
+ * `*.localhost` test origin (which the cloud proxy can't resolve) is called on the loopback address, port kept.
+ */
+function apiBase(origin) {
+  const u = new URL(origin);
+  if (u.hostname === "localhost" || u.hostname.endsWith(".localhost")) u.hostname = "127.0.0.1";
+  return u.origin;
+}
+module.exports = { apiBase };
+
 const O = process.env.ORIGIN;
-const RAW = O.replace(/\/\/[^/:]+/, "//127.0.0.1");
 const CB = "https://claude.ai/api/mcp/auth_callback";
 const zips = process.argv.slice(2);
 const api = async (p, init = {}) => {
-  const r = await fetch(RAW + p, init);
+  const r = await fetch(apiBase(O) + p, init);
   const text = await r.text();
   let body = null;
   try {
@@ -26,7 +36,9 @@ const api = async (p, init = {}) => {
   return { status: r.status, body, text };
 };
 
-(async () => {
+async function main() {
+  if (!O) throw new Error("Set ORIGIN to the deployment to check, e.g. ORIGIN=https://stratovell.vercel.app");
+  const { chromium } = require("playwright");
   const { validatePackage } = await import(path.join(__dirname, "package.mjs"));
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ storageState: process.env.STATE });
@@ -67,7 +79,10 @@ const api = async (p, init = {}) => {
   const stop = await api("/api/oauth/revoke", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ token }).toString() });
   console.log(`\ntoken revoked: ${stop.status}`);
   await browser.close();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
-});
+}
+
+if (require.main === module)
+  main().catch((e) => {
+    console.error(e);
+    process.exit(1);
+  });

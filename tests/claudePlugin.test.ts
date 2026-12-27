@@ -12,6 +12,8 @@ import { CONNECTOR_TOOLS } from "@/server/connector/session";
 import * as pkg from "../integrations/claude-plugin/package.mjs";
 // @ts-expect-error: a plain .cjs module with no type declarations
 import * as privacy from "../docs/evidence/claude-plugin-poc-2026-12-21/privacy.cjs";
+// @ts-expect-error: a plain .cjs module with no type declarations
+import * as liveCheck from "../integrations/claude-plugin/live-check.cjs";
 
 const P = pkg as {
   PACKAGE_DIR: string;
@@ -222,5 +224,17 @@ describe("the proof of concept's privacy check", () => {
     const recorded = JSON.parse(readFileSync(join(__dirname, "../docs/evidence/claude-plugin-poc-2026-12-21/run/mcp-texts.json"), "utf8"));
     expect(recorded.length).toBeGreaterThan(10);
     expect(PRIV.privateHits(recorded)).toEqual([]);
+  });
+});
+
+describe("Codex on e013605: the live check calls the deployment it was given", () => {
+  const apiBase = (liveCheck as { apiBase?: (o: string) => string }).apiBase;
+  it("a hosted origin is used as configured, so registration, token, tools and revocation reach that deployment", () => {
+    expect(apiBase?.("https://stratovell.vercel.app")).toBe("https://stratovell.vercel.app");
+    expect(apiBase?.("https://atlas-proposal-engine.vercel.app/")).toBe("https://atlas-proposal-engine.vercel.app");
+  });
+  it("only an isolated *.localhost origin is called on the loopback address, keeping its port", () => {
+    expect(apiBase?.("http://c5.localhost:3480")).toBe("http://127.0.0.1:3480");
+    expect(apiBase?.("http://localhost:3000")).toBe("http://127.0.0.1:3000");
   });
 });
