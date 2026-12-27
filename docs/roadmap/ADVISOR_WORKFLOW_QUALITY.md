@@ -524,6 +524,30 @@ pages) and its 14-page advisor record.
 | Final-PDF route | **Affected.** A draft's client PDF reads the confirmed reserve from the posted workspace; readiness gates unchanged. |
 | Copilot, connector, privacy | **N/A.** No tool or share change; no private field reaches a document. |
 
+**Codex round on 993e3a0 (impact note, written before the fix)**
+
+- P2: a version approved with executive-v1 or no marker can't hold `withdrawalReserve`, but the live capture adds it
+  whenever a reserve is confirmed, so an unchanged workspace read as changed with no part named. The comparison now
+  leaves the field out for a version that didn't freeze it, unless it is an executive-v2 version (which freezes it when
+  one is confirmed, so its absence is meaningful).
+- P2: Risks dated the figures by each holding's original `valuationDate`, not the value used. It now uses
+  `valueDateSummary` (each value's own provenance date: an approved value's or override's source date), and a value
+  with no recorded date is said as undated rather than given a date.
+
+| Area | Impact |
+|---|---|
+| Calculations | **N/A.** No figure changes. |
+| Persisted state, backups | **N/A.** No field added; the comparison only. |
+| Historical versions | **Protected.** v1 and unmarked versions are no longer falsely reported changed; their PDFs are unchanged (the date line is executive-v2 only). |
+| Final-PDF route, Copilot, connector, privacy | **N/A.** |
+
+**Codex round on 402e70b (impact note, written before the fix)**
+
+- P2: the executive Risks line said "Some values are manual or sponsor-reported valuations" whenever the manual-values
+  topic was kept, including when it was kept only because a value has no recorded source (`evidence: "unknown"`). Like
+  the cross-border line, it now reads the finding's evidence and uses an unconfirmed line in that case. Executive-v2
+  only; v1 and unmarked versions are unchanged. No calculation, persisted field or route changes.
+
 ## 14. C5: the Okafor shortfall and the connector's call budget (Part 2)
 
 ### The scenario, as the household's own figures give it

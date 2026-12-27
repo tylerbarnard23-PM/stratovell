@@ -280,6 +280,9 @@ export function snapshotStatus(s: ApprovedSnapshot, ws: SnapshotSource, now: Dat
   // Release review: and one that froze no classification (approved before Exposure, or before any record for its
   // securities): a record added later, by the advisor or by automatic enrichment, isn't a change to what it approved.
   if (s.inputs.classifications === undefined) delete (b.inputs as Partial<SnapshotInputs>).classifications;
+  // Codex on 993e3a0: a version approved before executive-v2 couldn't freeze the confirmed withdrawal reserve, so the
+  // one the workspace holds now isn't a change to it. An executive-v2 version froze it whenever one was confirmed.
+  if (s.inputs.withdrawalReserve === undefined && s.inputs.clientProposal !== "executive-v2") delete (b.inputs as Partial<SnapshotInputs>).withdrawalReserve;
   // #141 review: an import frozen without its currency reason (approved under #139) isn't changed by the reason now read
   // from its saved extraction; only the explanation was added, never its status or figures.
   const frozenDocs = new Map((s.inputs.sourceDocuments ?? []).map((d) => [d.id, d]));
