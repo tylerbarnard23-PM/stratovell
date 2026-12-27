@@ -555,7 +555,15 @@ export function candidateProblems(input: {
   for (const r of after.reserves) {
     if (!r.breached || (breachedBefore.has(r.accountId) && !buysInto.has(r.accountId))) continue;
     const left = r.available == null ? "an unknown amount" : `${r.currency ?? ""} ${r.available.toLocaleString("en-US", { maximumFractionDigits: 2 })}`.trim();
-    problems.push(`It would leave the eligible cash in ${r.accountName} at ${left}, below its ${r.reserveCurrency ?? ""} ${r.reserve.toLocaleString("en-US", { maximumFractionDigits: 2 })} reserve.`);
+    const line = `It would leave the eligible cash in ${r.accountName} at ${left}, below its ${r.reserveCurrency ?? ""} ${r.reserve.toLocaleString("en-US", { maximumFractionDigits: 2 })} reserve.`;
+    // ADVISOR_WORKFLOW_QUALITY.md, integrated acceptance (27 Dec): the evaluator's own reason for the unit already says
+    // this ("... not applied: it would leave ..."); say it once.
+    const said = line.slice(3).toLowerCase();
+    if (!problems.some((x) => x.toLowerCase().includes(said))) problems.push(line);
+    // Each group is checked on its own, so in an account already below its reserve a swap funded by its own sales
+    // still fails: say what passes. Guidance only; the rule is unchanged.
+    if (breachedBefore.has(r.accountId))
+      problems.push(`${r.accountName} is already below its reserve, so a group that buys there has to raise the difference itself (each group is checked on its own): include enough sales in it, or put that account's trades in one group.`);
   }
   return [...new Set(problems)];
 }

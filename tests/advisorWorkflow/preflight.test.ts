@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { load, runScripted, scripted, snapshotOf, store, type M } from "../support/allocationFixture";
 import { GROUPS, IRA_VTI, PROPOSE, READ, household } from "../support/okaforTwoAccounts";
+import { CASH_ID, OKAFOR_ACC } from "../support/okaforFixture";
 
 vi.mock("zustand", async (orig) => ({ ...(await orig<typeof import("zustand")>()), create: (await import("../support/liveStore")).liveCreate }));
 
@@ -130,5 +131,32 @@ describe("PR 3: check_allocation, a non-writing preflight on the submission's ow
     expect(ctx.drafts.length).toBe(0);
     expect(ctx.allocation).toBeNull();
     expect(store(m).recommendations.length).toBe(0);
+  });
+});
+
+describe("PR 3 (integrated acceptance, 27 Dec): a group in an account already below its reserve says how to pass", () => {
+  // The new-household run confirmed a $250,000 reserve in the joint account (eligible cash $96,400). A same-account
+  // swap (its sales fund its purchase) was refused with the reserve sentence twice and no way forward; the scripted
+  // correction only passed once that account's trades were one group that also raised the gap. Each group is still
+  // checked on its own (the advisor can approve one without another): the reason now says so once, with the remedy.
+  it("states the reserve breach once and what the group must do", async () => {
+    store(m).setAccountFunding(OKAFOR_ACC, { cashHoldingId: CASH_ID, reserve: 250_000, reserveCurrency: "USD" });
+    const seen: Seen = [];
+    await runScripted(
+      m,
+      scripted(m, [
+        () => READ,
+        () => ({ tools: [{ name: "check_allocation", input: PROPOSE }] }),
+        (prev) => (seen.push(results(prev)), { text: "Checked." }),
+      ])
+    );
+    const check = JSON.parse(seen[0][0].text);
+    expect(check.check).toBe("passed_with_problems");
+    const reason: string = check.groups[0].not_feasible_reason;
+    expect(check.groups[0].feasible).toBe(false);
+    expect(reason.match(/would leave the eligible cash in Okafor Joint Brokerage/gi)?.length).toBe(1);
+    expect(reason).toContain("Okafor Joint Brokerage is already below its reserve, so a group that buys there has to raise the difference itself (each group is checked on its own): include enough sales in it, or put that account's trades in one group.");
+    // The other account's group is unaffected.
+    expect(check.groups[1]).toMatchObject({ feasible: true, not_feasible_reason: null });
   });
 });

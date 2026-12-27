@@ -143,3 +143,16 @@ recovery steps are measured; failures and limitations are recorded as found, and
   changed). A 0.1.3 package is described in `docs/advisor-workflow-pr3-2026-12-27/plugin-0.1.3-compatibility.txt`:
   the skill adds the preflight step and the corrected repository links. It is not built or published without approval.
 
+
+## PR 3 follow-up: a group in an account already below its reserve (integrated acceptance, 27 Dec)
+
+- **Found.** With a confirmed $250,000 reserve in the joint account (eligible cash $96,400), the scripted decision's
+  same-account swap was refused with the reserve sentence twice and no way forward. A group that also raised the gap
+  still left the next swap refused, because each group is checked on its own from the recorded holdings.
+- **Ruling: the rule stays.** Each group is approvable alone, so a swap that only passes after another group's sale
+  would breach the reserve if approved without it. The reason now says the breach once and adds what passes: "... is
+  already below its reserve, so a group that buys there has to raise the difference itself (each group is checked on its
+  own): include enough sales in it, or put that account's trades in one group." Text only, shared by the preflight, the
+  submission and the in-app desk; no gate or figure changes. Plugin 0.1.2 is unaffected (no tool or field changed).
+- **Recorded, not changed.** The next action still reads "Approve ..." while Approve version is blocked by a reserve;
+  the approval dialog and "Still to resolve" name the reserve. A next action that names the blocker is a follow-up.
