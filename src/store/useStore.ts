@@ -59,8 +59,8 @@ import { findRevision, modelProblems, nextRevision, strategyProblems } from "@/e
 import { UMA_MODELS, UMA_STRATEGIES } from "@/data/umaStory";
 import { buildSnapshot } from "@/engines/approvedSnapshot";
 import { approveVersionPlan, includeAllPlan, tradeGroupApprovalPlan, wholeGroupsOnly } from "@/engines/bulkApproval";
-import { approvalIntegrityProblem } from "@/engines/tradeGroupIntegrity";
-import { newProposalPlan } from "@/engines/proposalScope";
+import { approvalIntegrityProblem, tradeGroupMembers } from "@/engines/tradeGroupIntegrity";
+import { earlierDraftsToReuse, newProposalPlan } from "@/engines/proposalScope";
 import { costBasisMissingIds, costBasisWriteAllowed, withCostBasis, withTaxTreatment } from "@/engines/taxFacts";
 import { answerHash, markNotDiscussed, questionStatus, recordAnswer, recordAnswerState, recordReview, requiredDiscovery, reviewCompletes, setAnalysisNote, setClarification, type DiscoveryValues, type ReviewCheck } from "@/engines/clientDiscovery";
 import { discoveryFactsOf } from "@/engines/complianceEngine";
@@ -379,11 +379,14 @@ export interface AtlasActions {
    */
   withdrawExamplesFromProposal: (ids: string[]) => number;
   /**
-   * REPEAT_PROPOSALS.md: start the next proposal from the current recorded holdings. Every recommendation frozen in an
-   * approved version is taken off the working proposal, unapproved and left out of the client proposal (newProposalPlan);
-   * other work, scope, targets and funding rules stay. Versions, holdings and documents are never changed.
+   * REPEAT_PROPOSALS.md, ADVISOR_WORKFLOW_QUALITY.md PR 1: start the next proposal from the current recorded holdings.
+   * Every recommendation frozen in an approved version is set aside, and every other member is kept as an earlier
+   * draft outside the proposal, unless `reuseDrafts` keeps them in it (newProposalPlan). Scope, targets and funding rules
+   * stay. Versions, holdings and documents are never changed, and nothing is deleted.
    */
-  startNewProposal: () => { ok: true; setAside: number; version: number } | { ok: false; reason: string };
+  startNewProposal: (opts?: { reuseDrafts?: boolean }) => { ok: true; setAside: number; version: number; leftOut: number; kept: number } | { ok: false; reason: string };
+  /** PR 1: takes earlier drafts back into the working proposal, whole (their trade groups and strategies). */
+  reuseEarlierDrafts: (ids: string[]) => { ok: true; added: number } | { ok: false; reason: string };
   recordPdfJob: (job: PdfGenerationJob) => void;
   resetSeed: () => void;
   // Clears the client, accounts, holdings and recommendations but keeps the
@@ -1156,13 +1159,20 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
         });
         return changing.length;
       },
-      startNewProposal: () => {
-        const plan = newProposalPlan(get(), new Date().toISOString());
+      startNewProposal: (opts) => {
+        const plan = newProposalPlan(get(), new Date().toISOString(), opts);
         if (!plan.ok) return plan;
         // Not a content edit: origins are untouched, exactly like Unapprove. The draft's input basis is recorded again,
         // so a decision Claude made on the earlier proposal no longer matches it.
         set((st) => ({ recommendations: plan.recommendations, ...draftChange({ ...st, recommendations: plan.recommendations }, { memberIds: plan.memberIds }) }));
-        return { ok: true, setAside: plan.setAside, version: plan.version };
+        return { ok: true, setAside: plan.setAside, version: plan.version, leftOut: plan.leftOut, kept: plan.kept };
+      },
+      reuseEarlierDrafts: (ids) => {
+        const ws = get();
+        const taken = earlierDraftsToReuse(ws, ids, tradeGroupMembers);
+        if (!taken) return { ok: false, reason: "Those recommendations aren't earlier drafts outside every proposal." };
+        set((st) => draftChange(st, { memberIds: [...st.workingDraft.memberIds.filter((x) => !taken.includes(x)), ...taken] }));
+        return { ok: true, added: taken.length };
       },
       setDraftTarget: (assetClass, pct) =>
         set((s) => {

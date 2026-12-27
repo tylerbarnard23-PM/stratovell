@@ -241,6 +241,19 @@ export function shareChecks(ws: ShareCheckInputs, opts: { now?: Date } = {}): Sh
       action: "Prepare the next proposal",
       fix: { kind: "new_proposal" },
     });
+  // ADVISOR_WORKFLOW_QUALITY.md PR 1: after a version, other work in the proposal is named too (the walkthrough kept 11
+  // earlier unapproved recommendations, and Claude's decision would have been added after them).
+  else if ((ws.snapshots?.length ?? 0) > 0 && ws.workingDraft.memberIds.length > 0) {
+    const n = ws.workingDraft.memberIds.length;
+    out.push({
+      id: "new_proposal",
+      level: "optional",
+      title: `The proposal already holds ${n} ${n === 1 ? "recommendation" : "recommendations"} from earlier work`,
+      detail: `Claude's decision would be added after ${n === 1 ? "it" : "them"}. To propose afresh from the current recorded holdings, prepare the next proposal first; ${n === 1 ? "it is" : "they are"} kept as earlier drafts and nothing is deleted.`,
+      action: "Prepare the next proposal",
+      fix: { kind: "new_proposal" },
+    });
+  }
 
   // Optional answers Claude may ask about.
   for (const q of ["securitiesToRetain", "restrictedInvestments"] as const) {

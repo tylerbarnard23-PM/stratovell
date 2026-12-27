@@ -24,7 +24,7 @@ import { executionProblems } from "./allocationDesk";
 import { approvedLegProblems, isExploratory } from "./allocationProposal";
 import { keepCurrentProblems, type KeepCurrentProblems } from "./keepCurrent";
 import { issuedGroupProblems, mentionsRejection } from "./tradeGroupIntegrity";
-import { approvedOutsideProposals, outsideProposalDetail, versionHistory, type VersionMembers } from "./proposalScope";
+import { approvedOutsideProposals, earlierDrafts, outsideProposalDetail, versionHistory, type VersionMembers } from "./proposalScope";
 import { requiredDiscovery, type DiscoveryFacts } from "./clientDiscovery";
 import { concentratedPositions } from "./insightEngine";
 import type { NormalizedHolding } from "./normalizationEngine";
@@ -510,7 +510,11 @@ export function evaluateWorkspaceReadiness(ws: WorkspaceReadinessInputs): Compli
     ...ws,
     recommendations,
     outsideProposal: outside.length ? outsideProposalDetail(outside, ws.versions) : undefined,
-    historyIds: versionHistory(recommendations, ws.drafts, ws.versions?.map((v) => ({ ...v, approvedAt: "" }))).ids,
+    // ADVISOR_WORKFLOW_QUALITY.md PR 1: earlier drafts outside every proposal aren't the working list either.
+    historyIds: new Set([
+      ...versionHistory(recommendations, ws.drafts, ws.versions?.map((v) => ({ ...v, approvedAt: "" }))).ids,
+      ...(ws.versions?.length ? earlierDrafts(recommendations, ws.drafts, ws.versions).map((r) => r.id) : []),
+    ]),
     holdings,
     disclosures: ws.disclosures.filter((d) => d.required),
     unverifiedHoldingsCount: pending.length,

@@ -53,6 +53,8 @@ import { IncludeAllEligible } from "@/components/recommendations/IncludeAllEligi
 import { versionHistory, versionOfRecommendation } from "@/engines/proposalScope";
 import { ClaudeWorkNote } from "@/components/proposal/ClaudeWorkNote";
 import { NewProposalStartedNotice, StartNewProposal, useNewProposalOffer, type NewProposalStarted } from "@/components/recommendations/StartNewProposal";
+import { initialReviewView, type ReviewView } from "@/components/recommendations/reviewView";
+import { EarlierDrafts } from "@/components/recommendations/EarlierDrafts";
 import { MoreActions, MoreActionsItem } from "@/components/recommendations/MoreActions";
 import { ApproveVersion } from "@/components/recommendations/ApproveVersion";
 import { HeldNote } from "@/components/recommendations/HeldNote";
@@ -161,12 +163,9 @@ function Inner() {
   const inDraft = React.useMemo(() => new Set(membership.current.map((r) => r.id)), [membership]);
   // From a link such as Copilot's "Review and approve on Recommendations": ?view=draft&focus=id1,id2.
   const [focus] = React.useState<Set<string>>(() => new Set((new URLSearchParams(window.location.search).get("focus") ?? "").split(",").filter(Boolean)));
-  const [view, setView] = React.useState<"draft" | "all">(() => {
-    const asked = new URLSearchParams(window.location.search).get("view");
-    if ([...focus].some((id) => !inDraft.has(id))) return "all";
-    if (asked === "draft" || asked === "all") return asked;
-    return membership.current.length > 0 ? "draft" : "all";
-  });
+  const [view, setView] = React.useState<ReviewView>(() =>
+    initialReviewView({ asked: new URLSearchParams(window.location.search).get("view"), focusOutside: [...focus].some((id) => !inDraft.has(id)), inProposal: membership.current.length, hasVersion: snapshots.length > 0 })
+  );
   // The record just saved from the editor (?saved=id after a save): shown in whichever view is open,
   // even one that would filter it out, until the view changes or it's dismissed. Its membership and
   // approval are left exactly as saved.
@@ -752,8 +751,12 @@ function Inner() {
 
       {nonSampleCount > 0 && shown.length === 0 && (
         <EmptyState
-          title="Nothing in the current draft yet"
-          description={`"${draft.name}" has no recommendations. Add a change on the allocation desk or from Stratovell AI, or see all recommendations.`}
+          title={snapshots.length > 0 ? "This proposal starts from the current recorded holdings" : "Nothing in the current draft yet"}
+          description={
+            snapshots.length > 0
+              ? `"${draft.name}" holds no recommendations yet. Prepare it with Claude or add a change on the allocation desk. Earlier versions stay as approved, and earlier drafts are listed below.`
+              : `"${draft.name}" has no recommendations. Add a change on the allocation desk or from Stratovell AI, or see all recommendations.`
+          }
           action={
             <Button variant="secondary" onClick={() => changeView("all")}>
               See all recommendations ({recs.length})
@@ -776,6 +779,8 @@ function Inner() {
           </p>
         ))
       )}
+
+      {view === "draft" && <EarlierDrafts />}
 
       {historyShown.length > 0 && <VersionHistoryList groups={historyShown} />}
 
