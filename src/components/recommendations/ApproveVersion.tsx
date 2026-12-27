@@ -272,6 +272,9 @@ export function ApproveVersion({
   );
 }
 
+/** Every enabled control a dialog can render, checkboxes included, is in its Tab loop. */
+export const DIALOG_FOCUSABLE = "button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href]";
+
 /** A small modal: focus moves in, stays in, Escape and the backdrop close it. */
 export function Dialog({ onClose, labelledBy, children }: { onClose: () => void; labelledBy: string; children: React.ReactNode }) {
   const box = React.useRef<HTMLDivElement>(null);
@@ -288,7 +291,7 @@ export function Dialog({ onClose, labelledBy, children }: { onClose: () => void;
         return;
       }
       if (e.key !== "Tab" || !box.current) return;
-      const items = Array.from(box.current.querySelectorAll<HTMLElement>("button:not([disabled]), textarea, a[href]"));
+      const items = Array.from(box.current.querySelectorAll<HTMLElement>(DIALOG_FOCUSABLE));
       if (!items.length) return;
       const first = items[0];
       const last = items[items.length - 1];

@@ -244,3 +244,13 @@ describe("PR 1 (Codex on 78b5b6e): a keep-drafts choice never outlives the check
     expect(src).toMatch(/setKeepDrafts\(false\);\s*setOpen\(true\)/);
   });
 });
+
+describe("Codex on d03bdc3: the dialog's keyboard loop", () => {
+  it("every control the dialog can render, the keep-drafts checkbox included, is in its Tab loop", async () => {
+    const { DIALOG_FOCUSABLE } = await import("@/components/recommendations/ApproveVersion");
+    const kinds = DIALOG_FOCUSABLE.split(",").map((s) => s.trim().split(/[:[]/)[0]);
+    // The dialogs render buttons, a free-text reason, links and the keep-drafts checkbox.
+    for (const tag of ["button", "textarea", "a", "input", "select"]) expect(kinds).toContain(tag);
+    expect(DIALOG_FOCUSABLE).toContain("input:not([disabled])");
+  });
+});
