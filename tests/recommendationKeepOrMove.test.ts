@@ -114,7 +114,9 @@ describe("Keep current or Move toward my model, on the same rules", () => {
 
     const text = panelText(m, e);
     expect(text).toContain("Same scope and funding rules on both sides: Fictional Taxable Account.");
-    expect(text).toContain("Keep current No actions. Asset class Weight Model Equity 70.0% 60.0% Fixed Income 25.0% 30.0% Cash & Equivalents 5.0% 10.0% Off your model: 10.0 percentage points Cash: Fictional Taxable Account $25,000.00 Funding: nothing to fund.");
+    // ADVISOR_WORKFLOW_QUALITY.md PR 4: one compact table of current, target and calculated proposed weights.
+    expect(text).toContain("Asset class Current Target Proposed (calculated) Equity 70.0% 60.0% 60.0% Fixed Income 25.0% 30.0% 30.0% Cash & Equivalents 5.0% 10.0% 10.0%");
+    expect(text).toContain("Keep current No actions. Off your model: 10.0 percentage points Cash: Fictional Taxable Account $25,000.00 Funding: nothing to fund.");
     expect(text).toContain("Move toward my model 2 actions: Trim 50,000 from the equity fund; Add 25,000 to the core bond fund");
     expect(text).toContain("Off your model: 0.0 percentage points Cash: Fictional Taxable Account $25,000.00 → $50,000.00 Funding: funded within each account's cash.");
     // Nothing is saved, approved or applied by the comparison.
@@ -132,7 +134,8 @@ describe("Keep current or Move toward my model, on the same rules", () => {
     expect(c.move.shortfalls.map((x) => [x.accountName, x.shortfall])).toEqual([["Fictional Taxable Account", 15_000]]);
     expect(c.keep.funded).toBe(true);
     // The desk's own weight goes negative with the cash; it's printed with a true minus, beside the shortfall.
-    expect(panelText(m, e)).toContain("Cash & Equivalents −3.0% 10.0% Off your model: 13.0 percentage points Cash: Fictional Taxable Account $25,000.00 → −$15,000.00 Fictional Taxable Account short $15,000.00.");
+    expect(panelText(m, e)).toContain("Cash & Equivalents 5.0% 10.0% −3.0%");
+    expect(panelText(m, e)).toContain("Off your model: 13.0 percentage points Cash: Fictional Taxable Account $25,000.00 → −$15,000.00 Fictional Taxable Account short $15,000.00.");
   });
 
   it("the account's funding rule applies to both sides: a draft that ends below the reserve says so", async () => {

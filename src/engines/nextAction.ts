@@ -74,12 +74,15 @@ export function nextAction({ holdings, view, latest, proposal }: NextActionInput
   const fromShare = proposal ? proposalStep(proposal) : null;
   if (fromShare) return fromShare;
   const first = READINESS_STAGES.map((st) => view.byStage[st][0]).find(Boolean);
-  if (first) return { label: first.todo, href: stageHref(first.href), stage: first.stage, button: first.action ?? "Open it" };
+  // ADVISOR_WORKFLOW_QUALITY.md PR 4: nothing approved yet while records wait: name what waits (a strategy is not a trade).
+  const waiting = first?.code === "approved_recs" && proposal && proposal.pending > 0 && proposal.pendingText ? `Approve ${proposal.pendingText}` : null;
+  if (first) return { label: waiting ?? first.todo, href: stageHref(first.href), stage: first.stage, button: first.action ?? "Open it" };
   // Review of #150: recommendations waiting for approval come before any version step, also when an issued version
   // still matches (the status then reads Awaiting advisor approval, not Delivered).
   if (proposal && proposal.pending > 0) {
     const n = proposal.pending;
-    return { label: `Approve ${n} recommendation${n === 1 ? "" : "s"}`, href: `${PROPOSAL}#review`, stage: "proposal", button: "Review recommendations" };
+    // ADVISOR_WORKFLOW_QUALITY.md PR 4: name what waits (a strategy is not a trade) when the facts say it.
+    return { label: `Approve ${proposal.pendingText ?? `${n} recommendation${n === 1 ? "" : "s"}`}`, href: `${PROPOSAL}#review`, stage: "proposal", button: "Review recommendations" };
   }
   if (!latest || !latest.current) return { label: `Approve version ${(latest?.version ?? 0) + 1}`, href: "/engagement/deliver/review#approve-version", stage: "deliver", button: "Approve the version" };
   if (!latest.finalIssued) return { label: `Download the client proposal for version ${latest.version}`, href: "/engagement/deliver/review#latest-version", stage: "deliver", button: "Download the proposal" };

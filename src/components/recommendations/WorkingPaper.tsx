@@ -9,13 +9,26 @@ const pct = (n: number | null) => (n == null ? "—" : `${n.toFixed(1)}%`);
 const signedPts = (n: number) => `${n > 0 ? "+" : n < 0 ? "\u2212" : ""}${Math.abs(n).toFixed(1)} pp`;
 const DIMENSION_LABEL = { industry: "Industry", geography: "Geography", currency: "Currency" } as const;
 
+function MixMoves({ rows }: { rows: GroupPaper["mix"] }) {
+  const moved = rows.filter((r) => Math.abs(r.deltaPts) >= 0.05);
+  if (moved.length === 0) return <>No asset class moves.</>;
+  return (
+    <ul className="tabular">
+      {moved.map((r) => (
+        <li key={r.assetClass}>
+          {r.label} {pct(r.beforePct)} → {pct(r.afterPct)} <span className={cn(r.deltaPts > 0 ? "text-positive-700" : "text-ink-600")}>{signedPts(r.deltaPts)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /**
  * PR 7: one group as the advisor's working paper, in words: its own before and after, the exposure and largest
  * holding it moves, the cash it uses, the tax facts a sale turns on, the trade-off, what's still open and the
  * restriction check. Every figure is the shared engines'; nothing is estimated.
  */
 export function WorkingPaper({ paper, money, tradeOff, open, judgment }: { paper: GroupPaper; money: (n: number | null) => string; tradeOff: string | null; open: React.ReactNode; judgment: string }) {
-  const moved = paper.mix.filter((r) => Math.abs(r.deltaPts) >= 0.05);
   const exposure = paper.exposure.filter((d) => d.moved.length > 0);
   const tax = paper.legs.flatMap((l) => l.tax.map((t) => t.text));
   const sells = paper.legs.some((l) => l.change === "reduce");
@@ -30,7 +43,7 @@ export function WorkingPaper({ paper, money, tradeOff, open, judgment }: { paper
     </>
   );
   return (
-    <dl className="mt-2 grid gap-x-3 gap-y-1 border-t border-ink-100 pt-2 text-[13px] sm:grid-cols-[8rem_1fr]" data-testid="group-paper">
+    <dl className="mt-2 grid gap-x-3 gap-y-1 border-t border-ink-100 pt-2 text-[13px] sm:grid-cols-[11rem_1fr]" data-testid="group-paper">
       {restrictions.length > 0 && (
         <Row k={paper.restriction === "blocked" ? "Restricted" : "Restriction check"} testid="group-restriction" tone={paper.restriction === "blocked" ? "bad" : "warn"}>
           <ul className="space-y-0.5">
@@ -40,19 +53,16 @@ export function WorkingPaper({ paper, money, tradeOff, open, judgment }: { paper
           </ul>
         </Row>
       )}
-      <Row k="This group alone" testid="group-before-after">
-        {moved.length === 0 ? (
-          "No asset class moves."
-        ) : (
-          <ul className="tabular">
-            {moved.map((r) => (
-              <li key={r.assetClass}>
-                {r.label} {pct(r.beforePct)} → {pct(r.afterPct)} <span className={cn(r.deltaPts > 0 ? "text-positive-700" : "text-ink-600")}>{signedPts(r.deltaPts)}</span>
-              </li>
-            ))}
-          </ul>
-        )}
+      {/* ADVISOR_WORKFLOW_QUALITY.md PR 4: the group on its own starts from the recorded holdings; its effect within the
+          proposal (the other groups applied on both sides) is shown beside it only when the two differ. */}
+      <Row k="This group alone (from the recorded holdings)" testid="group-before-after">
+        <MixMoves rows={paper.alone} />
       </Row>
+      {paper.othersInProposal && (
+        <Row k="In this proposal (with the other groups)" testid="group-in-proposal">
+          <MixMoves rows={paper.mix} />
+        </Row>
+      )}
       {exposure.map((d) => (
         <Row key={d.dimension} k={DIMENSION_LABEL[d.dimension]} testid={`group-exposure-${d.dimension}`}>
           <span className="tabular">

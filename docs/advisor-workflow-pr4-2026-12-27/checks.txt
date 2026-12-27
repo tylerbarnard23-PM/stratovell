@@ -1,0 +1,12 @@
+== wt-awq4 79b8b92 + PR 4 working tree (final)
+typecheck 0
+tests 1
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  tests/pdfPageNotice.test.ts > sample notice on every physical PDF page (real Chromium) > draft PDF > carries the complete notice on EACH physical page
+ FAIL  tests/pdfPageNotice.test.ts > sample notice on every physical PDF page (real Chromium) > final PDF > carries the complete notice on EACH physical page
+ FAIL  tests/pdfPageNotice.test.ts > sample notice on every physical PDF page (real Chromium) > draft PDF > keeps the full-bleed cover's own complete notice
+ FAIL  tests/pdfPageNotice.test.ts > sample notice on every physical PDF page (real Chromium) > final PDF > keeps the full-bleed cover's own complete notice
+ Test Files  1 failed | 225 passed (226)
+      Tests  4 failed | 3084 passed | 44 skipped (3132)
+eval 0
+build 0
