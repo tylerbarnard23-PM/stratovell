@@ -206,6 +206,34 @@ describe("C2 item 5: the reserve lifecycle never erases the advisor's own reserv
     expect(status()).toBe("unconfirmed");
   });
 
+  // Codex on 8778a70 (P2): the cleared alternative's next confirmation replaces the withdrawal's part of the shared
+  // reserve; it never treats it as the advisor's own and adds to it, however often the advisor switches.
+  it("re-confirming in a cleared alternative replaces the withdrawal's share of the reserve; the advisor's own stays", () => {
+    own(IRA, 20_000);
+    withdrawal(50_000);
+    confirm(IRA, 50_000);
+    const first = store(m).workingDraft.id;
+    store(m).duplicateDraft("Alternative B");
+    const second = store(m).workingDraft.id;
+    confirm(IRA, 40_000);
+    expect(reserveOf(IRA)).toBe(60_000);
+    store(m).setActiveDraft(first);
+    expect(store(m).workingDraft.liquidity).toBeUndefined();
+    confirm(IRA, 50_000);
+    expect(reserveOf(IRA)).toBe(70_000);
+    store(m).setActiveDraft(second);
+    expect(store(m).workingDraft.liquidity).toBeUndefined();
+    confirm(IRA, 40_000);
+    expect(reserveOf(IRA)).toBe(60_000);
+    store(m).setActiveDraft(first);
+    confirm(IRA, 50_000);
+    expect(reserveOf(IRA)).toBe(70_000);
+    // Released from this alternative, only the withdrawal's part comes off: the advisor's $20,000 stays.
+    withdrawal(null);
+    expect(store(m).releaseLiquidityReserve({ keep: false })).toEqual({ ok: true });
+    expect(reserveOf(IRA)).toBe(20_000);
+  });
+
   it("an unreviewed edit to the withdrawal answer releases nothing", () => {
     withdrawal(50_000);
     own(IRA, 0);
