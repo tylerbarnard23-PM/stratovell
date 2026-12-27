@@ -40,8 +40,13 @@ export type LiquidityPlan =
        * withdrawal while that account can't hold it, and the desk then blocks approval.
        */
       reserveAccount: { accountName: string; currency: CurrencyCode; reserve: number; available: number; short: number } | null;
-      /** The proposed allocation before and after the withdrawal is taken from cash, or how much cash it lacks. */
-      after: { ok: true; total: number; rows: LiquidityAfterRow[] } | { ok: false; cashShort: number };
+      /**
+       * In-scope holdings the desk can't value (Codex on cb0eaf4): while any remain, the totals are partial, so the cash
+       * target and the before/after allocation are withheld (`targetCash` null, `after.cashShort` null).
+       */
+      unvalued: { id: string; name: string }[];
+      /** The proposed allocation before and after the withdrawal is taken from cash, or how much cash it lacks (null: not compared). */
+      after: { ok: true; total: number; rows: LiquidityAfterRow[] } | { ok: false; cashShort: number | null };
     };
 
 export type LiquidityConfirmationStatus = "not_needed" | "unconfirmed" | "confirmed" | "stale";
@@ -92,7 +97,7 @@ export function liquidityPlan(input: {
   holdings: Holding[];
   draft: WorkingDraft;
   fxRates: FxRate[];
-  desk: Pick<DeskResult, "reportingCurrency" | "rows" | "totals" | "reserves">;
+  desk: Pick<DeskResult, "reportingCurrency" | "rows" | "totals" | "reserves" | "unvalued">;
 }): LiquidityPlan {
   const { client, accounts, holdings, draft, fxRates, desk } = input;
   const need = reviewedNeed(client);
@@ -115,9 +120,11 @@ export function liquidityPlan(input: {
     reserved = v && reserved != null ? reserved + v.value : null;
   }
 
+  const unvalued = desk.unvalued.map((u) => ({ id: u.id, name: u.name }));
   let after: Extract<LiquidityPlan, { status: "planned" }>["after"];
   const left = total - due;
-  if (proposedCash + 0.005 < due || left <= 0) after = { ok: false, cashShort: Math.max(0, due - proposedCash) };
+  if (unvalued.length) after = { ok: false, cashShort: null };
+  else if (proposedCash + 0.005 < due || left <= 0) after = { ok: false, cashShort: Math.max(0, due - proposedCash) };
   else
     after = {
       ok: true,
@@ -139,11 +146,12 @@ export function liquidityPlan(input: {
     status: "planned",
     withdrawal: { amount: need.amount, currency: need.currency, timing: need.timing, timingLabel: TIMING_LABEL[need.timing], reporting: due, near: NEAR.includes(need.timing), rate: w.rate },
     reportingCurrency: to,
-    targetCash: targetPct == null ? null : { pct: targetPct, amount: (targetPct / 100) * total, shortfall: short((targetPct / 100) * total) },
+    targetCash: targetPct == null || unvalued.length ? null : { pct: targetPct, amount: (targetPct / 100) * total, shortfall: short((targetPct / 100) * total) },
     proposedCash: { amount: proposedCash, shortfall: short(proposedCash) },
     reserved: { amount: reserved, shortfall: reserved == null ? null : short(reserved) },
     confirmation: liquidityConfirmation(client, accounts, draft, holdings),
     reserveAccount,
+    unvalued,
     after,
   };
 }
@@ -161,7 +169,12 @@ export function liquidityMessage(p: LiquidityPlan): string {
   const w = p.withdrawal;
   const cur = p.reportingCurrency;
   const parts = [`A ${money(w.amount, w.currency)} withdrawal is planned ${w.timingLabel}.`];
-  if (p.targetCash) {
+  const n = p.unvalued.length;
+  if (n)
+    parts.push(
+      `${n} holding${n === 1 ? "" : "s"} in the proposal ${n === 1 ? "has" : "have"} no valuation yet (${p.unvalued.map((u) => u.name).join(", ")}), so the withdrawal isn't compared with the cash target or the allocation until ${n === 1 ? "it is" : "they are"} valued.`
+    );
+  else if (p.targetCash) {
     const t = p.targetCash;
     parts.push(t.shortfall > 0 ? `The ${t.pct}% cash target comes to ${money(t.amount, cur)}, ${money(t.shortfall, cur)} less.` : `The ${t.pct}% cash target comes to ${money(t.amount, cur)}, enough to cover it.`);
   } else parts.push(`The proposal holds ${money(p.proposedCash.amount, cur)} in cash${p.proposedCash.shortfall > 0 ? `, ${money(p.proposedCash.shortfall, cur)} less` : ""}.`);

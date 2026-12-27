@@ -42,8 +42,12 @@ export function LiquidityReserve() {
         <p data-testid="liquidity-message">{liquidityMessage(plan)}</p>
         {plan.status === "planned" && (
           <>
-            <Figures p={plan} />
-            <BeforeAfter p={plan} />
+            {plan.unvalued.length === 0 && (
+              <>
+                <Figures p={plan} />
+                <BeforeAfter p={plan} />
+              </>
+            )}
             {plan.withdrawal.near && <Confirm p={plan} accounts={accounts.filter((a) => !a.isLiabilityAccount && scopeAccountIds(accounts, draft).includes(a.id))} holdings={holdings} />}
           </>
         )}
@@ -74,13 +78,16 @@ function Figures({ p }: { p: Planned }) {
 }
 
 function BeforeAfter({ p }: { p: Planned }) {
-  if (!p.after.ok)
+  if (!p.after.ok) {
+    const short = p.after.cashShort;
+    if (short == null) return null;
     return (
       <p className="text-[12px] text-ink-600" data-testid="liquidity-after">
-        The proposed cash is {money(p.after.cashShort, p.reportingCurrency)} short of the withdrawal, so the allocation after it can&apos;t be shown. Raising that cash is a
+        The proposed cash is {money(short, p.reportingCurrency)} short of the withdrawal, so the allocation after it can&apos;t be shown. Raising that cash is a
         decision for the proposal; nothing is sold here.
       </p>
     );
+  }
   return (
     <table className="w-full max-w-md text-[12px] tabular" data-testid="liquidity-after">
       <caption className="pb-1 text-left text-ink-600">Proposed allocation, before and after the withdrawal is paid from cash</caption>

@@ -111,3 +111,7 @@ recovery steps are measured; failures and limitations are recorded as found, and
   eligible cash, reserve, gap, in the cash line's currency) and that the proposal can't be approved until that cash is
   raised there or the reserve changes. Display only: no new calculation, nothing sold, no gate moved, nothing persisted.
   Cost if wrong: a stale sentence beside a reserve whose cash is unknown is impossible, since unknown cash states nothing.
+- **Codex on cb0eaf4: unvalued holdings.** While the desk can't value an in-scope holding (a missing FX rate), its totals
+  are partial, so Prepare names the holding and withholds the cash-target comparison and the before/after allocation
+  (the plan's `unvalued`, `targetCash` null, `after.cashShort` null). The confirm step stays: a reserve is per account and
+  its own cash line, which the desk still checks.

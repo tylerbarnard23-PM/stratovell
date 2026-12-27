@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { load, store, type M } from "../support/allocationFixture";
 import { household, IRA } from "../support/okaforTwoAccounts";
-import { OKAFOR_ACC, CASH_ID } from "../support/okaforFixture";
+import { OKAFOR_ACC, CASH_ID, VTI } from "../support/okaforFixture";
 
 vi.mock("zustand", async (orig) => ({ ...(await orig<typeof import("zustand")>()), create: (await import("../support/liveStore")).liveCreate }));
 
@@ -274,5 +274,32 @@ describe("PR 2 (Codex on d16caa8): the reserve form never keeps an account the p
     expect(reserveAccountFor([a, b], "gone")).toBe("b");
     expect(reserveAccountFor([a], "gone")).toBe("a");
     expect(reserveAccountFor([], "gone")).toBe("");
+  });
+});
+
+describe("PR 2 (Codex on cb0eaf4): a holding the desk can't value withholds the cash and allocation comparisons", () => {
+  it("names the unvalued holding instead of comparing the withdrawal with partial figures, and keeps the confirm step", () => {
+    household(m);
+    withdrawal(250_000);
+    const vti = store(m).holdings.find((h) => h.id === VTI)!;
+    store(m).upsertHolding({ ...vti, currency: "JPY" });
+    const d = desk();
+    expect(d.unvalued.map((u) => u.id)).toContain(VTI);
+    const p = plan();
+    if (p.status !== "planned") throw new Error("planned");
+    expect(p.unvalued).toEqual([{ id: VTI, name: vti.assetName }]);
+    expect(p.targetCash).toBeNull();
+    expect(p.after).toEqual({ ok: false, cashShort: null });
+    const msg = m.liquidityMessage(p);
+    expect(msg).toContain(`1 holding in the proposal has no valuation yet (${vti.assetName}), so the withdrawal isn't compared with the cash target or the allocation until it is valued.`);
+    expect(msg).not.toMatch(/cash target comes to|The proposal holds/);
+    expect(msg).toMatch(/Confirm the reserve, the account it comes from and the timing\.$/);
+
+    // Valued again: the comparison returns.
+    store(m).upsertHolding(vti);
+    const q = plan();
+    if (q.status !== "planned") throw new Error("planned");
+    expect(q.unvalued).toEqual([]);
+    expect(m.liquidityMessage(q)).toMatch(/The 5% cash target comes to/);
   });
 });
