@@ -39,6 +39,6 @@ describe("Claude is told to follow the advisor's recorded targets", () => {
   it("the task and tool versions move with the text", async () => {
     const { ALLOCATION_TASK_VERSION, TOOLS_VERSION } = await import("@/copilot/agent");
     expect(ALLOCATION_TASK_VERSION).toBe("allocation-task-2026-12-16");
-    expect(TOOLS_VERSION).toBe("claude-led-2026-12-16-targets");
+    expect(TOOLS_VERSION).toBe("claude-led-2026-12-27-preflight"); // advisor workflow PR 3 (intended): check_allocation
   });
 });

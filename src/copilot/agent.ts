@@ -14,7 +14,7 @@ export const PROMPT_VERSION = "claude-led-2026-11-21";
 /** #119: the system prompt is unchanged; an allocation run adds its task instruction to the user turn, recorded as PROMPT_VERSION+this. */
 export const ALLOCATION_TASK_VERSION = `${ALLOCATION_TASK_PREFIX}2026-12-16`;
 /** #113: the scope overview labels target_pct as the advisor's own target. #119: propose_allocation. Advisor UX phase 1: accounts' tax treatment and holdings' cost-basis status. Final usability task 1: a question may name concentrations; shared holdings carry the fund flag. Final usability task 2: propose_allocation says to follow the advisor's valid recorded targets; the scope overview says whether they are valid and the decision result compares them with the engines' result. */
-export const TOOLS_VERSION = "claude-led-2026-12-16-targets";
+export const TOOLS_VERSION = "claude-led-2026-12-27-preflight"; // ADVISOR_WORKFLOW_QUALITY.md PR 3: check_allocation, the non-writing preflight
 
 /** A run's task: an open question (absent), or Prepare allocation proposal (#119). */
 export type CopilotTask = "allocation_proposal";

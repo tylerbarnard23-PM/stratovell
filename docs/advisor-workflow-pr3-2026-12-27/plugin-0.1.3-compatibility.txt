@@ -1,0 +1,41 @@
+Stratovell plugin 0.1.3: compatibility note (prepared, not built or published)
+Advisor workflow quality, PR 3 (27 Dec 2026). Fictional data only.
+
+Does PR 3 require a new plugin release?
+  No. Plugin 0.1.2 keeps working unchanged:
+  - Every tool and rule its skill names is unchanged: get_portfolio_overview, get_scope_overview, get_client_evidence,
+    get_exposures, check_proposal_readiness, simulate_scope_change, resolve_security, propose_allocation, list_insights,
+    get_holding, simulate_recommendation. propose_allocation's schema, refusals, stale-revision check, idempotency
+    (identical retry returns the first result) and one-decision rule are unchanged.
+  - check_allocation is additive. Claude sees it in tools/list with its own description (read-only, saves nothing,
+    doesn't use the decision), so a 0.1.2 session can use it without the skill naming it.
+  - check_proposal_readiness adds passed: null for the two checks a share withholds (advisor profile, disclosures) and
+    a not_shared sentence. The 0.1.2 skill says "Report any failing check plainly"; null is not failing, and the
+    sentence says not to report them as failing.
+  - CONNECTOR_INSTRUCTIONS and the allocation task text are unchanged. TOOLS_VERSION moves to
+    claude-led-2026-12-27-preflight (recorded with runs; not read by the plugin).
+
+What 0.1.3 would change (owner approval required before building or publishing)
+  1. .claude-plugin/plugin.json: "version": "0.1.3"; author url
+     https://github.com/tylerbarnard23-PM/atlas-proposal-engine -> https://github.com/tylerbarnard23-PM/stratovell
+     (the old address redirects with 301 today).
+  2. NOTICE.md: the LICENSING.md link to .../tylerbarnard23-PM/stratovell/blob/main/LICENSING.md.
+  3. skills/stratovell-proposal/SKILL.md:
+     - "What you work from": add "`check_allocation`: Stratovell's own check of a decision, the same one
+       propose_allocation runs. It saves nothing and doesn't use your one decision."
+     - Step 4 "Return it once": before propose_allocation, "Check the complete decision with check_allocation. Fix any
+       group it finds infeasible or any refusal it reports, check again if needed, then return it once."
+     - "If the share changes": "If Stratovell says a decision for this update is already saved, don't retry. Tell the
+       advisor what you would change; they can choose Ask Claude to revise in Stratovell, which shares the same facts
+       as a new update."
+     - Step 2: "Checks reported as not shared (passed: null) are judged in Stratovell; don't report them as failing."
+  4. New checksums for the zip and every file, recorded with the release on the PR and issue.
+
+Compatibility of 0.1.3 with servers
+  - On a server without check_allocation (production today), a 0.1.3 skill's preflight step finds no such tool. The
+    skill text would say "If check_allocation isn't available, return the decision with propose_allocation as before",
+    so 0.1.3 must not be published before the server that lists the tool is deployed, and works on either.
+  - Rollback of the server to the released build: 0.1.3 falls back as above; 0.1.2 is unaffected.
+
+Not done
+  - No zip built, no checksum, no publication, no release record. Waiting for the owner's approval.

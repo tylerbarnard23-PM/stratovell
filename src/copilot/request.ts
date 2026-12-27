@@ -16,7 +16,7 @@ type Workspace = Pick<
   AtlasState,
   "client" | "advisor" | "accounts" | "holdings" | "fxRates" | "recommendations" | "disclosures" | "sourceDocuments" | "fxConfirmation" | "workingDraft" | "alternatives"
 > &
-  Partial<Pick<AtlasState, "classifications" | "approvedList">>;
+  Partial<Pick<AtlasState, "classifications" | "approvedList" | "snapshots">>;
 
 export function copilotSnapshot(s: Workspace): CopilotSnapshot & { workingDraft: WorkingDraft } {
   return {
@@ -37,6 +37,9 @@ export function copilotSnapshot(s: Workspace): CopilotSnapshot & { workingDraft:
     classifications: s.classifications,
     // PR 6c-3: the approved list, by ref and without the price (the price stays in the browser).
     approvedEntries: approvedListEntries(s.approvedList),
+    // ADVISOR_WORKFLOW_QUALITY.md PR 3: which records each approved version holds (IDs only), so readiness here treats
+    // an earlier version's records as history, as the app does.
+    ...(s.snapshots?.length ? { versions: s.snapshots.map((v) => ({ version: v.version, recommendationIds: v.inputs.recommendations.map((r) => r.id) })) } : {}),
   };
 }
 

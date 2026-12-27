@@ -481,6 +481,35 @@ const REFUSED_LINE: Record<string, (n: number) => string> = {
 };
 
 /** The server's events, in its order, in plain words. */
+/**
+ * ADVISOR_WORKFLOW_QUALITY.md PR 3 (3b): after Claude returned a proposal for the current update, the advisor can ask
+ * for a revision without changing a client fact: the same copy is shared again as the next update, through the same
+ * consent, base revision and request key as any update. Not for a question (answering it is the update), and not while
+ * Claude hasn't answered yet.
+ */
+export function reviseOffer(view: ShareView, status: ShareStatusView): { next: number; consequence: string } | null {
+  if (status.state !== "returned" || !view.hasDraft || view.decision?.kind === "question") return null;
+  const n = view.revision ?? 1;
+  return {
+    next: n + 1,
+    consequence: `Shares the same facts again as update ${n + 1}, so Claude can correct its proposal. Nothing you recorded changes. Claude's proposal for update ${n} is then no longer offered from the share; anything you already added from it stays in your proposal.`,
+  };
+}
+
+/** What to paste in Claude after asking for a revision. */
+export const REVISE_PROMPT = "I shared the same engagement again in Stratovell so you can revise your proposal. Please read it again, check the corrected decision with check_allocation, and return it with Stratovell.";
+
+// The update each share was shared again as by Ask Claude to revise, for this page session only. Sharing moves Proposal
+// from its review step back to the share control, which mounts afresh; this keeps the prompt asking for the revision.
+const revisedUpdates = new Map<string, number>();
+export function markRevised(shareId: string, revision: number): void {
+  revisedUpdates.set(shareId, revision);
+}
+/** REVISE_PROMPT while the share's current update is the one Ask Claude to revise produced; otherwise null. */
+export function revisedPrompt(shareId: string, revision: number | null | undefined): string | null {
+  return revision != null && revisedUpdates.get(shareId) === revision ? REVISE_PROMPT : null;
+}
+
 export function timelineLines(events: ShareEvent[]): { at: string; text: string }[] {
   return events.map((e) => {
     const n = e.revision;

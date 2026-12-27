@@ -148,6 +148,18 @@ export function shareResultStep(shown: ShownResult, incoming: IncomingDraft): "s
 }
 
 /**
+ * ADVISOR_WORKFLOW_QUALITY.md PR 3: whether a draft shown from a share has given way to a newer update of that share
+ * that holds no draft yet (Ask Claude to revise, or any update shared after the draft came back). Proposal names a share
+ * only while it holds a draft, so the review-link lookup above no longer runs for it; this applies the same rule from
+ * the browser's share list: the proposal is withdrawn, and an answered question stays (shareResultStep's keep_answered).
+ */
+export function supersededOnPage(shown: ShownResult, shares: readonly { id: string; revision: number; hasDraft: boolean }[] | null | undefined): boolean {
+  if (shown === null || shown === "run" || shown.question) return false;
+  const listed = shares?.find((x) => x.id === shown.shareId);
+  return !!listed && !listed.hasDraft && listed.revision > shown.revision;
+}
+
+/**
  * Whether a share lookup's answer arrives too late to use (Codex's re-review of 663a60d): the page has moved on
  * (`live` is false), or the share was stopped or its draft discarded here while the lookup was in flight. Such an
  * answer, success or error, holds what the server said before, so it never puts the draft back on the page.
