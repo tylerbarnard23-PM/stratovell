@@ -1040,7 +1040,7 @@ function ReviewChecksPanel({ checks, funding, liquidity }: { checks: ReviewCheck
       {(liquidity.withdrawal || liquidity.lines.length > 0) && (
         // Correction C1: the withdrawal and every in-scope reserve, held or not, with targets set or not.
         <p data-testid="review-checks-liquidity">
-          <span className="font-medium">Liquidity:</span> {liquidity.withdrawal ? `${liquidity.withdrawal[0].toUpperCase()}${liquidity.withdrawal.slice(1)}.` : "No withdrawal is planned."}
+          <span className="font-medium">Liquidity:</span> {liquidity.withdrawal ? `${liquidity.withdrawal[0].toUpperCase()}${liquidity.withdrawal.slice(1)}.` : liquidity.planned === "unchecked" ? "A planned withdrawal can't be checked yet." : "No withdrawal is planned."}
           {liquidity.lines.map((l, i) => (
             <span key={i} className={l.tone === "warn" ? "text-warning-700" : undefined} data-testid="review-checks-liquidity-item" data-tone={l.tone}>
               {" "}

@@ -304,8 +304,13 @@ export interface LiquidityLine {
   href: string;
 }
 export interface LiquidityReview {
-  /** "$250,000 withdrawal within 1 year", or null when none is planned. */
+  /** "$250,000 withdrawal within 1 year", or null when none is planned or it can't be compared yet. */
   withdrawal: string | null;
+  /**
+   * Codex on 2ddb0c3: "none" only when no withdrawal is planned; "unchecked" when one is planned but can't be compared
+   * yet (answer not reviewed, amount or rate missing), so Before you approve never calls it absent.
+   */
+  planned: "none" | "unchecked" | "planned";
   steps: LiquidityStep[];
   lines: LiquidityLine[];
 }
@@ -389,5 +394,6 @@ export function liquidityReview(plan: LiquidityPlan, desk: Pick<DeskResult, "res
       }
     }
   }
-  return { withdrawal, steps, lines };
+  const planned = plan.status === "none" ? "none" : plan.status === "planned" ? "planned" : "unchecked";
+  return { withdrawal, planned, steps, lines };
 }
