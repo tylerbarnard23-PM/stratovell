@@ -898,7 +898,10 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
     const offTarget =
       !!targetOf &&
       [...new Set([...beforeAfterRows().map((r) => r.label), ...targetOf.keys()])].some((l) => Math.abs((beforeAfterRows().find((r) => r.label === l)?.proposed ?? 0) - (targetOf.get(l) ?? 0)) >= 0.05);
-    const crossBorderEvidence = exec2 && topics.crossBorder ? clientTopicFindings({ client, accounts, holdings, proposedHoldings, approved: proposedRecs, classifications: props.classifications ?? [] }).crossBorder.evidence : null;
+    const execFindings = exec2 && (topics.crossBorder || topics.manualValues) ? clientTopicFindings({ client, accounts, holdings, proposedHoldings, approved: proposedRecs, classifications: props.classifications ?? [] }) : null;
+    const crossBorderEvidence = topics.crossBorder ? execFindings?.crossBorder.evidence ?? null : null;
+    // Codex on 402e70b: a value of unknown source is said as unconfirmed, never as a manual valuation.
+    const manualEvidence = topics.manualValues ? execFindings?.manualValues.evidence ?? null : null;
     const scopeIds = execDesk ? new Set(execDesk.scope.accountIds) : null;
     const inExecScope = (h: { isLiability?: boolean; accountId: string }) => !h.isLiability && (!scopeIds || scopeIds.has(h.accountId));
     const execLegs = approvedRecs.filter((r) => !r.allocationStrategy && !isKeepCurrent(r));
@@ -968,7 +971,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
         if (liq.coverage === "unknown") execRisks.push("Whether the planned withdrawal is set aside in cash can't be checked.");
       }
       if (topics.crossBorder) execRisks.push(crossBorderEvidence === "present" ? EXEC_TOPIC_LINE.crossBorder : EXEC_TOPIC_LINE.crossBorderUnconfirmed);
-      if (topics.manualValues) execRisks.push(EXEC_TOPIC_LINE.manualValues);
+      if (topics.manualValues) execRisks.push(manualEvidence === "present" ? EXEC_TOPIC_LINE.manualValues : EXEC_TOPIC_LINE.manualValuesUnconfirmed);
       for (const r of liq?.reserves ?? []) if (r.state === "short") execRisks.push(`${r.accountName}'s cash after the proposed changes is ${whole(r.gap, r.currency)} below its ${whole(r.reserve, r.currency)} reserve.`);
     }
     // Codex on 881aa49: a reserve is for the withdrawal only in the part the advisor confirmed for it.

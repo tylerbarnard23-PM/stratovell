@@ -502,6 +502,18 @@ describe("Codex on 993e3a0", () => {
     expect(story).toContain("Values are statement and advisor-recorded values dated Nov 30, 2026 to Dec 10, 2026, not live prices; they may have changed since.");
   });
 
+  it("Codex on 402e70b: a value with no recorded source is said as unconfirmed, never as a manual or sponsor-reported valuation", async () => {
+    const { m, v2 } = await okaforV2();
+    const { EXEC_TOPIC_LINE } = await import("@/engines/pdfDocuments");
+    const s = json(v2);
+    const h = s.inputs.holdings.find((x) => x.id === VTI)!;
+    h.valuationSource = { ...h.valuationSource, kind: "mock" } as never;
+    const story = section(html(m, { ...s, fingerprint: m.snapshotFingerprint(s) }, "issued"), "your-proposal");
+    expect(story).not.toContain("Some values are manual or sponsor-reported valuations");
+    expect(story).toContain(EXEC_TOPIC_LINE.manualValuesUnconfirmed);
+    expect(EXEC_TOPIC_LINE.manualValuesUnconfirmed).toBe("Some values have no recorded source, so it isn't confirmed whether they are statement values or estimates; an estimate may not be what a holding would sell for.");
+  });
+
   it("risks: a value used without a recorded date stays undated, never given the holding's statement date", async () => {
     const { m, v2 } = await okaforV2();
     const story = section(html(m, approvedOn(m, v2, undefined), "issued"), "your-proposal");

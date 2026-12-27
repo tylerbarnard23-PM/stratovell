@@ -262,6 +262,9 @@ export const EXEC_TOPIC_LINE = {
   crossBorderUnconfirmed:
     "It isn't confirmed that every holding, account and the client's residence are within the reporting currency and country; if any are outside, exchange-rate movements and cross-border tax and reporting could affect them.",
   manualValues: "Some values are manual or sponsor-reported valuations rather than statement values, so they are estimates and may not be what a holding would sell for.",
+  /** Codex on 402e70b: the topic is kept because a value's source isn't recorded, not because one is a manual valuation. */
+  manualValuesUnconfirmed:
+    "Some values have no recorded source, so it isn't confirmed whether they are statement values or estimates; an estimate may not be what a holding would sell for.",
   taxLossHarvest: "Where a sale would realize a loss in a taxable account, or a loss could offset gains, discuss the timing of the sales with your tax adviser.",
 } as const;
 const TOPIC_TEXT_EXEC: typeof TOPIC_TEXT = {
