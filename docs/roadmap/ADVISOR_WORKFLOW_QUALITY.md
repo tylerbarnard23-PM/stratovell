@@ -450,3 +450,54 @@ calculation path. Its figures stay the shared desk's (`evaluateDesk`, draft view
   `claude-led-2026-12-27-preflight` and plugin 0.1.2 reads the result as before. The reason sentence is one constant
   (`WITHHELD_READINESS_REASON`) shown by the tool and by the share preview. (A client pinned to the old shape ignores
   the two new keys.)
+
+## 13. C4: executive client proposal (Part 3): contract impact note
+
+Written before implementation. Reviewed as an experienced advisor preparing for a client meeting, against the fictional
+Okafor version 2 client PDF from the RC run (18 pages: cover, Your Proposal over two pages, then 15 detail and appendix
+pages) and its 14-page advisor record.
+
+**Findings on the RC client PDF**
+
+- The meeting story is on Your Proposal (goal, allocation before and after, what changes, the strategy, why), but it
+  says nothing about the planned withdrawal, the reserve that funds it, the material risks and trade-offs, or how the
+  changes would be carried out.
+- Repetition: the asset-class split is printed four times (Your Proposal, Executive Summary, Current Portfolio,
+  Before / After). Executive Summary repeats Current Portfolio's net worth and liabilities and Data Sources' completeness.
+  Proposed Portfolio holds two counts and generic implementation considerations.
+- Unestablished firm facts: the Implementation plan states firm practice the advisor never recorded (written client
+  consent for each action, trade tickets through the custodian, cross-border review with tax counsel, reconciliation at
+  30, 60 and 90 days, an annual refresh). The three required library disclosures state that the firm has a Form ADV
+  Part 2A brochure and a Form CRS on adviserinfo.sec.gov, that it is compensated for advisory services, and that a
+  relationship begins only on a signed advisory agreement. Disclosures are library text, never edited by the advisor
+  (`currentDisclosure`), so these are the product's assertions, not the firm's.
+
+**Change (client PDF of versions approved from C4 on, and workspace drafts)**
+
+- `CLIENT_PROPOSAL` becomes `"executive-v2"`. `executive-v1` and no marker reprint byte for byte (sha pinned for both).
+  The advisor record is unchanged apart from what `executive` already gives it.
+- Your Proposal becomes the executive proposal: Your objectives (the reviewed brief's objectives, time horizon,
+  liquidity, income, risk, tax sensitivity and restrictions), the allocation now, recommended and, where one approved
+  strategy covers the scope, its target, What changes, Why, then three new sections from the version's own figures:
+  Liquidity (the reviewed withdrawal; each in-scope reserve, held or short after the proposal; set aside in full, in
+  part or not at all), Risks, trade-offs and uncertainties (market direction of the change, largest holding before and
+  after, cost basis and tax, value dates, unvalued holdings, an unfunded withdrawal), and Implementation (the approved
+  groups in order with their account, what to confirm before trading, and that no trade has been placed).
+- Left out of the v2 client PDF as repetition: Executive Summary and Proposed Portfolio; the Implementation plan list on
+  Tax Considerations. Everything else (detail, exposure, risk, tax, data, valuation, assumptions, disclosures,
+  appendices) stays as supporting information.
+- Disclosures: v2 prints firm-neutral wording for `fees_expenses`, `conflicts_of_interest` and `not_an_offer`. The
+  topic and the required flag stay; no regulatory document, compensation model or agreement is asserted. The library
+  text and every frozen version's disclosures are unchanged, so `snapshotStatus` doesn't report a change.
+
+**Contract impact** (docs/CONTRACT_IMPACT_CHECKLIST.md)
+
+| Area | Impact |
+|---|---|
+| Calculations | **N/A.** New sections read the version's desk (`snapshotDesk`: reserves after the approved actions, unvalued holdings), the shared before/after slices, `dataCompleteness` and the reviewed liquidity answer through the same `reviewedNeed` the liquidity plan uses. No new figure is estimated. |
+| Persisted state | **Affected (marker value only).** `clientProposal` accepts `"executive-v1" | "executive-v2"`; no new field; `STORE_VERSION` 13. |
+| Backups | **Affected.** The strict v13 schema accepts both values. Rollback cost: a backup holding a v2 version is refused by 5f2e2cc and by main (`Invalid literal`), as a v1 backup already is on main; nothing changes. |
+| Historical versions | **Protected.** v1 and unmarked versions reprint byte for byte; their fingerprints and `snapshotStatus` are unchanged. |
+| Final-PDF route | **Affected.** Drafts render v2; a version renders its frozen marker. The route's readiness gates are unchanged. |
+| Copilot and connector | **N/A.** No tool, share projection or `TOOLS_VERSION` change. |
+| Privacy | **N/A.** The client PDF prints no new private field: the liquidity text is the reviewed answer the brief already prints; the advisor's funding note (`workingDraft.liquidity.assumptions`) is never in a version or a document. |
