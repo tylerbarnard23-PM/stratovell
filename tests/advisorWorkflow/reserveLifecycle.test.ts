@@ -34,14 +34,15 @@ const cashOf = (accountId: string) => store(m).holdings.find((h) => h.accountId 
 const own = (accountId: string, reserve: number) => store(m).setAccountFunding(accountId, { cashHoldingId: cashOf(accountId).id, reserve, reserveCurrency: "USD" });
 const reserveOf = (accountId: string) => store(m).accounts.find((a) => a.id === accountId)!.funding?.reserve;
 const confirm = (accountId: string, reserve: number, assumptions?: string) => expect(store(m).confirmLiquidityReserve({ accountId, reserve, assumptions })).toEqual({ ok: true });
-const status = () => m.liquidityConfirmation(store(m).client, store(m).accounts, store(m).workingDraft, store(m).holdings);
+// The app reads every alternative too: they share each account's reserve (Codex on caccd3f).
+const status = () => m.liquidityConfirmation(store(m).client, store(m).accounts, store(m).workingDraft, store(m).holdings, store(m).alternatives);
 function desk() {
   const s = store(m);
   return m.evaluateDesk({ holdings: m.normalizeHoldings(s.holdings, s.fxRates, "USD"), accounts: s.accounts, recommendations: s.recommendations, draft: s.workingDraft, fx: { reportingCurrency: "USD", rates: s.fxRates }, view: "draft" });
 }
 function plan() {
   const s = store(m);
-  return m.liquidityPlan({ client: s.client, accounts: s.accounts, holdings: s.holdings, draft: s.workingDraft, fxRates: s.fxRates, desk: desk() });
+  return m.liquidityPlan({ client: s.client, accounts: s.accounts, holdings: s.holdings, draft: s.workingDraft, others: s.alternatives, fxRates: s.fxRates, desk: desk() });
 }
 const review = () => m.liquidityReview(plan(), desk(), store(m).workingDraft);
 
@@ -204,6 +205,79 @@ describe("C2 item 5: the reserve lifecycle never erases the advisor's own reserv
     store(m).setActiveDraft(first);
     expect(store(m).workingDraft.liquidity).toBeUndefined();
     expect(status()).toBe("unconfirmed");
+  });
+
+  // Codex on 8778a70 (P2): the cleared alternative's next confirmation replaces the withdrawal's part of the shared
+  // reserve; it never treats it as the advisor's own and adds to it, however often the advisor switches.
+  it("re-confirming in a cleared alternative replaces the withdrawal's share of the reserve; the advisor's own stays", () => {
+    own(IRA, 20_000);
+    withdrawal(50_000);
+    confirm(IRA, 50_000);
+    const first = store(m).workingDraft.id;
+    store(m).duplicateDraft("Alternative B");
+    const second = store(m).workingDraft.id;
+    confirm(IRA, 40_000);
+    expect(reserveOf(IRA)).toBe(60_000);
+    store(m).setActiveDraft(first);
+    expect(store(m).workingDraft.liquidity).toBeUndefined();
+    confirm(IRA, 50_000);
+    expect(reserveOf(IRA)).toBe(70_000);
+    store(m).setActiveDraft(second);
+    expect(store(m).workingDraft.liquidity).toBeUndefined();
+    confirm(IRA, 40_000);
+    expect(reserveOf(IRA)).toBe(60_000);
+    store(m).setActiveDraft(first);
+    confirm(IRA, 50_000);
+    expect(reserveOf(IRA)).toBe(70_000);
+    // Released from this alternative, only the withdrawal's part comes off: the advisor's $20,000 stays.
+    withdrawal(null);
+    expect(store(m).releaseLiquidityReserve({ keep: false })).toEqual({ ok: true });
+    expect(reserveOf(IRA)).toBe(20_000);
+  });
+
+  it("a reserve another alternative confirmed is still found as left over in a cleared one, and released once", () => {
+    // Codex on caccd3f: B's confirmation cleared A's; with the withdrawal removed, A must still see the $40,000 left over.
+    own(IRA, 20_000);
+    withdrawal(50_000);
+    confirm(IRA, 50_000);
+    const first = store(m).workingDraft.id;
+    store(m).duplicateDraft("Alternative B");
+    const second = store(m).workingDraft.id;
+    confirm(IRA, 40_000);
+    expect(reserveOf(IRA)).toBe(60_000);
+    store(m).setActiveDraft(first);
+    expect(store(m).workingDraft.liquidity).toBeUndefined();
+    withdrawal(null);
+    expect(status()).toBe("left_over");
+    expect(plan()).toMatchObject({ status: "none", leftOver: { accountId: IRA, reserve: 40_000, held: 40_000 } });
+    expect(review().steps.length).toBeGreaterThan(0);
+    expect(store(m).releaseLiquidityReserve({ keep: false })).toEqual({ ok: true });
+    expect(reserveOf(IRA)).toBe(20_000);
+    expect(store(m).alternatives.some((d) => d.liquidity)).toBe(false);
+    expect(status()).toBe("not_needed");
+    // Released once: B no longer holds it, and releasing again takes nothing more off the advisor's own $20,000.
+    store(m).setActiveDraft(second);
+    expect(status()).toBe("not_needed");
+    expect(store(m).releaseLiquidityReserve({ keep: false })).toMatchObject({ ok: false });
+    expect(reserveOf(IRA)).toBe(20_000);
+  });
+
+  it("a reserve left over is still offered for release when the moved withdrawal's currency has no rate", () => {
+    // Codex on c7d62ee: releasing the recorded amount from its account needs no exchange rate, so the missing GBP->USD
+    // rate must not hide the release or keep choice while the reserve stays enforced.
+    own(IRA, 20_000);
+    withdrawal(50_000);
+    confirm(IRA, 50_000);
+    store(m).setDiscoveryAnswer("liquidity", { need: "planned", amount: 40_000, currency: "GBP", timing: "over_3_years" });
+    store(m).recordDiscoveryReview();
+    expect(status()).toBe("left_over");
+    const p = plan();
+    expect(p).toMatchObject({ status: "unusable", leftOver: { accountId: IRA, reserve: 50_000, held: 50_000 } });
+    expect(m.liquidityMessage(p)).toContain("$50,000 kept in");
+    expect(review().steps.map((s) => s.button)).toContain("Release or keep");
+    expect(store(m).releaseLiquidityReserve({ keep: false })).toEqual({ ok: true });
+    expect(reserveOf(IRA)).toBe(20_000);
+    expect(status()).toBe("not_needed");
   });
 
   it("an unreviewed edit to the withdrawal answer releases nothing", () => {

@@ -186,7 +186,7 @@ export const FIRM_NEUTRAL_BODY: Readonly<Record<string, string>> = {
   fees_expenses:
     "Advisory fees, fund expenses, transaction costs and other charges reduce investment returns and are not deducted from the values shown in this proposal. Ask [Firm] for a description of its fees and how they are charged, including any disclosure documents it is required to provide.",
   conflicts_of_interest:
-    "Where [Firm] or its representatives are compensated for advice, that compensation creates conflicts of interest, including an incentive to recommend placing more assets under [Firm]'s management. Ask [Firm] how it is compensated, what conflicts it has and how it addresses them.",
+    "Where [Firm] or its representatives are compensated for advice, that compensation creates conflicts of interest, including an incentive to recommend placing more assets under the firm's management. Ask [Firm] how it is compensated, what conflicts it has and how it addresses them.",
   not_an_offer:
     "This proposal is provided for discussion only. It is not an offer to buy or sell any security and is not an advisory agreement: the terms of any advisory relationship with [Firm] are those of the agreement between you and [Firm].",
 };

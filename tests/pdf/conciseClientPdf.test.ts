@@ -770,9 +770,13 @@ describe("C4: executive-v2's Contents names exactly what it leaves out, and what
     const html = markup(m, approveNow(m), "issued");
     const t = textOf(html);
     expect(inc.topics.every((x) => x.included)).toBe(true);
-    for (const topic of inc.topics) for (const line of [...topic.omits, ...topic.keeps]) expect(t, `${topic.key}: ${line}`).toContain(line);
+    // C4 review: a topic kept because something isn't confirmed prints the unconfirmed line in Your Proposal's risks.
+    const unconfirmed = /isn't|no holdings/.test(inc.topics.find((x) => x.key === "crossBorder")!.reason);
+    const crossBorderLine = unconfirmed ? m.EXEC_TOPIC_LINE.crossBorderUnconfirmed : m.EXEC_TOPIC_LINE.crossBorder;
+    for (const topic of inc.topics)
+      for (const line of [...topic.omits, ...topic.keeps].map((l) => (l === m.EXEC_TOPIC_LINE.crossBorder ? crossBorderLine : l))) expect(t, `${topic.key}: ${line}`).toContain(line);
     const story = textOf(html.slice(html.indexOf('data-section="your-proposal"')));
-    expect(story.indexOf(m.EXEC_TOPIC_LINE.crossBorder)).toBeGreaterThan(story.indexOf("Risks, trade-offs and uncertainties"));
+    expect(story.indexOf(crossBorderLine)).toBeGreaterThan(story.indexOf("Risks, trade-offs and uncertainties"));
     expect(story.indexOf(m.EXEC_TOPIC_LINE.taxLossHarvest)).toBeGreaterThan(story.indexOf("Implementation"));
   });
 });

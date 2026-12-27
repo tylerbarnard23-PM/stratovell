@@ -100,9 +100,11 @@ async function decide(m: L, decision: typeof V1) {
 }
 
 /** Okafor version 1 from Claude's first draft, then version 2 from its revised draft after the withdrawal changed. */
-async function okaforV2(): Promise<{ m: L; v1: ApprovedSnapshot; v2: ApprovedSnapshot }> {
+async function okaforV2(o: { targets?: Record<string, number>; residence?: string } = {}): Promise<{ m: L; v1: ApprovedSnapshot; v2: ApprovedSnapshot }> {
   const m = await load();
   okafor(m);
+  if (o.residence) store(m).setClient({ countryOfResidence: o.residence });
+  for (const [c, pct] of Object.entries(o.targets ?? {})) store(m).setDraftTarget(c as never, pct);
   await decide(m, V1);
   const a = store(m).approveVersion("Fictional approval: version 1.");
   if (!a.ok) throw new Error(a.failing.join("; "));
@@ -195,13 +197,39 @@ describe("C4: version 2's executive client proposal (Your Proposal)", () => {
     expect(story).toContain("Tax sensitivity: High");
   });
 
-  it("shows the allocation now, recommended and the approved strategy's target", async () => {
+  it("shows the allocation now and recommended; with no target recorded there is no Target column", async () => {
     const { m, v2 } = await okaforV2();
     const story = section(html(m, v2, "issued"), "your-proposal");
+    expect(story).toMatch(/Your allocation now and recommended Asset class Now Recommended Equity/);
+    expect(story).not.toMatch(/Recommended Target/);
+    expect(story).not.toContain("differs from the target mix");
+  });
+
+  it("the Target column is the advisor's recorded target, not the strategy's weights, and a difference is said", async () => {
+    // The advisor's 60 / 35 / 5 target; the approved strategy proposes 71 / 26 / 3.
+    const { m, v2 } = await okaforV2({ targets: { equity: 60, fixed_income: 35, cash: 5 } });
+    expect(v2.alternative.targets).toEqual({ equity: 60, fixed_income: 35, cash: 5 });
+    const story = section(html(m, v2, "issued"), "your-proposal");
     expect(story).toMatch(/Your allocation now and recommended Asset class Now Recommended Target/);
-    expect(story).toMatch(/Equity \d+\.\d% \d+\.\d% 71\.0%/);
-    expect(story).toMatch(/Fixed Income \d+\.\d% \d+\.\d% 26\.0%/);
-    expect(story).toMatch(/Cash & Equivalents \d+\.\d% \d+\.\d% 3\.0%/);
+    expect(story).toMatch(/Equity \d+\.\d% \d+\.\d% 60\.0%/);
+    expect(story).toMatch(/Fixed Income \d+\.\d% \d+\.\d% 35\.0%/);
+    expect(story).toMatch(/Cash & Equivalents \d+\.\d% \d+\.\d% 5\.0%/);
+    const table = story.slice(story.indexOf("Your allocation now and recommended"), story.indexOf("What changes"));
+    // Recommended is what the approved actions reach; the strategy's 71 / 26 / 3 is not printed as a target.
+    expect(table).toContain("Equity 87.2% 70.5% 60.0% Fixed Income 10.0% 26.0% 35.0% Cash & Equivalents 2.8% 3.5% 5.0%");
+    expect(table).not.toContain("71.0%");
+    expect(story).toContain("The recommended mix differs from the target mix.");
+  });
+
+  it("What changes uses whole currency units like the rest of the summary, and the strategy adds no pointer back to the table", async () => {
+    const { m, v2 } = await okaforV2();
+    const story = section(html(m, v2, "issued"), "your-proposal");
+    const changes = story.slice(story.indexOf("What changes"), story.indexOf("stay"));
+    expect(changes).toMatch(/: from \$[\d,]+ to \$[\d,]+\./);
+    expect(changes).not.toMatch(/\.\d\d /);
+    // The allocation table is just above: "reach the proposed mix" and "set out under Advisor Recommendations" repeat it.
+    expect(story).not.toContain("The approved actions reach the proposed mix.");
+    expect(story).not.toContain("set out under Advisor Recommendations");
   });
 
   it("orders the core sections: objectives, allocation, changes, why, liquidity, risks, implementation", async () => {
@@ -220,6 +248,7 @@ describe("C4: version 2's executive client proposal (Your Proposal)", () => {
     const { m, v2 } = await okaforV2();
     const story = section(html(m, v2, "issued"), "your-proposal");
     expect(story).toContain("Planned withdrawal: USD 150,000, within 1 year.");
+    expect(story).not.toContain("Planned withdrawal: Planned withdrawal");
     expect(story).toMatch(/Okafor Joint Brokerage keeps \$90,000 in cash for it; after the proposed changes its eligible cash is \$121,400\./);
     expect(story).toContain("$90,000 of the $150,000 withdrawal is set aside in the accounts this proposal covers; the other $60,000 isn't set aside in them, so how it is funded is still to be agreed.");
     expect(story).not.toMatch(/withdrawal is (fully )?funded/i);
@@ -233,6 +262,57 @@ describe("C4: version 2's executive client proposal (Your Proposal)", () => {
     expect(story).toContain("Cost basis is recorded for 0 of 8 holdings, so the gains or losses on the proposed sales, and any tax on them, aren't estimated. This proposal includes no tax analysis.");
     expect(story).toContain("Values are statement and advisor-recorded values dated Nov 30, 2026, not live prices; they may have changed since.");
     expect(story).toContain("$60,000 of the planned withdrawal isn't set aside in cash in the accounts this proposal covers.");
+  });
+
+  it("risks: a currency or country that isn't confirmed is said as unconfirmed, never as holdings outside the reporting currency", async () => {
+    // Every Okafor holding is USD in a US account, but no security record confirms it: kept as unknown, not as present.
+    const { m, v2 } = await okaforV2();
+    const story = section(html(m, v2, "issued"), "your-proposal");
+    expect(story).not.toContain("Some holdings or accounts are outside the reporting currency or country");
+    expect(story).toContain("It isn't confirmed that every holding, account and the client's residence are within the reporting currency and country; if any are outside, exchange-rate movements and cross-border tax and reporting could affect them.");
+  });
+
+  // Older layouts are held by the frozen-hash tests (V1_MARKER, NO_MARKER); both versions here are executive-v2.
+  it("print: an executive-v2 client document reserves no box padding the hidden footer would use; the record keeps its", async () => {
+    const { m, v2 } = await okaforV2();
+    const rule = "@media print { .pdf-page { padding-bottom: 0; } }";
+    expect(html(m, v2, "issued")).toContain(rule);
+    expect(html(m, v2, "advisor_record")).not.toContain(rule);
+  });
+
+  it("closes with one line naming the accounts and the figures' version, not two", async () => {
+    const { m, v2 } = await okaforV2();
+    const story = section(html(m, v2, "issued"), "your-proposal");
+    expect(story).toContain("Covers Okafor Joint Brokerage; figures from approved version 2, in USD.");
+    expect(story).not.toContain("The pages that follow show the detail behind them.");
+    expect(story).not.toContain("This proposal covers");
+  });
+
+  it("objectives: constraints the client said are none take one line, not one line each", async () => {
+    const { m, v2 } = await okaforV2();
+    const story = section(html(m, v2, "issued"), "your-proposal");
+    const objectives = story.slice(story.indexOf("Your objectives"), story.indexOf("Your allocation now and recommended"));
+    expect(objectives).not.toMatch(/Securities to retain: None|Restricted investments: None|Other constraints: None/);
+    expect(objectives).toMatch(/(Securities to retain|Restricted investments|Other constraints)[^:]*: none\./);
+  });
+
+  it("risks: a client resident outside the reporting country keeps the cross-border line as stated", async () => {
+    const { m, v2 } = await okaforV2({ residence: "CA" });
+    const story = section(html(m, v2, "issued"), "your-proposal");
+    expect(story).toContain("Some holdings or accounts are outside the reporting currency or country");
+    expect(story).not.toContain("It isn't confirmed that every holding");
+  });
+
+  it("why: each approved group's reason once, by account, without repeating the trades listed under Implementation", async () => {
+    const { m, v2 } = await okaforV2();
+    const story = section(html(m, v2, "issued"), "your-proposal");
+    const why = story.slice(story.indexOf("Why"), story.indexOf("Liquidity Planned withdrawal"));
+    expect(why).toMatch(new RegExp(`Okafor Joint Brokerage ?: ${G1_WHY.replace(/[.]/g, "\\.")}`));
+    expect(why).toMatch(new RegExp(`Okafor Joint Brokerage ?: ${G2_WHY.replace(/[.]/g, "\\.")}`));
+    // A single trade keeps its own title; a group's trades are named once, under Implementation.
+    expect(why).toMatch(/Reduce Vanguard Total Stock Market ETF by USD 25,000 ?: Trim the total market fund/);
+    expect(why).not.toContain("Reduce Apple Inc. by");
+    expect(story.indexOf("Reduce Apple Inc. by")).toBeGreaterThan(story.indexOf("Implementation"));
   });
 
   it("implementation: the approved groups in order with their account, what to confirm first, and that no trade has been placed", async () => {
@@ -267,6 +347,9 @@ describe("C4: repetition and unestablished firm facts are left out of the v2 cli
     expect(t).not.toMatch(/adviserinfo\.sec\.gov|described in its Form ADV|compensated for advisory services, which creates|begins only when both parties have signed/);
     expect(t).toContain(`Ask ${FIRM} for a description of its fees and how they are charged`);
     expect(t).toContain(`Where ${FIRM} or its representatives are compensated for advice, that compensation creates conflicts of interest`);
+    // A firm name ending in "s" never gets "s's": the firm is "the firm" in the possessive.
+    expect(t).toContain("an incentive to recommend placing more assets under the firm's management");
+    expect(t).not.toContain(`${FIRM}'s`);
     expect(t).toContain(`the terms of any advisory relationship with ${FIRM} are those of the agreement between you and ${FIRM}`);
   });
 

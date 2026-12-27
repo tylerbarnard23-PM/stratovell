@@ -211,12 +211,13 @@ describe("PR 7c: the advisor record prints Claude's reasoning and the exposure",
 });
 
 describe("PR 7c: the client PDF states the strategy in plain language", () => {
-  it("the approved headline and rationale, and that the approved actions reach the proposed mix, without naming Claude", async () => {
+  it("the approved headline and rationale, without naming Claude; a mix the actions reach isn't restated under the allocation table", async () => {
     const { m, v } = await approvedVersion();
     const markup = html(m, v, "issued");
     const story = section(markup, "your-proposal")!;
     expect(story).toMatch(/The strategy Hold the planned withdrawal in cash: The client plans a withdrawal within a year/);
-    expect(story).toMatch(/The approved actions reach the proposed mix\./);
+    // C4 (executive-v2): the allocation table above shows the mix reached, so only a shortfall is said (next test).
+    expect(story).not.toMatch(/The approved actions reach the proposed mix\./);
     // The strategy is stated once, under The strategy, not again as a reason.
     expect(story.match(/Hold the planned withdrawal in cash/g)).toHaveLength(1);
     expect(textOf(markup)).not.toMatch(/Claude/);

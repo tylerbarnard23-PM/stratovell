@@ -352,6 +352,8 @@ export function snapshotTemplateProps(
     // ADVISOR_WORKFLOW_QUALITY.md PR 5: only a version approved with the marker gets the executive layout, with the
     // required count it froze; an older one reprints as approved.
     ...(i.clientProposal ? { clientProposal: i.clientProposal, requiredDiscovery: i.requiredDiscovery } : {}),
+    // C4 review: an executive-v2 version's Target column is the advisor's targets it was approved with.
+    ...(i.clientProposal === "executive-v2" ? { allocationTargets: s.alternative.targets } : {}),
     // A version approved before investments were kept at zero or more is shown as it was approved.
     ...(approvedBeforeZeroFloor(s) ? { evaluator: { allowBelowZero: true } } : {}),
     variant: opts.variant,

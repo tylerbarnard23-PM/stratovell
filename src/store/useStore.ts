@@ -42,7 +42,7 @@ import { DEFAULT_PROPOSAL_SECTIONS } from "@/engines/proposalEngine";
 import { confirmStaleRates } from "@/engines/fxPolicy";
 import { fxClock } from "@/engines/fxClock";
 import { cashBasisCurrency, fundingProblem, markRemovedLinks } from "@/engines/recommendationLinks";
-import { liquidityConfirmation, withdrawalPart } from "@/engines/liquidityPlan";
+import { leftOverConfirmation, liquidityConfirmation, withdrawalPart } from "@/engines/liquidityPlan";
 import { contextMismatch, type AgentContext } from "@/copilot/context";
 import { forReadiness } from "@/engines/importCompleteness";
 import { migrateRecommendationCurrency, withApprovalRule } from "@/engines/recommendationAmounts";
@@ -1304,7 +1304,10 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
         // Correction C2: the account's reserve is its own plus the withdrawal's. Only the withdrawal's earlier part is
         // replaced, here or on the account it moves from; the advisor's own reserve is kept.
         const prior = s.workingDraft.liquidity;
-        const own = Math.max(0, account.funding.reserve - (prior?.accountId === accountId ? withdrawalPart(account, prior) : 0));
+        // Codex on 8778a70: alternatives share the account's reserve. A cleared alternative has no confirmation of its
+        // own, but one still held on this account by any draft records the withdrawal's part of it: that part is replaced.
+        const holder = prior?.accountId === accountId ? prior : [s.workingDraft, ...s.alternatives].map((d) => d.liquidity).find((c) => c?.accountId === accountId);
+        const own = Math.max(0, account.funding.reserve - withdrawalPart(account, holder));
         if (own > 0.005 && account.funding.reserveCurrency !== currency)
           return { ok: false, reason: `${account.name}'s own reserve is in ${account.funding.reserveCurrency}, not ${currency}. Change it under Funding first.` };
         if (prior && prior.accountId !== accountId) {
@@ -1324,8 +1327,10 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
       },
       releaseLiquidityReserve: ({ keep }) => {
         const s = get();
-        const c = s.workingDraft.liquidity;
-        if (!c || liquidityConfirmation(s.client, s.accounts, s.workingDraft, s.holdings) !== "left_over")
+        // Codex on caccd3f: the left-over reserve may be recorded by another alternative, whose confirmation on this account
+        // cleared the active one's. It is released once: every draft's confirmation on the account is cleared below.
+        const c = leftOverConfirmation(s.workingDraft, s.alternatives);
+        if (!c || liquidityConfirmation(s.client, s.accounts, s.workingDraft, s.holdings, s.alternatives) !== "left_over")
           return { ok: false, reason: "No confirmed reserve is left over from a withdrawal no longer planned. Change the reserve under Planned withdrawal instead." };
         const account = s.accounts.find((a) => a.id === c.accountId);
         const part = withdrawalPart(account, c);

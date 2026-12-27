@@ -80,6 +80,7 @@ function Inner() {
       clientWording={CLIENT_WORDING}
       clientProposal={CLIENT_PROPOSAL}
       requiredDiscovery={requiredDiscovery}
+      allocationTargets={workingDraft.targets}
       classifications={classifications}
       now={now.toISOString()}
       variant={variant}
