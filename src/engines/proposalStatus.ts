@@ -2,6 +2,9 @@
 // the share's confirmed state on the server, this browser's waiting update, the recommendations' approval and the
 // approved versions. Every surface (the Proposal header, the stage rail, Home and the next step) reads it from here.
 
+import type { Recommendation } from "@/domain/types";
+import { countsText, proposalCounts } from "./recommendationGroups";
+
 export const PROPOSAL_STATUSES = [
   "Not started",
   "Awaiting Claude",
@@ -53,6 +56,12 @@ export interface ProposalFacts {
   pending: number;
   /** Recommendations the advisor approved for the proposal. */
   approved: number;
+  /**
+   * ADVISOR_WORKFLOW_QUALITY.md PR 4: what `pending` and `approved` hold, as the advisor reads them ("1 allocation
+   * strategy and 9 trades in 4 groups"). Absent from facts built elsewhere; the plain count is then used.
+   */
+  pendingText?: string;
+  approvedText?: string;
   /** Final polish P2: approved, but not shown in the client proposal (never counted as approved for the PDF). */
   approvedHidden: number;
   /** Final polish P2: the server confirmed Claude retrieved the update it has now (never assumed from sharing). */
@@ -154,6 +163,12 @@ export interface FactsInput {
   latest: ProposalFacts["latest"];
 }
 
+/**
+ * The records as the counts read them. Callers pass the store's recommendations; the counts read only a record's
+ * allocation strategy and trade-group fields and its Keep current shape, each absent on a record without them.
+ */
+const asRecords = (recs: FactsInput["recommendations"]) => recs as unknown as Recommendation[];
+
 /** The proposal's facts from what the workspace and the share already hold. Nothing new is stored. */
 export function proposalFactsOf(i: FactsInput): ProposalFacts {
   const members = new Set(i.memberIds);
@@ -180,6 +195,8 @@ export function proposalFactsOf(i: FactsInput): ProposalFacts {
     draftReturned: proposalBack && !added,
     pending: recs.filter((r) => !r.approvedByAdvisor && r.status !== "excluded").length,
     approved: recs.filter((r) => r.approvedByAdvisor && r.includeInPdf).length,
+    pendingText: countsText(proposalCounts(asRecords(recs.filter((r) => !r.approvedByAdvisor && r.status !== "excluded")))),
+    approvedText: countsText(proposalCounts(asRecords(recs.filter((r) => r.approvedByAdvisor && r.includeInPdf)))),
     approvedHidden: recs.filter((r) => r.approvedByAdvisor && !r.includeInPdf && r.status !== "excluded").length,
     retrieved: !!s && s.retrieved?.revision === s.revision,
     approvedStale,

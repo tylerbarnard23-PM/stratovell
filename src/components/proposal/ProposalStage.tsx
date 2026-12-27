@@ -308,10 +308,16 @@ function Inner() {
               <div>
                 <dt className="text-[12px] text-ink-500">Approved for the PDF</dt>
                 <dd className="font-serif text-[22px] text-ink-900 tabular" data-testid="approved-count">{proposal.approved}</dd>
+                {proposal.approved > 0 && proposal.approvedText && (
+                  <dd className="text-[12px] text-ink-600" data-testid="approved-kinds">{proposal.approvedText}</dd>
+                )}
               </div>
               <div>
                 <dt className="text-[12px] text-ink-500">Waiting for your approval</dt>
                 <dd className="font-serif text-[22px] text-ink-900 tabular" data-testid="pending-count">{proposal.pending}</dd>
+                {proposal.pending > 0 && proposal.pendingText && (
+                  <dd className="text-[12px] text-ink-600" data-testid="pending-kinds">{proposal.pendingText}</dd>
+                )}
               </div>
               {proposal.approvedHidden > 0 && (
                 <div>

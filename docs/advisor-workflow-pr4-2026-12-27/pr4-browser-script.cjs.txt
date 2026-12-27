@@ -1,0 +1,57 @@
+// PR 4 browser check: restore the fictional Okafor backup (version 1 + Claude's later decision unapproved in the
+// proposal), open Proposal > Review and compare, and read the comparison, outline, checks, group effects and counts.
+const { chromium, devices } = require("playwright");
+const fs = require("node:fs"), path = require("node:path");
+const [O, BACKUP, OUT, MODE, LABEL] = process.argv.slice(2);
+fs.mkdirSync(OUT, { recursive: true });
+const R = { mode: MODE, label: LABEL, checks: [], errors: [], text: {} };
+const sq = (t) => String(t ?? "").replace(/\s+/g, " ").trim();
+const check = (id, pass, detail) => { R.checks.push({ id, pass: !!pass, detail }); console.log(`[${LABEL} ${MODE}] ${pass ? "PASS" : "FAIL"} ${id} ${JSON.stringify(detail ?? "").slice(0, 300)}`); };
+(async () => {
+  const browser = await chromium.launch();
+  const ctx = await browser.newContext(MODE === "phone" ? { ...devices["iPhone 13"] } : { viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage(); page.setDefaultTimeout(30000);
+  page.on("pageerror", (e) => R.errors.push(String(e.message).slice(0, 300)));
+  await page.goto(O + "/clients", { waitUntil: "networkidle" }); await page.waitForTimeout(800);
+  await page.setInputFiles("[data-testid=clients-restore-file]", BACKUP); await page.waitForTimeout(1500);
+  await page.getByTestId("restore-confirm").click(); await page.waitForTimeout(1500);
+  await page.goto(O + "/clients", { waitUntil: "networkidle" }); await page.waitForTimeout(800);
+  await page.locator("[data-testid=client-open]:visible").first().click(); await page.waitForTimeout(1200);
+  await page.goto(O + "/engagement/proposal?step=review", { waitUntil: "networkidle" }); await page.waitForTimeout(1800);
+  const t = async (id) => sq(await page.locator(`[data-testid=${id}]`).first().innerText().catch(() => ""));
+  const all = async (id) => Promise.all((await page.locator(`[data-testid=${id}]`).all()).map(async (l) => sq(await l.innerText())));
+  R.text.views = await t("rec-views");
+  R.text.approvedNow = await t("kom-approved-now");
+  R.text.compare = await t("kom-compare");
+  R.text.outline = await t("proposal-outline");
+  R.text.checks = await t("review-checks");
+  R.text.groupAlone = await all("group-before-after");
+  R.text.papers = await all("group-paper");
+  R.text.groupInProposal = await all("group-in-proposal");
+  R.text.groupEvidence = await all("trade-group-evidence");
+  R.text.groupEvidenceRef = await all("trade-group-evidence-ref");
+  R.text.strategyEvidence = await all("strategy-evidence");
+  R.text.pendingKinds = await t("pending-kinds");
+  R.text.groups = (await page.locator("[data-testid=trade-group]").count());
+  await page.screenshot({ path: path.join(OUT, `${LABEL}-${MODE}-review.png`), fullPage: true });
+  for (const [id, n] of [["keep-or-move", "compare"], ["proposal-outline", "outline"], ["review-checks", "checks"]]) {
+    const l = page.locator(`[data-testid=${id}]`).first();
+    if (await l.count()) { await l.scrollIntoViewIfNeeded(); await l.screenshot({ path: path.join(OUT, `${LABEL}-${MODE}-${n}.png`) }); }
+  }
+  const g = page.locator("[data-testid=trade-group]").nth(1);
+  if (await g.count()) { await g.scrollIntoViewIfNeeded(); await g.screenshot({ path: path.join(OUT, `${LABEL}-${MODE}-group2.png`) }); }
+  const ap = page.locator("[data-testid=proposal-approve]").first();
+  if (await ap.count()) { await ap.scrollIntoViewIfNeeded(); await ap.screenshot({ path: path.join(OUT, `${LABEL}-${MODE}-approve.png`) }); }
+  if (LABEL === "after") {
+    check("one compact current / target / proposed table", /Asset class Current Target Proposed \(calculated\)/.test(R.text.compare), R.text.compare);
+    check("each group's standalone effect starts from the recorded holdings", R.text.papers.length === R.text.groups && R.text.papers.every((x) => /This group alone \(from the recorded holdings\)/.test(x) && /In this proposal \(with the other groups\)/.test(x)) && new Set(R.text.groupAlone.map((x) => x.split(" ")[1])).size === 1, { alone: R.text.groupAlone, paper0: (R.text.papers[0] ?? "").slice(0, 260) });
+    check("with other groups in the proposal, the cumulative effect is a separate, labelled row", R.text.groups < 2 || R.text.groupInProposal.length >= 1, R.text.groupInProposal.slice(0, 2));
+    check("the strategy's client evidence is quoted once", R.text.strategyEvidence.length + R.text.groupEvidence.length === 1 && R.text.groupEvidenceRef.length === R.text.groups - R.text.groupEvidence.length, { strategy: R.text.strategyEvidence.length, inGroup: R.text.groupEvidence.length, refs: R.text.groupEvidenceRef.length });
+    check("the outline lists the groups by account", R.text.groups < 2 || /Trade group 1:/.test(R.text.outline), R.text.outline.slice(0, 200));
+    check("restrictions, tax facts and largest holding in one place", /Restrictions:/.test(R.text.checks) && /Tax facts not recorded:/.test(R.text.checks) && /Largest holding:/.test(R.text.checks), R.text.checks.slice(0, 300));
+    check("counts name strategies and trades", !/\d+ recommendations? in “/.test(R.text.views) && /allocation strateg|trade/.test(R.text.views + R.text.approvedNow + R.text.pendingKinds), { views: R.text.views.slice(0, 160), pending: R.text.pendingKinds });
+    check("no page errors", R.errors.length === 0, R.errors);
+  }
+  fs.writeFileSync(path.join(OUT, `${LABEL}-${MODE}.json`), JSON.stringify(R, null, 2));
+  await browser.close();
+})().catch((e) => { console.error(e); process.exit(1); });

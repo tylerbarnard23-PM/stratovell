@@ -96,3 +96,28 @@ New household from statement upload, and an existing household with issued versi
 and phone: the 60/35/5 scenario, the unresolved $250,000 withdrawal, a revised liquidity scenario, Microsoft Keep,
 an unsuccessful Claude submission, its correction, approval, both documents and Stop sharing. Clicks, repeat visits and
 recovery steps are measured; failures and limitations are recorded as found, and test facts are never changed to pass.
+
+## 6. PR 4 rulings (implemented)
+
+- **Standalone and cumulative effects.** `groupPaper` now returns `alone` (the recorded holdings with no other action,
+  plus this group) next to `mix` (the proposal without and with the group). The card labels them "This group alone
+  (from the recorded holdings)" and "In this proposal (with the other groups)"; the second row appears only when the
+  other groups move the starting point. Both come from `evaluateSelection`; nothing new is calculated. Root cause of the
+  reported defect: the old "This group alone" row was `mix`, so it started from the proposal with every other group.
+- **Compact comparison.** The Keep or move panel opens with one table (Current, Target, Proposed (calculated)) from the
+  same desk evaluation as its two sides; the sides keep their actions, distance, cash and funding lines. The approval
+  dialog still shows the same rows and rounding (parity test kept, now read from the table).
+- **Counts.** `proposalCounts` / `countsText` count an allocation strategy as a decision, trades with their groups,
+  other recommendations and Keep current separately ("1 allocation strategy and 6 trades in 2 groups"). Used by Approved
+  now, the view line, the approve step, Deliver's waiting note and the next action. `ProposalFacts` gains two optional
+  descriptive strings (`pendingText`, `approvedText`); the numeric counts and their consumers are unchanged.
+- **Evidence once.** A strategy's reviewed client answers are quoted once, on the strategy card when it is in view
+  (otherwise on its first group), and each group card links there. Claude's per-group explanation and judgment stay.
+- **By account and strategy.** With two or more groups, an outline lists each strategy's groups under the accounts they
+  trade in, linked to the cards (`proposalOutline`; no reordering of the cards themselves).
+- **Before you approve.** One panel lists restriction checks, tax facts not recorded and largest-holding changes per
+  group, linked to the group (`reviewChecks`, read from the group papers). Funding is shown there only when the Keep or
+  move panel, which already states funding and reserves, is not shown. It adds links only; the one next action is
+  unchanged.
+- **Limitations.** Concentration is the largest directly held position (as the group card already shows), not a
+  look-through measure. The outline doesn't reorder cards. The client PDF is not changed by this PR (PR 5).
