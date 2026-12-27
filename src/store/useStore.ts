@@ -42,7 +42,7 @@ import { DEFAULT_PROPOSAL_SECTIONS } from "@/engines/proposalEngine";
 import { confirmStaleRates } from "@/engines/fxPolicy";
 import { fxClock } from "@/engines/fxClock";
 import { cashBasisCurrency, fundingProblem, markRemovedLinks } from "@/engines/recommendationLinks";
-import { liquidityConfirmation, withdrawalPart } from "@/engines/liquidityPlan";
+import { leftOverConfirmation, liquidityConfirmation, withdrawalPart } from "@/engines/liquidityPlan";
 import { contextMismatch, type AgentContext } from "@/copilot/context";
 import { forReadiness } from "@/engines/importCompleteness";
 import { migrateRecommendationCurrency, withApprovalRule } from "@/engines/recommendationAmounts";
@@ -1327,8 +1327,10 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
       },
       releaseLiquidityReserve: ({ keep }) => {
         const s = get();
-        const c = s.workingDraft.liquidity;
-        if (!c || liquidityConfirmation(s.client, s.accounts, s.workingDraft, s.holdings) !== "left_over")
+        // Codex on caccd3f: the left-over reserve may be recorded by another alternative, whose confirmation on this account
+        // cleared the active one's. It is released once: every draft's confirmation on the account is cleared below.
+        const c = leftOverConfirmation(s.workingDraft, s.alternatives);
+        if (!c || liquidityConfirmation(s.client, s.accounts, s.workingDraft, s.holdings, s.alternatives) !== "left_over")
           return { ok: false, reason: "No confirmed reserve is left over from a withdrawal no longer planned. Change the reserve under Planned withdrawal instead." };
         const account = s.accounts.find((a) => a.id === c.accountId);
         const part = withdrawalPart(account, c);

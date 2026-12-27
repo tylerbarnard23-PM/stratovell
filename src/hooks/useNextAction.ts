@@ -32,9 +32,9 @@ export function useNextAction() {
   // Correction C1: the shared desk (draft view) and liquidity plan, the same evaluation Prepare and Before you approve read.
   const liquidity = React.useMemo(() => {
     const desk = evaluateDesk({ holdings: normalized.holdings, accounts: state.accounts, recommendations: state.recommendations, draft: state.workingDraft, fx: { reportingCurrency: normalized.reportingCurrency, rates: state.fxRates, now }, view: "draft" });
-    const plan = liquidityPlan({ client: state.client, accounts: state.accounts, holdings: state.holdings, draft: state.workingDraft, fxRates: state.fxRates, desk });
+    const plan = liquidityPlan({ client: state.client, accounts: state.accounts, holdings: state.holdings, draft: state.workingDraft, others: state.alternatives, fxRates: state.fxRates, desk });
     return liquidityReview(plan, desk, state.workingDraft);
-  }, [normalized, now, state.accounts, state.recommendations, state.workingDraft, state.fxRates, state.client, state.holdings]);
+  }, [normalized, now, state.accounts, state.recommendations, state.workingDraft, state.alternatives, state.fxRates, state.client, state.holdings]);
   return React.useMemo(() => {
     const s = share?.current ?? null;
     const req = s ? copilotRequest(state, "") : null;
