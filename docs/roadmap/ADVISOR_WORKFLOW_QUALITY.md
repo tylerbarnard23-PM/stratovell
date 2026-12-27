@@ -361,3 +361,79 @@ plus `check_allocation`. A 0.1.3 package is described in
 preflight and Ask Claude to revise, and the obsolete `tylerbarnard23-PM/atlas-proposal-engine` links in `plugin.json`
 and `NOTICE.md` changed to `tylerbarnard23-PM/stratovell`. It must not be published before a server that lists
 `check_allocation` is deployed, and is not built or published without the owner's approval.
+
+## 12. Correction round (27 December, after the RC at 5f2e2cc): contract impact note
+
+Written before any code, for the owner's six Part 1 items. RED tests reproduce each on 5f2e2cc
+(`tests/advisorWorkflow/approveBlockers.test.ts`, and the C2 and C3 files named below). Three focused correction PRs
+into `feat/advisor-workflow-quality`: **C1** items 1-3, **C2** items 5-6, **C3** item 4.
+
+**Reproduced on 5f2e2cc** (fictional Okafor brokerage and IRA, targets 60 / 35 / 5, a reviewed $250,000 withdrawal
+within a year, the reserve confirmed in the joint account, Claude's two groups added):
+
+1. The next action read "Approve 1 allocation strategy and 3 trades" while the joint account's eligible cash was below
+   its $250,000 reserve, and after approving anyway it read "Apply linked replacements whole and keep cash reserves"
+   with no account or amount. A reviewed near-term withdrawal with no confirmed reserve led straight to "Approve
+   version 1".
+2. Claude's draft card stated the joint group's reserve reason five times (the group line, the targets box, Show
+   working's "Not available" line and the working paper's cash row).
+3. Before you approve had no liquidity or reserve line at all, and showed funding only when no target mix was set.
+4. `check_proposal_readiness` returned `ready: true` with the advisor-profile and disclosure checks as `passed: null`,
+   while Stratovell itself showed those checks failing: the two read as contradictory.
+5. Moving the confirmed reserve to another account left the old account's $250,000 reserve in force; removing the
+   planned withdrawal left the reserve in force with Prepare saying "No withdrawal is planned"; confirming a reserve
+   overwrote any reserve the advisor had already recorded on that account.
+6. Prepare said "You confirmed the reserve for it." whether or not the account's eligible cash held it, and a reserve
+   smaller than the withdrawal read the same as a full one.
+
+**Design.** One shared liquidity evaluation in `src/engines/liquidityPlan.ts`, read by every surface; no second
+calculation path. Its figures stay the shared desk's (`evaluateDesk`, draft view) and FX engine's.
+
+- *Steps* (`liquiditySteps`): the ordered, actionable things a known reserve or liquidity requirement asks before
+  approval: an in-scope reserve the account's eligible cash doesn't hold (account, cash, gap, remedy), a reserve rule
+  that no longer resolves, a near withdrawal with no confirmed reserve, a confirmation that no longer matches, a
+  confirmation left without a withdrawal (C2), and a partly reserved withdrawal with no recorded funding (C2). The
+  next action takes the first step before any "Approve ..." label; the Proposal status line names it instead of asking
+  for approval. Approval itself keeps its existing gates: the `funding_reserves` readiness check still blocks, and an
+  unconfirmed withdrawal still doesn't (ordering only, as the share-first rule does).
+- *Before you approve* lists every liquidity and reserve line (held or not), with targets set or not, linked to the
+  place it is fixed.
+- *Draft card*: each group's refusal reason is stated once, on its summary line; the targets box and Show working
+  refer to it.
+- *Reserve lifecycle* (C2, no new persisted field): the confirmation's `reserve` stays the withdrawal's reserve; the
+  account's `funding.reserve` stays the one enforced total. The advisor's own reserve is the part of that total above
+  the withdrawal's, so confirming adds to it instead of replacing it; moving the confirmation to another account takes
+  only the withdrawal's part off the old one; a confirmation whose reviewed answer no longer plans a near withdrawal is
+  *left over* and offers two explicit actions (release the withdrawal's part, or keep it as the account's own
+  reserve). Nothing is released silently.
+- *Funding state* (C2): `funded` only when the confirmed reserve covers the withdrawal and the account's eligible cash
+  after the proposal holds the account's whole reserve; `partly funded` when the reserve covers part (the rest relies
+  on the advisor's recorded funding note, or is named as unfunded); `short` when the account's cash doesn't hold it.
+- *Connector readiness* (C3): adds the reason Claude can't verify the two withheld checks and that Stratovell's
+  readiness decides, without sharing any advisor or disclosure detail; Stratovell's share status says the same in the
+  same words. `ready` keeps its meaning (the checks Claude can judge) so plugin 0.1.2 reads it as before.
+
+| Area | Impact |
+|---|---|
+| Engine and ordering | **N/A for calculations.** No proposal, trade, FX, valuation or tax figure changes. `liquidityPlan.ts` compares the desk's existing figures and adds steps, lines and a funding state. |
+| Desk and previews | **Evidence:** every reserve figure shown comes from `desk.reserves` / `desk.blocked` (draft view); tests compare the text with the desk's numbers. |
+| Store paths | **Affected (C2):** `confirmLiquidityReserve` adds the withdrawal's reserve to the account's own; new `releaseLiquidityReserve({ keep })`. `setAccountFunding` unchanged. No current holding changes. Evidence: amount, reserve, account, removal and repeat-proposal tests. |
+| Readiness | **Unchanged gates.** No check added or relaxed in `evaluateWorkspaceReadiness`, so the browser, the final-PDF route and historical versions judge exactly as on 5f2e2cc. Next action, status line and Before you approve are guidance that reads the same evaluation. |
+| Copilot | **Affected (C3):** `check_proposal_readiness` adds `stratovell_decides` (check labels only) and an explanation sentence; `ready` and `checks` keep their shapes. `TOOLS_VERSION` unchanged unless the tool's shape changes; the confirmation's assumptions note still never leaves the browser. |
+| Backups | **N/A.** `LiquidityConfirmation` and `AccountFunding` keep their fields; the strict v13 schema is untouched, so a backup from this branch restores on 5f2e2cc and on main. |
+| Transitions | **Affected (C2):** removing or reclassifying the confirmed cash line, taking the account out of scope, or removing the withdrawal leaves the confirmation stale or left over, never silently valid, and never erases the account's reserve. |
+| Alternatives | **Evidence:** a confirmation belongs to its working draft (copied by Duplicate, as today); the reserve is the account's, shared by every alternative, as today. |
+| Money semantics | **Affected:** reserve currency stays the cash line's; a withdrawal in another currency is compared through the shared FX engine or reported as not comparable; no relabelling. |
+| Privacy and authority | **N/A.** Fictional data, scripted connector, no provider, key or paid call. Only the advisor confirms, releases or keeps a reserve. |
+
+**Rulings** (cost if wrong in brackets):
+
+- An unconfirmed near-term withdrawal orders the guidance (Confirm the reserve before Approve version) but doesn't
+  block approval, because adding a readiness gate would change how the final-PDF route judges versions already
+  approved. (A version can still be approved without a reserve if the advisor ignores the step; the share check and
+  Before you approve both name it.)
+- Raising an account's reserve elsewhere no longer makes the confirmation stale: the withdrawal's reserve is still held
+  and the extra is shown as the account's own. Lowering it below the withdrawal's reserve still does. (No existing
+  test asserts staleness on a raise; the lowering test stands.)
+- Rollback to 5f2e2cc: a confirmation made here on an account that also has its own reserve reads as stale there and
+  asks to be confirmed again; nothing is lost and nothing passes silently.
