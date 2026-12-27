@@ -22,7 +22,8 @@ for launch from advisor workflow testing, not from green CI or scripted acceptan
 | 6 | Security data: archived evidence, classification review, unsupported data kept unavailable | Merged into the feature branch ([#199](https://github.com/tylerbarnard23-PM/stratovell/pull/199)) |
 | 7 | Integrated acceptance (scripted connector, desktop and phone, new and existing household) | Done; [results](docs/roadmap/ADVISOR_WORKFLOW_QUALITY.md#9-integrated-acceptance-27-december-2026) |
 | 8 | Genuine claude.ai walkthrough by ChatGPT on the release candidate | Next; [checklist](docs/roadmap/ADVISOR_WALKTHROUGH_CHECKLIST.md) |
-| 9 | Plugin 0.1.3 (preflight skill text, corrected GitHub links) | Prepared, not built or published; after a server with `check_allocation` is deployed and with the owner's approval |
+| 9 | Plugin 0.1.3 (preflight skill text, corrected GitHub links) | Built and tested against a build with `check_allocation`; held until the release candidate is deployed. Not published. [Release note and rollback](docs/advisor-workflow-pr3-2026-12-27/plugin-0.1.3-compatibility.txt) |
+| 10 | Marketplace distribution: Claude connector and plugin directories first, ChatGPT plugin directory second | Strategy for owner review; nothing submitted. [MARKETPLACE_DISTRIBUTION.md](docs/roadmap/MARKETPLACE_DISTRIBUTION.md) |
 
 **Confirmed defects, remaining limitations and competitive gaps are kept separate** in
 [section 10](docs/roadmap/ADVISOR_WORKFLOW_QUALITY.md#10-confirmed-defects-remaining-limitations-and-competitive-gaps).
