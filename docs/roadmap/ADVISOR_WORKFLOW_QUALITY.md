@@ -73,8 +73,12 @@ exposure, look-through, income and fees "not available" when unsupported. No GIC
 ## 3. Contract impact
 
 - **Persisted state.** `STORE_VERSION` stays 13. PR 2 writes the existing `fundingRule` and adds one optional,
-  additive field on the working draft (`liquidityPlan`: answer hash, account, reserve, currency, confirmedAt,
-  assumptions); absent means none, older builds ignore it. The backup schema accepts it (optional), restore keeps it.
+  additive field on the working draft (`liquidity`: answer hash, account, reserve, currency, timing, confirmedAt,
+  assumptions); absent means none. Older builds ignore it in browser storage. The v13 backup schema accepts it
+  (optional) and restore keeps it; a workspace without a confirmation exports exactly as before. Rollback cost, as with
+  `listName`: a backup that carries a confirmation is refused by an older build (`Unrecognized key`), and nothing changes.
+  The confirmation and its assumptions note are not shared with Claude (connector or in-app request); the reserve is,
+  as before, on the account's funding rule.
   PR 1 changes no stored shape. PR 5 adds a frozen layout marker to new snapshots only (part of their fingerprint, like
   `clientWording`); older snapshots are untouched.
 - **Financial integrity.** All figures come from the shared evaluator, desk, FX and exposure engines; the liquidity
@@ -96,3 +100,18 @@ New household from statement upload, and an existing household with issued versi
 and phone: the 60/35/5 scenario, the unresolved $250,000 withdrawal, a revised liquidity scenario, Microsoft Keep,
 an unsuccessful Claude submission, its correction, approval, both documents and Stop sharing. Clicks, repeat visits and
 recovery steps are measured; failures and limitations are recorded as found, and test facts are never changed to pass.
+
+## PR 2 follow-up: the reserve's own account (integrated acceptance, 27 Dec)
+
+- **Found.** In the existing-household run the revised $150,000 withdrawal was covered by the 5% target across the
+  household, and the advisor confirmed it as a reserve in the joint account, whose eligible cash after the proposal's
+  actions was $96,400. Prepare said "enough to cover it" and "You confirmed the reserve for it"; the gap first appeared
+  when Approve version refused ("eligible cash USD 96,400 is below its USD 150,000 reserve").
+- **Ruling.** Prepare states the confirmed account's own figure from the desk's reserve check (`reserveAccount`: account,
+  eligible cash, reserve, gap, in the cash line's currency) and that the proposal can't be approved until that cash is
+  raised there or the reserve changes. Display only: no new calculation, nothing sold, no gate moved, nothing persisted.
+  Cost if wrong: a stale sentence beside a reserve whose cash is unknown is impossible, since unknown cash states nothing.
+- **Codex on cb0eaf4: unvalued holdings.** While the desk can't value an in-scope holding (a missing FX rate), its totals
+  are partial, so Prepare names the holding and withholds the cash-target comparison and the before/after allocation
+  (the plan's `unvalued`, `targetCash` null, `after.cashShort` null). The confirm step stays: a reserve is per account and
+  its own cash line, which the desk still checks.

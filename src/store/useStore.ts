@@ -62,7 +62,7 @@ import { approveVersionPlan, includeAllPlan, tradeGroupApprovalPlan, wholeGroups
 import { approvalIntegrityProblem, tradeGroupMembers } from "@/engines/tradeGroupIntegrity";
 import { earlierDraftsToReuse, newProposalPlan } from "@/engines/proposalScope";
 import { costBasisMissingIds, costBasisWriteAllowed, withCostBasis, withTaxTreatment } from "@/engines/taxFacts";
-import { answerHash, markNotDiscussed, questionStatus, recordAnswer, recordAnswerState, recordReview, requiredDiscovery, reviewCompletes, setAnalysisNote, setClarification, type DiscoveryValues, type ReviewCheck } from "@/engines/clientDiscovery";
+import { answerHash, answerValue, markNotDiscussed, questionStatus, recordAnswer, recordAnswerState, recordReview, requiredDiscovery, reviewCompletes, setAnalysisNote, setClarification, type DiscoveryValues, type ReviewCheck } from "@/engines/clientDiscovery";
 import { discoveryFactsOf } from "@/engines/complianceEngine";
 import { SAMPLE_WORKSPACE_KEY, workspaceKeyFor } from "@/engines/sampleSession";
 import { ENGAGEMENT_BINDING, SAMPLE_MODE, ACTIVE_STORAGE_KEY, ACTIVE_ENGAGEMENT_ID, currentEngagementId } from "./binding";
@@ -445,6 +445,12 @@ export interface AtlasActions {
   /** Chooses an account's eligible cash line and minimum reserve, or clears them (null). */
   /** A reserve is stated in its cash line's currency (`reserveCurrency` must match it); null removes the rule. */
   setAccountFunding: (accountId: string, funding: { cashHoldingId: string; reserve: number; reserveCurrency: CurrencyCode } | null) => void;
+  /**
+   * ADVISOR_WORKFLOW_QUALITY.md PR 2: confirms the reserve for the reviewed planned withdrawal. The reserve is written to
+   * the chosen in-scope account's existing funding rule (its eligible cash must be confirmed first; the reserve is in
+   * that cash line's currency), and the confirmation is recorded on the working draft. Creates no trade.
+   */
+  confirmLiquidityReserve: (input: { accountId: string; reserve: number; assumptions?: string }) => { ok: true } | { ok: false; reason: string };
   /** Copies the active draft into a new named alternative with new action IDs and no approvals, and makes it active. */
   duplicateDraft: (name: string) => void;
   /** Makes another alternative the active (editable) draft. */
@@ -1244,6 +1250,23 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
             : { ...rest, updatedAt: todayIso() };
           return { accounts: s.accounts.map((a) => (a.id === accountId ? updated : a)) };
         }),
+      confirmLiquidityReserve: ({ accountId, reserve, assumptions }) => {
+        const s = get();
+        const l = answerValue(s.client, "liquidity");
+        if (!l || l.need !== "planned" || !l.timing || questionStatus(s.client, "liquidity") !== "reviewed") return { ok: false, reason: "There is no reviewed planned withdrawal to confirm a reserve for." };
+        const account = s.accounts.find((a) => a.id === accountId);
+        if (!account || account.isLiabilityAccount || !scopeAccountIds(s.accounts, s.workingDraft).includes(accountId)) return { ok: false, reason: "That account is not in this proposal." };
+        if (!account.funding) return { ok: false, reason: `Confirm ${account.name}'s eligible cash first; the reserve is kept in that cash line.` };
+        const h = s.holdings.find((x) => x.id === account.funding!.cashHoldingId);
+        if (!h || h.accountId !== accountId || h.assetClass !== "cash" || h.isLiability) return { ok: false, reason: `${account.name}'s eligible cash line no longer resolves; choose it again.` };
+        if (!Number.isFinite(reserve) || reserve < 0) return { ok: false, reason: "The reserve must be zero or more." };
+        const currency = cashBasisCurrency(h);
+        get().setAccountFunding(accountId, { cashHoldingId: h.id, reserve, reserveCurrency: currency });
+        const note = assumptions?.trim();
+        const liquidity = { answerHash: answerHash(get().client, "liquidity"), accountId, reserve, currency, timing: l.timing, ...(note ? { assumptions: note } : {}), confirmedAt: new Date().toISOString() };
+        set((st) => ({ workingDraft: { ...st.workingDraft, liquidity, updatedAt: liquidity.confirmedAt } }));
+        return { ok: true };
+      },
       duplicateDraft: (name) =>
         set((s) => {
           const now = new Date().toISOString();

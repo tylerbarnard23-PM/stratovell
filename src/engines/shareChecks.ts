@@ -2,9 +2,10 @@ import type { Account, AdvisorProfile, ClientProfile, Disclosure, DiscoveryObjec
 import { evaluateWorkspaceReadiness } from "@/engines/complianceEngine";
 import { scopeAccountIds } from "@/engines/allocationDesk";
 import { briefReadiness, MATERIAL_QUESTIONS } from "@/engines/allocationProposal";
-import { answerValue, CONCENTRATION_INTENT_LABEL, conflictsOf, missingDetailsOf, namesPosition, questionLabel, questionStatus, QUESTIONS, type DiscoveryValues } from "@/engines/clientDiscovery";
+import { answerValue, CONCENTRATION_INTENT_LABEL, conflictsOf, missingDetailsOf, namesPosition, questionLabel, questionStatus, QUESTIONS, TIMING_LABEL, type DiscoveryValues } from "@/engines/clientDiscovery";
 import { normalizeHoldings } from "@/engines/normalizationEngine";
 import { versionActionsInProposal, type VersionMembers } from "@/engines/proposalScope";
+import { liquidityConfirmation, money } from "@/engines/liquidityPlan";
 import { costBasisStatus, hasCostBasisQuestion, taxTreatmentStatus } from "@/engines/taxFacts";
 
 // Task 5 (finding B): what must be settled before an update is shared with Claude. The list is built only from the
@@ -24,7 +25,8 @@ export type ShareFixKind =
   | "holdings"
   | "imports"
   | "fx"
-  | "new_proposal";
+  | "new_proposal"
+  | "liquidity_reserve";
 
 /** One inline resolution: the discovery answers it records, as the questionnaire records them. */
 export interface ShareResolution {
@@ -254,6 +256,22 @@ export function shareChecks(ws: ShareCheckInputs, opts: { now?: Date } = {}): Sh
       fix: { kind: "new_proposal" },
     });
   }
+
+  // ADVISOR_WORKFLOW_QUALITY.md PR 2: a reviewed withdrawal due within three years with no confirmed reserve. Optional:
+  // the advisor may fund it from outside the proposal; Claude sees the reserves the funding rules hold.
+  const reserveState = liquidityConfirmation(c, ws.accounts, ws.workingDraft, ws.holdings);
+  if ((reserveState === "unconfirmed" || reserveState === "stale") && liquidity?.amount != null && liquidity.currency && liquidity.timing)
+    out.push({
+      id: "liquidity_reserve",
+      level: "optional",
+      title:
+        reserveState === "stale"
+          ? `The reserve for the ${money(liquidity.amount, liquidity.currency)} withdrawal changed after you confirmed it`
+          : `A ${money(liquidity.amount, liquidity.currency)} withdrawal ${TIMING_LABEL[liquidity.timing]} has no confirmed reserve`,
+      detail: "Claude works from the reserves on the accounts' funding rules. Confirm how much cash the proposal keeps for it, and in which account.",
+      action: "Confirm the reserve",
+      fix: { kind: "liquidity_reserve" },
+    });
 
   // Optional answers Claude may ask about.
   for (const q of ["securitiesToRetain", "restrictedInvestments"] as const) {

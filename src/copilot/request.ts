@@ -18,6 +18,13 @@ type Workspace = Pick<
 > &
   Partial<Pick<AtlasState, "classifications" | "approvedList">>;
 
+function withoutLiquidity(d: WorkingDraft): WorkingDraft {
+  if (!d.liquidity) return d;
+  const { liquidity: _l, ...rest } = d;
+  void _l;
+  return rest;
+}
+
 export function copilotSnapshot(s: Workspace): CopilotSnapshot & { workingDraft: WorkingDraft } {
   return {
     client: s.client,
@@ -31,8 +38,10 @@ export function copilotSnapshot(s: Workspace): CopilotSnapshot & { workingDraft:
     sourceDocuments: s.sourceDocuments.map(forReadiness),
     fxConfirmation: s.fxConfirmation,
     // D2: lets readiness tell approvals that mix alternatives, as the PDF route does. D4: the active alternative is the answer's context.
-    workingDraft: s.workingDraft,
-    alternatives: s.alternatives,
+    // ADVISOR_WORKFLOW_QUALITY.md PR 2: the reserve confirmation (with the advisor's assumptions note) stays in the
+    // browser; the reserve itself travels on the account's funding rule.
+    workingDraft: withoutLiquidity(s.workingDraft),
+    alternatives: s.alternatives.map(withoutLiquidity),
     // PR 5a: classifications travel with the snapshot; a share masks them (connectorInputs).
     classifications: s.classifications,
     // PR 6c-3: the approved list, by ref and without the price (the price stays in the browser).

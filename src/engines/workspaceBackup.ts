@@ -885,7 +885,27 @@ function schemas(strict: boolean) {
     classification: obj({ source: z.literal("advisor"), assetClass, securityType: assetType, industry: candidateIndustry.optional(), advisorCategory: text().optional() }),
     updatedAt: date,
   });
-  const engagementV13 = engagementV12.extend({ classifications: z.array(classification), recommendations: z.array(recommendationV13), snapshots: z.array(snapshotV13), approvedList: z.array(approvedSecurity).max(100).optional() });
+  // ADVISOR_WORKFLOW_QUALITY.md PR 2 (v13 only, optional): the advisor's confirmed reserve for a planned withdrawal. A
+  // working draft without one exports exactly as before.
+  const workingDraftV13 = workingDraft.extend({
+    liquidity: obj({
+      answerHash: text().min(1),
+      accountId: id,
+      reserve: finite.min(0),
+      currency,
+      timing: z.enum(["within_1_year", "1_to_3_years", "over_3_years"]),
+      assumptions: text().optional(),
+      confirmedAt: date,
+    }).optional(),
+  });
+  const engagementV13 = engagementV12.extend({
+    classifications: z.array(classification),
+    recommendations: z.array(recommendationV13),
+    snapshots: z.array(snapshotV13),
+    approvedList: z.array(approvedSecurity).max(100).optional(),
+    workingDraft: workingDraftV13,
+    alternatives: z.array(workingDraftV13),
+  });
   const listNameSchema = z
     .string()
     .min(1)
