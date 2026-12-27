@@ -35,7 +35,7 @@ function desk() {
 }
 function plan() {
   const s = store(m);
-  return m.liquidityPlan({ client: s.client, accounts: s.accounts, draft: s.workingDraft, fxRates: s.fxRates, desk: desk() });
+  return m.liquidityPlan({ client: s.client, accounts: s.accounts, holdings: s.holdings, draft: s.workingDraft, fxRates: s.fxRates, desk: desk() });
 }
 const cashOf = (accountId: string) => store(m).holdings.find((h) => h.accountId === accountId && h.assetClass === "cash")!;
 function confirmFunding(accountId: string) {
@@ -89,7 +89,7 @@ describe("PR 2: the reviewed withdrawal against the proposal's cash", () => {
     withdrawal(250_000, "over_3_years");
     const p = plan();
     expect(p).toMatchObject({ status: "planned", withdrawal: { near: false } });
-    expect(m.liquidityConfirmation(store(m).client, store(m).accounts, store(m).workingDraft)).toBe("not_needed");
+    expect(m.liquidityConfirmation(store(m).client, store(m).accounts, store(m).workingDraft, store(m).holdings)).toBe("not_needed");
   });
 
   it("reads only a reviewed answer, and nothing when no withdrawal is planned", () => {
@@ -130,14 +130,14 @@ describe("PR 2: the advisor confirms the reserve on the existing funding rule", 
     withdrawal(250_000);
     confirmFunding(IRA);
     store(m).confirmLiquidityReserve({ accountId: IRA, reserve: 250_000 });
-    expect(m.liquidityConfirmation(store(m).client, store(m).accounts, store(m).workingDraft)).toBe("confirmed");
+    expect(m.liquidityConfirmation(store(m).client, store(m).accounts, store(m).workingDraft, store(m).holdings)).toBe("confirmed");
     withdrawal(150_000);
-    expect(m.liquidityConfirmation(store(m).client, store(m).accounts, store(m).workingDraft)).toBe("stale");
+    expect(m.liquidityConfirmation(store(m).client, store(m).accounts, store(m).workingDraft, store(m).holdings)).toBe("stale");
     store(m).confirmLiquidityReserve({ accountId: IRA, reserve: 150_000 });
-    expect(m.liquidityConfirmation(store(m).client, store(m).accounts, store(m).workingDraft)).toBe("confirmed");
+    expect(m.liquidityConfirmation(store(m).client, store(m).accounts, store(m).workingDraft, store(m).holdings)).toBe("confirmed");
     const h = cashOf(IRA);
     store(m).setAccountFunding(IRA, { cashHoldingId: h.id, reserve: 0, reserveCurrency: "USD" });
-    expect(m.liquidityConfirmation(store(m).client, store(m).accounts, store(m).workingDraft)).toBe("stale");
+    expect(m.liquidityConfirmation(store(m).client, store(m).accounts, store(m).workingDraft, store(m).holdings)).toBe("stale");
   });
 
   it("refuses a negative reserve or an account outside the proposal", () => {
@@ -195,14 +195,51 @@ describe("PR 2 (Codex on 030a2e1): a reserve confirmed in an account the proposa
     withdrawal(250_000);
     confirmFunding(OKAFOR_ACC);
     expect(store(m).confirmLiquidityReserve({ accountId: OKAFOR_ACC, reserve: 250_000 })).toEqual({ ok: true });
-    expect(m.liquidityConfirmation(store(m).client, store(m).accounts, store(m).workingDraft)).toBe("confirmed");
+    expect(m.liquidityConfirmation(store(m).client, store(m).accounts, store(m).workingDraft, store(m).holdings)).toBe("confirmed");
     store(m).setDraftScope([IRA]);
-    expect(m.liquidityConfirmation(store(m).client, store(m).accounts, store(m).workingDraft)).toBe("stale");
+    expect(m.liquidityConfirmation(store(m).client, store(m).accounts, store(m).workingDraft, store(m).holdings)).toBe("stale");
     const p = plan();
     if (p.status !== "planned") throw new Error("planned");
     expect(p.confirmation).toBe("stale");
     // Back in scope with the same answer and reserve, it reads as confirmed again.
     store(m).setDraftScope(null);
-    expect(m.liquidityConfirmation(store(m).client, store(m).accounts, store(m).workingDraft)).toBe("confirmed");
+    expect(m.liquidityConfirmation(store(m).client, store(m).accounts, store(m).workingDraft, store(m).holdings)).toBe("confirmed");
+  });
+});
+
+describe("PR 2 (Codex on d16caa8): the confirmation follows the eligible cash it relies on", () => {
+  it("removing or reclassifying the confirmed account's cash line makes the confirmation stale, in Prepare and the share check", () => {
+    household(m);
+    withdrawal(250_000);
+    confirmFunding(OKAFOR_ACC);
+    expect(store(m).confirmLiquidityReserve({ accountId: OKAFOR_ACC, reserve: 250_000 })).toEqual({ ok: true });
+    const s0 = store(m);
+    expect(m.liquidityConfirmation(s0.client, s0.accounts, s0.workingDraft, s0.holdings)).toBe("confirmed");
+    const cash = cashOf(OKAFOR_ACC);
+    store(m).upsertHolding({ ...cash, assetClass: "fixed_income" });
+    let s = store(m);
+    expect(m.liquidityConfirmation(s.client, s.accounts, s.workingDraft, s.holdings)).toBe("stale");
+    store(m).upsertHolding(cash);
+    s = store(m);
+    expect(m.liquidityConfirmation(s.client, s.accounts, s.workingDraft, s.holdings)).toBe("confirmed");
+    store(m).removeHolding(cash.id);
+    s = store(m);
+    expect(m.liquidityConfirmation(s.client, s.accounts, s.workingDraft, s.holdings)).toBe("stale");
+    const p = m.liquidityPlan({ client: s.client, accounts: s.accounts, holdings: s.holdings, draft: s.workingDraft, fxRates: s.fxRates, desk: desk() });
+    if (p.status !== "planned") throw new Error("planned");
+    expect(p.confirmation).toBe("stale");
+    expect(m.shareChecks(store(m) as never, { now: T0 }).find((c) => c.id === "liquidity_reserve")?.title).toMatch(/changed after you confirmed it/);
+  });
+});
+
+describe("PR 2 (Codex on d16caa8): the reserve form never keeps an account the proposal no longer includes", () => {
+  it("falls back to an in-scope account with eligible cash, then any in-scope account", async () => {
+    const { reserveAccountFor } = await import("@/components/proposal/LiquidityReserve");
+    const a = { id: "a", funding: undefined } as never;
+    const b = { id: "b", funding: { cashHoldingId: "c", reserve: 0, reserveCurrency: "USD" } } as never;
+    expect(reserveAccountFor([a, b], "b")).toBe("b");
+    expect(reserveAccountFor([a, b], "gone")).toBe("b");
+    expect(reserveAccountFor([a], "gone")).toBe("a");
+    expect(reserveAccountFor([], "gone")).toBe("");
   });
 });

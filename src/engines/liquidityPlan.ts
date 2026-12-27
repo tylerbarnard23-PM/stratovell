@@ -1,7 +1,8 @@
-import type { Account, AssetClass, ClientProfile, CurrencyCode, FxRate, LiquidityConfirmation, WorkingDraft } from "@/domain/types";
+import type { Account, AssetClass, ClientProfile, CurrencyCode, FxRate, Holding, LiquidityConfirmation, WorkingDraft } from "@/domain/types";
 import { answerHash, answerValue, questionStatus, TIMING_LABEL } from "./clientDiscovery";
 import { resolveFxRate } from "./currencyEngine";
 import { scopeAccountIds, type DeskResult } from "./allocationDesk";
+import { fundingProblem } from "./recommendationLinks";
 
 // docs/roadmap/ADVISOR_WORKFLOW_QUALITY.md, PR 2: the reviewed planned withdrawal set against the working proposal's
 // cash. Every figure comes from the shared desk evaluation (target, proposed cash, reserves after the proposal's
@@ -56,16 +57,20 @@ function reviewedNeed(client: ClientProfile): { ok: true; amount: number; curren
 /**
  * Whether the advisor's confirmed reserve still matches: the same reviewed answer, and the account's funding rule still
  * holds the reserve that was confirmed, in an account the proposal still includes (Codex on 030a2e1: an account taken
- * out of scope no longer funds the proposal). A withdrawal more than three years away asks for none.
+ * out of scope no longer funds the proposal), whose eligible cash line still resolves (Codex on d16caa8: a removed or
+ * reclassified cash line funds nothing, as the desk's reserve check already says). A withdrawal more than three years
+ * away asks for none.
  */
-export function liquidityConfirmation(client: ClientProfile, accounts: Account[], draft: WorkingDraft): LiquidityConfirmationStatus {
+export function liquidityConfirmation(client: ClientProfile, accounts: Account[], draft: WorkingDraft, holdings: Holding[]): LiquidityConfirmationStatus {
   const need = reviewedNeed(client);
   if (!need.ok || !NEAR.includes(need.timing)) return "not_needed";
   const c = draft.liquidity;
   if (!c) return "unconfirmed";
-  const funding = accounts.find((a) => a.id === c.accountId)?.funding;
+  const account = accounts.find((a) => a.id === c.accountId);
+  const funding = account?.funding;
   const inScope = scopeAccountIds(accounts, draft).includes(c.accountId);
-  const same = inScope && c.answerHash === answerHash(client, "liquidity") && c.timing === need.timing && !!funding && funding.reserve === c.reserve && funding.reserveCurrency === c.currency;
+  const resolves = !!account && fundingProblem(account, holdings) == null;
+  const same = inScope && resolves && c.answerHash === answerHash(client, "liquidity") && c.timing === need.timing && !!funding && funding.reserve === c.reserve && funding.reserveCurrency === c.currency;
   return same ? "confirmed" : "stale";
 }
 
@@ -78,11 +83,12 @@ function toReporting(amount: number, from: CurrencyCode, to: CurrencyCode, rates
 export function liquidityPlan(input: {
   client: ClientProfile;
   accounts: Account[];
+  holdings: Holding[];
   draft: WorkingDraft;
   fxRates: FxRate[];
   desk: Pick<DeskResult, "reportingCurrency" | "rows" | "totals" | "reserves">;
 }): LiquidityPlan {
-  const { client, accounts, draft, fxRates, desk } = input;
+  const { client, accounts, holdings, draft, fxRates, desk } = input;
   const need = reviewedNeed(client);
   if (!need.ok) return need.plan;
   const to = desk.reportingCurrency;
@@ -123,7 +129,7 @@ export function liquidityPlan(input: {
     targetCash: targetPct == null ? null : { pct: targetPct, amount: (targetPct / 100) * total, shortfall: short((targetPct / 100) * total) },
     proposedCash: { amount: proposedCash, shortfall: short(proposedCash) },
     reserved: { amount: reserved, shortfall: reserved == null ? null : short(reserved) },
-    confirmation: liquidityConfirmation(client, accounts, draft),
+    confirmation: liquidityConfirmation(client, accounts, draft, holdings),
     after,
   };
 }

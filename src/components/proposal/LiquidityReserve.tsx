@@ -29,8 +29,8 @@ export function LiquidityReserve() {
   const fxRates = useAtlasStore((s) => s.fxRates);
   const plan = React.useMemo(() => {
     const desk = evaluateDesk({ holdings: normalized.holdings, accounts, recommendations, draft, fx: { reportingCurrency: normalized.reportingCurrency, rates: fxRates, now }, view: "draft" });
-    return liquidityPlan({ client, accounts, draft, fxRates, desk });
-  }, [normalized, accounts, recommendations, draft, fxRates, now, client]);
+    return liquidityPlan({ client, accounts, holdings, draft, fxRates, desk });
+  }, [normalized, accounts, holdings, recommendations, draft, fxRates, now, client]);
   if (plan.status === "none") return null;
   const warn = plan.status !== "planned" || (plan.withdrawal.near && plan.confirmation !== "confirmed");
   return (
@@ -104,11 +104,22 @@ function BeforeAfter({ p }: { p: Planned }) {
   );
 }
 
+/**
+ * The account the reserve form works on: the one chosen (or saved) while the proposal still includes it, else the first
+ * in-scope account with eligible cash, else the first in-scope account (Codex on d16caa8: a saved account taken out of
+ * scope left the form on an account it couldn't confirm).
+ */
+export function reserveAccountFor(accounts: Pick<import("@/domain/types").Account, "id" | "funding">[], chosen: string): string {
+  if (accounts.some((a) => a.id === chosen)) return chosen;
+  return accounts.find((a) => a.funding)?.id ?? accounts[0]?.id ?? "";
+}
+
 function Confirm({ p, accounts, holdings }: { p: Planned; accounts: import("@/domain/types").Account[]; holdings: import("@/domain/types").Holding[] }) {
   const confirm = useAtlasStore((s) => s.confirmLiquidityReserve);
   const saved = useAtlasStore((s) => s.workingDraft.liquidity);
   const [editing, setEditing] = React.useState(p.confirmation !== "confirmed");
-  const [accountId, setAccountId] = React.useState(saved?.accountId ?? accounts.find((a) => a.funding)?.id ?? accounts[0]?.id ?? "");
+  const [chosen, setAccountId] = React.useState(saved?.accountId ?? "");
+  const accountId = reserveAccountFor(accounts, chosen);
   const account = accounts.find((a) => a.id === accountId);
   const line = account?.funding ? holdings.find((h) => h.id === account.funding!.cashHoldingId) : undefined;
   const lineCurrency = line ? cashBasisCurrency(line) : null;

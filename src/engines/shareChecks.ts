@@ -246,7 +246,7 @@ export function shareChecks(ws: ShareCheckInputs, opts: { now?: Date } = {}): Sh
 
   // ADVISOR_WORKFLOW_QUALITY.md PR 2: a reviewed withdrawal due within three years with no confirmed reserve. Optional:
   // the advisor may fund it from outside the proposal; Claude sees the reserves the funding rules hold.
-  const reserveState = liquidityConfirmation(c, ws.accounts, ws.workingDraft);
+  const reserveState = liquidityConfirmation(c, ws.accounts, ws.workingDraft, ws.holdings);
   if ((reserveState === "unconfirmed" || reserveState === "stale") && liquidity?.amount != null && liquidity.currency && liquidity.timing)
     out.push({
       id: "liquidity_reserve",
