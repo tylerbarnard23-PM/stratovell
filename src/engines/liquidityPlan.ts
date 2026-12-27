@@ -99,7 +99,7 @@ export function reviewedNeed(client: ClientProfile): { ok: true; amount: number;
  * reclassified cash line funds nothing, as the desk's reserve check already says). A withdrawal more than three years
  * away asks for none.
  */
-export function liquidityConfirmation(client: ClientProfile, accounts: Account[], draft: WorkingDraft, holdings: Holding[]): LiquidityConfirmationStatus {
+export function liquidityConfirmation(client: ClientProfile, accounts: Account[], draft: WorkingDraft, holdings: Holding[], others: Pick<WorkingDraft, "liquidity">[] = []): LiquidityConfirmationStatus {
   const need = reviewedNeed(client);
   const c = draft.liquidity;
   if (!need.ok || !NEAR.includes(need.timing)) {
@@ -107,7 +107,7 @@ export function liquidityConfirmation(client: ClientProfile, accounts: Account[]
     // the reserve it put on the account) is still there. Never released silently; an unreviewed edit changes nothing.
     const l = answerValue(client, "liquidity");
     const noLonger = !l || l.need !== "planned" || (!!l.timing && !NEAR.includes(l.timing));
-    return c && noLonger && questionStatus(client, "liquidity") === "reviewed" ? "left_over" : "not_needed";
+    return leftOverConfirmation(draft, others) && noLonger && questionStatus(client, "liquidity") === "reviewed" ? "left_over" : "not_needed";
   }
   if (!c) return "unconfirmed";
   const account = accounts.find((a) => a.id === c.accountId);
@@ -124,8 +124,17 @@ export function withdrawalPart(account: Pick<Account, "funding"> | undefined, c:
   return f && c && f.reserveCurrency === c.currency ? Math.max(0, Math.min(c.reserve, f.reserve)) : 0;
 }
 
-function leftOverOf(accounts: Account[], draft: WorkingDraft): LiquidityLeftOver | undefined {
-  const c = draft.liquidity;
+/**
+ * Codex on caccd3f: alternatives share each account's reserve, and confirming in one clears another's confirmation on
+ * that account. Once the withdrawal is no longer planned, the reserve left over is the one any draft still records: the
+ * active draft's own first, else another alternative's. Only for a left-over reserve; a planned one is confirmed per draft.
+ */
+export function leftOverConfirmation(draft: Pick<WorkingDraft, "liquidity">, others: Pick<WorkingDraft, "liquidity">[] = []): LiquidityConfirmation | undefined {
+  return draft.liquidity ?? others.map((d) => d.liquidity).find((c): c is LiquidityConfirmation => !!c);
+}
+
+function leftOverOf(accounts: Account[], draft: WorkingDraft, others: Pick<WorkingDraft, "liquidity">[]): LiquidityLeftOver | undefined {
+  const c = leftOverConfirmation(draft, others);
   if (!c) return undefined;
   const a = accounts.find((x) => x.id === c.accountId);
   return { accountId: c.accountId, accountName: a?.name ?? "the account", reserve: c.reserve, currency: c.currency, held: withdrawalPart(a, c) };
@@ -142,13 +151,16 @@ export function liquidityPlan(input: {
   accounts: Account[];
   holdings: Holding[];
   draft: WorkingDraft;
+  /** The other alternatives: they share each account's reserve, so a left-over one may be recorded there (Codex on caccd3f). */
+  others?: Pick<WorkingDraft, "liquidity">[];
   fxRates: FxRate[];
   desk: Pick<DeskResult, "reportingCurrency" | "rows" | "totals" | "reserves" | "unvalued">;
 }): LiquidityPlan {
   const { client, accounts, holdings, draft, fxRates, desk } = input;
+  const others = input.others ?? [];
   const need = reviewedNeed(client);
-  const conf = liquidityConfirmation(client, accounts, draft, holdings);
-  if (!need.ok) return need.plan.status === "none" && conf === "left_over" ? { status: "none", leftOver: leftOverOf(accounts, draft) } : need.plan;
+  const conf = liquidityConfirmation(client, accounts, draft, holdings, others);
+  if (!need.ok) return need.plan.status === "none" && conf === "left_over" ? { status: "none", leftOver: leftOverOf(accounts, draft, others) } : need.plan;
   const to = desk.reportingCurrency;
   const w = toReporting(need.amount, need.currency, to, fxRates);
   if (!w) return { status: "unusable", reason: `There is no ${need.currency}→${to} rate to compare the withdrawal with the proposal.` };
@@ -226,7 +238,7 @@ export function liquidityPlan(input: {
     reserveAccount,
     funding,
     split,
-    ...(conf === "left_over" ? { leftOver: leftOverOf(accounts, draft) } : {}),
+    ...(conf === "left_over" ? { leftOver: leftOverOf(accounts, draft, others) } : {}),
     unvalued,
     after,
   };
