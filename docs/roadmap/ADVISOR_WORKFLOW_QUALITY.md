@@ -96,3 +96,21 @@ New household from statement upload, and an existing household with issued versi
 and phone: the 60/35/5 scenario, the unresolved $250,000 withdrawal, a revised liquidity scenario, Microsoft Keep,
 an unsuccessful Claude submission, its correction, approval, both documents and Stop sharing. Clicks, repeat visits and
 recovery steps are measured; failures and limitations are recorded as found, and test facts are never changed to pass.
+
+## 8. PR 6 rulings (implemented)
+
+- **Archived evidence, derived, not stored.** `statementEvidence(doc, holdings)` reads a statement as `kept` (rows held),
+  `archived` (no rows held, but holdings trace to it through `sourceTrace.sourceDocumentId`) or `none`. A backup never
+  keeps rows, so a restored statement is archived; nothing new is stored and the backup format is unchanged.
+  Statement check shows "Archived evidence" with the holdings it produced and how many are reviewed, in place of
+  "Extracted Holdings (0)".
+- **Verification apart.** The statement's own mark ("Marked verified by the advisor" / "Not marked verified") is a
+  separate line; the holdings' review stays on Holdings. Mark verified is unchanged and still the advisor's choice.
+- **Unclassified holdings say where they came from and what resolves them** (`gapGuidance`): the statement, or
+  "Entered in Stratovell"; the public lookup only for a ticker, ISIN or CUSIP the holding carries, only where lookup is
+  available, and not again once public sources returned nothing for it. Nothing is inferred from names.
+- **Unavailable stays unavailable.** Industry, geography and look-through stay "Not available" when unsupported
+  (unchanged exposure engine); income and fees stay "Unavailable" when not supplied (`costIncome`, pinned by a test).
+- **Not done.** No GICS, no paid data, no SEC contact change, no new lookup source. The recorded public-data fixture in
+  the cloud returns nothing for the Okafor tickers, so the review flow's acceptance from a found record was not
+  exercised here; it is covered by the existing classification-review tests.

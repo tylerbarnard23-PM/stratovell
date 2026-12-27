@@ -1,0 +1,34 @@
+PR 6 (security information and data completeness): evidence, 27 Dec 2026. Fictional Okafor household only. Cloud container only.
+
+Data: the fictional Okafor backup from the genuine-acceptance package (Okafor_fictional_ready_to_share.json): two
+statements (okafor-ira.pdf, okafor-brokerage.pdf) whose rows a backup doesn't keep, and 12 advisor-approved holdings
+traced to them (4 and 8).
+
+How it was checked
+- Before: the PR 4 build (its diff doesn't touch these screens) on awq6b.localhost:3347. After: this branch on
+  awq6.localhost:3346. Both `next start`, scripted test mode, recorded public-data fixture, fresh disposable databases.
+- A Playwright script restores the backup on /clients, opens Portfolio > Statement check for each statement and
+  Portfolio > Exposure (Industry, Geography), desktop 1440x900 and iPhone 13.
+
+Results
+- Before, both statements: "Extracted Holdings (0)" with an empty table and Mark verified, and nothing saying the 12
+  reviewed holdings came from them (before-desktop-statement-1.png).
+- After, desktop and phone, 5/5 checks each, no page errors:
+  - "Archived evidence: The statement's rows aren't kept in a backup, so they aren't shown after a restore. 4 holdings
+    came from this statement; 4 of them are reviewed." (and 8 of 8 for the brokerage statement).
+  - "Verification: Not marked verified. Its holdings are reviewed one by one on Holdings." on its own line.
+  - No "Extracted Holdings (0)".
+  - Every unclassified holding: "From okafor-brokerage.pdf. Public sources had nothing for ticker AAPL: enter it
+    yourself." (CUSIP 64990FAB1 for the municipal bond; okafor-ira.pdf for the IRA lines). The recorded fixture
+    returns nothing for these identifiers, so the lookup isn't offered again as the way out.
+
+Tests (tests/advisorWorkflow/securityData.test.ts, 8)
+- RED first: 6 failed (statementEvidence missing, gapGuidance not a function); the income/fees pin passed on the
+  existing behaviour, as a pin should. A second round, after the browser run showed the lookup offered again for
+  holdings it had already found nothing for, was RED (2 failed) before the "not_found" state was added.
+
+Limitations
+- Archived is derived from the holdings' source trace; a statement whose holdings were all deleted reads "none".
+- Mark verified keeps its behaviour; it isn't disabled for an archived statement.
+- The flow of accepting a found public record wasn't exercised in the browser here (the fixture finds nothing for
+  these tickers); existing classification-review tests cover it.

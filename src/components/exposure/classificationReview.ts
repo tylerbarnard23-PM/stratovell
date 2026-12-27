@@ -2,7 +2,7 @@
 // A lookup sends identifiers only (type and value as on the statement); a manual entry is advisor-entered and
 // carries only what the advisor gave, never a default.
 import type { SecurityClassification } from "@/domain/classification";
-import type { AssetClass, AssetType, CountryCode, Holding } from "@/domain/types";
+import type { AssetClass, AssetType, CountryCode, Holding, SourceDocument } from "@/domain/types";
 import type { SourcedSecurityFacts } from "@/securityData/lookup";
 
 export type LookupId = { type: "ticker" | "isin" | "cusip"; value: string };
@@ -61,4 +61,33 @@ export function countryInput(text: string): { ok: true; code: string | undefined
   const t = text.trim().toUpperCase();
   if (!t) return { ok: true, code: undefined };
   return /^[A-Z]{2}$/.test(t) ? { ok: true, code: t } : { ok: false, error: "Enter a two-letter country code, such as US or GB, or leave it blank." };
+}
+
+/**
+ * ADVISOR_WORKFLOW_QUALITY.md PR 6: for a holding listed as unclassified, where it came from and what would resolve it.
+ * The lookup is offered only for a ticker, ISIN or CUSIP the holding carries (only the identifier is sent), and only
+ * when public lookup is available here and hasn't already come back empty for it; otherwise the advisor enters it.
+ * Nothing is inferred from the holding's name.
+ */
+export type GapLookup = "available" | "unavailable" | "not_found";
+const ID_LABEL: Record<LookupId["type"], string> = { ticker: "ticker", isin: "ISIN", cusip: "CUSIP" };
+export function gapGuidance(
+  h: Pick<Holding, "identifier" | "sourceTrace">,
+  docs: Pick<SourceDocument, "id" | "fileName">[],
+  lookup: GapLookup
+): { source: string; next: string } {
+  const docId = h.sourceTrace?.sourceDocumentId;
+  const doc = docId ? docs.find((d) => d.id === docId) : undefined;
+  const source = !docId ? "Entered in Stratovell, no statement" : doc ? `From ${doc.fileName}` : "From a statement no longer in this workspace";
+  const id = lookupIdentifier(h);
+  const next = !id
+    ? docId
+      ? "The statement gives no ticker, ISIN or CUSIP: enter it yourself."
+      : "No ticker, ISIN or CUSIP is recorded: enter it yourself."
+    : lookup === "unavailable"
+      ? "Public lookup isn't available here: enter it yourself."
+      : lookup === "not_found"
+        ? `Public sources had nothing for ${ID_LABEL[id.type]} ${id.value}: enter it yourself.`
+        : `Look up ${ID_LABEL[id.type]} ${id.value} in public sources, or enter it yourself.`;
+  return { source, next };
 }
