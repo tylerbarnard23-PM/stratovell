@@ -1,9 +1,9 @@
 C7 backup and rollback checks, 27 December 2026 (fictional Okafor household; scratch tests, not committed)
 
 Run on: 5ea1f9a (stack #200-#205 on 5f2e2cc). Production: 1465c3d.
-Still valid for the final runtime 21327c7: git diff 5ea1f9a..21327c7 touches no store, backup, migration or
+Still valid for the final runtime 355636e: git diff 5ea1f9a..355636e touches no store, backup, migration or
 domain-type file (only the PDF template, the draft-PDF page and route, approvedSnapshot's documentDraftInputs return
-value, which is not persisted, tests and docs). Not rerun on 21327c7.
+value, which is not persisted, tests and docs). Not rerun on 355636e.
 
 1. Forward (production backup restored by the RC)
    - Backup made by production's own code at 1465c3d (exportBackup) with versions 1 and 2 approved; no layout marker.

@@ -654,21 +654,49 @@ its frozen evaluation.
 - Not changed: a draft's supporting pages still show the household's figures, as before C4. Recorded as a
   limitation, not widened here.
 
+### C9: Codex on `21327c7` (#193): the executive tax warnings recognise every kind of sale (impact note)
+
+**Finding.** An `executive-v2` client document's Implementation line ("Before selling, confirm the cost basis of …")
+and its Risks line on cost basis looked only for `reduce` and `sell`. An approved `raise_cash`,
+`reduce_concentration`, negative `rebalance` or same-exposure swap that sells a holding with no cost basis was left out
+of both, so the client document could say only "This proposal includes no tax analysis." while proposing a sale.
+Reproduced with the fictional Okafor household: each of those three types takes $100,000 out of Apple Inc. (no cost
+basis recorded) and neither line printed.
+
+**Rule.** An approved action counts as a sale in the executive section when the shared `sellsHolding`
+(`src/engines/actionTaxFacts.ts`) says it sells its holding, on the engine's own standalone preview
+(`previewRecommendation`, already used by the template). That is the same test the Recommendations page and the group
+working paper use for their tax facts. A positive rebalance buys and is not a sale. Cash and liabilities have no cost
+basis question. Tax-deferred and tax-exempt accounts stay out of the "confirm the cost basis" list, as before.
+
+**Contract impact.** None persisted. Only the wording of `executive-v2` client documents changes, and only where an
+approved action of one of those types sells a holding. `executive-v2` isn't released: production has no such version,
+and a version approved on the candidate isn't restorable on production anyway. Versions marked `executive-v1` or
+unmarked reprint byte for byte (the hashes in `tests/advisorWorkflow/executiveProposal.test.ts` stay). No engine,
+store, connector or route change. `STORE_VERSION` 13, no migration.
+
+**Consumers checked.** `ProposalPdfTemplate` (the two executive lines; the advisor record and supporting pages already
+use `actionTaxFacts`), the draft preview page and the final-PDF route (unchanged; they render the template).
+
+**Left as is (noted in the backlog).** An advisor-written title that ends with a full stop, such as "… Apple Inc.",
+prints a doubled full stop in the executive Implementation list. Cosmetic, and older than this round.
+
 ## 15. Integrated release review (C7, 27 December 2026)
 
 **Integration.** The six correction PRs, each Codex clean on its final head with CI green (including real
 PostgreSQL), were merged into `feat/advisor-workflow-quality` by fast-forward at their reviewed heads: #200 `8444ab8`,
 #201 `67cabd4`, #202 `6f9cb7d`, #203 `2a9da7e`, #204 `acfc9bd`, #205 `c11c514`. Codex's review of #193 at `c11c514` then
-found one P2, corrected test-first in C8 (#206 `21327c7`, also fast-forwarded). PR #193's runtime code is `21327c7`;
+found one P2, corrected test-first in C8 (#206 `21327c7`), and its review at `21327c7` one more, corrected in C9
+(#208 `355636e`); both were fast-forwarded. PR #193's runtime code is `355636e`;
 the documentation commit after it changes no runtime code. Nothing was merged to `main` or deployed.
 
 **Checks** (cloud only; fictional data; scripted connector, no model calls):
 
 | Check | Result |
 |---|---|
-| CI on `c11c514` and on `21327c7` (typecheck, tests, eval, build; connector on real PostgreSQL) | Green |
-| Codex on each correction head | No findings on the final heads; findings on earlier heads were fixed test-first, each with an impact note. On #193 at `c11c514`: one P2 (a draft's executive scope), fixed in C8; #206 at `21327c7`: no findings |
-| Local full suite at `21327c7` (cloud container) | Typecheck 0; 3274 passed, 44 skipped. The 4 real-Chromium page-notice tests fail in this container, as on `c11c514` and earlier heads; CI's run is green. Eval 0 and build 0 on `76e43d7` (C8's code; `21327c7` changes a test only). [evidence.txt](../advisor-workflow-release-review-2026-12-27/evidence.txt) |
+| CI on `c11c514`, `21327c7` and `355636e` (typecheck, tests, eval, build; connector on real PostgreSQL) | Green |
+| Codex on each correction head | No findings on the final heads; findings on earlier heads were fixed test-first, each with an impact note. On #193 at `c11c514`: one P2 (a draft's executive scope), fixed in C8; at `21327c7`: one P2 (sale types in the executive tax lines), fixed in C9. #206 at `21327c7` and #208 at `355636e`: no findings |
+| Local full suite at `355636e` (cloud container) | Typecheck 0; 3278 passed, 44 skipped. The 4 real-Chromium page-notice tests fail in this container, as on `c11c514` and earlier heads; CI's run is green. Eval 0; build 0. [evidence.txt](../advisor-workflow-release-review-2026-12-27/evidence.txt) |
 | Historical versions (executive v1 and unmarked versions reprint byte for byte; frozen inputs; issuance status) | 9 suites: 169 passed, 16 skipped without a database; the 16 pass on real PostgreSQL (below) |
 | Both domains (`stratovell.vercel.app` and `atlas-proposal-engine.vercel.app`), on real PostgreSQL | 35 of 35 |
 | Desktop and phone journeys, new household from statements and existing household with version 1 issued | 182 checks, 0 failed, 0 page errors |
@@ -719,8 +747,10 @@ fictional households, and roll back to deployment 8825267390 if needed. No new i
 
 ### Remaining limitations, honestly sorted
 
-**Confirmed defects.** None open. One was found during this review: Codex on #193 at `c11c514` showed that a draft's
-executive figures counted accounts outside the reviewed alternative's scope. It was fixed test-first in C8 (#206).
+**Confirmed defects.** None open. Two were found during this review, both in the new executive section, and both
+fixed test-first: Codex on #193 at `c11c514` showed that a draft's executive figures counted accounts outside the
+reviewed alternative's scope (C8, #206), and at `21327c7` that its tax lines missed sales made by `raise_cash`,
+`reduce_concentration` or a negative `rebalance` (C9, #208).
 Every Part 1 item has a regression test that failed first (sections 12 to 14). The genuine walkthrough may find more.
 
 **Usability improvements** (not defects):
@@ -757,7 +787,7 @@ ChatGPT can reuse the same backend, tools and approval workflow ([MARKETPLACE_DI
 
 **Next recommended actions** (each needs the owner):
 
-1. Review #193 at its documented head (runtime `21327c7`) and decide whether to approve the production window.
+1. Review #193 at its documented head (runtime `355636e`) and decide whether to approve the production window.
 2. If approved: promote, then ChatGPT runs the walkthrough checklist on claude.ai with plugin 0.1.2, then section D
    (0.1.3).
 3. Decide the 30-call budget option (section 14) and whether to pursue a shorter client meeting pack.

@@ -59,6 +59,7 @@ Details in [ADVISOR_WORKFLOW_QUALITY.md section 15](ADVISOR_WORKFLOW_QUALITY.md#
 13. **Fewer steps to move between plugin versions** (today: remove, upload, connect, share again).
 14. **Move a misplaced doc comment** in `src/store/useStore.ts` (cosmetic).
 15. **A draft's supporting pages on the investment scope.** Since C8 a draft's executive section uses the reviewed alternative's scope; its supporting pages still show the household, unlike an approved version. They differ only when an account is left out.
+16. **A doubled full stop in the executive Implementation list.** An advisor-written action title that ends with a full stop (for example "… Apple Inc.") prints ".." there. Cosmetic; noticed during C9.
 
 ## Not in this backlog
 - **Versions approved under older readiness rules can't be issued** (HTTP 422, "approve a new version"). This is an intended safeguard. Issued versions still reprint.

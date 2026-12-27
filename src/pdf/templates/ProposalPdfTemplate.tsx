@@ -53,6 +53,7 @@ import { currentDisclosure, firmNeutral } from "@/domain/disclosureLibrary";
 import { clientLiquidity } from "@/engines/clientLiquidity";
 import { describeAmounts } from "@/engines/recommendationAmounts";
 import { previewRecommendation } from "@/engines/recommendationPreview";
+import { sellsHolding } from "@/engines/actionTaxFacts";
 import { isKeepCurrent, isNoChangeProposal, keepCurrentProblems } from "@/engines/keepCurrent";
 import { describeClientFunding, describeFunding, signedMoney, signedPct, summarizePreview } from "@/components/recommendations/recEffect";
 import { resolveFxRate } from "@/engines/currencyEngine";
@@ -936,12 +937,19 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
     }
     const accountOfRec = (r: Recommendation) => r.relatedAccountId ?? holdings.find((h) => h.id === r.relatedHoldingId)?.accountId;
     const accountName = (id: string | undefined) => accounts.find((a) => a.id === id)?.name;
+    // Codex on 21327c7: an approved action is a sale here when the shared sellsHolding says so, on the engine's own
+    // standalone preview (the Recommendations page's and the working paper's test), whatever its type label.
+    const soldBy = (r: Recommendation) => {
+      const h = holdings.find((x) => x.id === r.relatedHoldingId);
+      if (!h) return undefined;
+      const p = props.evaluator ? null : previewRecommendation({ rec: r, holdings, recommendations, accounts, fx, sourceDocuments: [] });
+      return sellsHolding(r, h, p) ? h : undefined;
+    };
+    const soldHoldings = exec2 ? execLegs.map(soldBy).filter((h): h is NonNullable<typeof h> => !!h) : [];
     const soldUnknownBasis = [
       ...new Map(
-        execLegs
-          .filter((r) => r.type === "reduce" || r.type === "sell")
-          .map((r) => holdings.find((h) => h.id === r.relatedHoldingId))
-          .filter((h): h is NonNullable<typeof h> => !!h && costBasisStatus(h).status !== "recorded")
+        soldHoldings
+          .filter((h) => costBasisStatus(h).status !== "recorded")
           .filter((h) => {
             const t = accounts.find((a) => a.id === h.accountId)?.taxTreatment?.value;
             return t !== "tax_deferred" && t !== "tax_exempt";
@@ -967,7 +975,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
         const a = after.find((h) => h.id === top.id);
         execRisks.push(`The largest single holding, ${top.name}, is ${((top.v / total) * 100).toFixed(1)}% of the investment scope now and ${(((a ? reportingValue(a) ?? 0 : 0) / totalAfter) * 100).toFixed(1)}% after the proposed changes.`);
       }
-      const sells = execLegs.some((r) => r.type === "reduce" || r.type === "sell");
+      const sells = soldHoldings.length > 0;
       execRisks.push(
         sells && completeness.costBasis < completeness.holdings
           ? `Cost basis is recorded for ${completeness.costBasis} of ${completeness.holdings} holding${completeness.holdings === 1 ? "" : "s"}, so the gains or losses on the proposed sales, and any tax on them, aren't estimated. This proposal includes no tax analysis.`

@@ -2,7 +2,7 @@
 
 For ChatGPT to run independently, as a genuine claude.ai walkthrough of the exact release candidate: the head of
 [PR #193](https://github.com/tylerbarnard23-PM/stratovell/pull/193) (`feat/advisor-workflow-quality`) named in its
-description. The runtime code is that of `21327c7`; the commit after it changes documentation only. This checklist is
+description. The runtime code is that of `355636e`; the commit after it changes documentation only. This checklist is
 for a real Claude.ai session with the Stratovell plugin. The scripted connector runs recorded in
 [ADVISOR_WORKFLOW_QUALITY.md sections 9 and 15](ADVISOR_WORKFLOW_QUALITY.md#15-integrated-release-review-c7-27-december-2026)
 are not a substitute for it, and Claude Code or a scripted client must not stand in for claude.ai.
