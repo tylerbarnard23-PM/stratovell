@@ -183,6 +183,37 @@ describe("C1 item 3: Before you approve includes the liquidity and reserve check
     expect(t).toMatch(/Liquidity: \$50,000 withdrawal within 1 year\. Okafor Rollover IRA keeps the \$50,000 reserve/);
   });
 
+  // Codex on 2ddb0c3 (P2): a planned withdrawal that can't be checked (answer changed after review, or no FX rate) is not
+  // the absence of one; the panel must not say "No withdrawal is planned" beside its warning.
+  it("a planned withdrawal whose answer changed after review is not announced as no withdrawal", async () => {
+    household(m);
+    withdrawal(100_000);
+    addToProposal(m, await decide(m));
+    store(m).setDiscoveryAnswer("liquidity", { need: "planned", amount: 120_000, currency: "USD", timing: "within_1_year" });
+    const t = textOf(panel(await page()));
+    expect(t).toMatch(/Liquidity: A planned withdrawal can't be checked yet\. The withdrawal answer changed after your review\./);
+    expect(t).not.toContain("No withdrawal is planned");
+  });
+
+  it("a planned withdrawal with no rate to compare it is not announced as no withdrawal", async () => {
+    household(m);
+    store(m).setDiscoveryAnswer("liquidity", { need: "planned", amount: 100_000, currency: "EUR", timing: "within_1_year" });
+    store(m).recordDiscoveryReview();
+    addToProposal(m, await decide(m));
+    const t = textOf(panel(await page()));
+    expect(t).toMatch(/Liquidity: A planned withdrawal can't be checked yet\. There is no EUR→USD rate/);
+    expect(t).not.toContain("No withdrawal is planned");
+  });
+
+  it("with no withdrawal planned, the panel says so", async () => {
+    household(m);
+    store(m).setDiscoveryAnswer("liquidity", { need: "none" });
+    store(m).recordDiscoveryReview();
+    store(m).setAccountFunding(IRA, { cashHoldingId: cashOf(IRA).id, reserve: 10_000, reserveCurrency: "USD" });
+    addToProposal(m, await decide(m));
+    expect(textOf(panel(await page()))).toMatch(/Liquidity: No withdrawal is planned\./);
+  });
+
   it("a reserve on an account with no planned withdrawal is listed too", async () => {
     household(m);
     store(m).setAccountFunding(IRA, { cashHoldingId: cashOf(IRA).id, reserve: 500_000, reserveCurrency: "USD" });
