@@ -36,3 +36,32 @@ Browser (production build, isolated *.localhost origin and database, backup rest
 [phone] PASS every recommendation and version 1 are kept; nothing new approved {"versions":1,"recs":14,"approved":0}
 [phone] PASS no page errors []
 [phone] clicks from the open household to a fresh proposal: 2 (Start a new proposal, confirm); total in run 4
+
+Round 2 (Codex P2 on 0dad69d: keeping earlier drafts could make the confirmation a no-op)
+RED: tests/advisorWorkflow/proposalLifecycle.test.ts 2 new tests failed (keepDraftsChoice missing); now 16/16.
+tests:       Tests  4 failed | 3088 passed | 44 skipped (3136) (the 4 failures: tests/pdfPageNotice.test.ts, environmental, identical at base)
+build: exit 0
+[desktop] PASS the review screen opens on the current proposal "Next step Approve a recommendation Review recommendations Proposal AWAITING ADVISOR APPROVAL 7 recommendations wait for your approval. To start afresh from the recorded holdings instead, prepare the n"
+[desktop] PASS Start a new proposal is offered with 7 earlier recommendations in the proposal ""
+[desktop] PASS the confirmation says the 7 earlier recommendations move to Earlier drafts, unchanged "Moves the 7 recommendations from earlier work out of the proposal; they stay under Earlier drafts, unchanged. The next proposal starts from the current recorded holdings. Version 1 and its PDFs stay
+[desktop] PASS keeping them is the named dismiss button, not a checkbox that would make Prepare a no-op "Keep working on them"
+[desktop] PASS the notice says what happened "New proposal started from the current recorded holdings. 7 from earlier work are kept under Earlier drafts; version 1 is unchanged. Prepare the proposal with Claude or build it yourself. Dismiss"
+[desktop] PASS the empty proposal says it starts from the recorded holdings ""
+[desktop] PASS Earlier drafts lists the 7, collapsed ""
+[desktop] status after start: Next step Prepare the recommendations with Claude, or write your own Prepare the proposal Proposal NOT STARTED Prepare it with Claude, or write the recommendations yourself. Version 1 stays exactly as approved. 1 Prepare (current step) 2 Claude 3 Review 4 Approve 1Prepa
+[desktop] PASS Add back takes the whole trade group and its strategy, nothing approved {"added":"Added 7 recommendations back to this proposal, with their trade group. Nothing is approved yet.","view":"Showing the current draft: the 7 recommendations in “Working draft”. 7 more are outside it (ot
+[desktop] PASS every recommendation and version 1 are kept; nothing new approved {"versions":1,"recs":14,"approved":0}
+[desktop] PASS no page errors []
+[desktop] clicks from the open household to a fresh proposal: 2 (Start a new proposal, confirm); total in run 4
+[phone] PASS the review screen opens on the current proposal "Next step Approve a recommendation Review recommendations Proposal AWAITING ADVISOR APPROVAL 7 recommendations wait for your approval. To start afresh from the recorded holdings instead, prepare the n"
+[phone] PASS Start a new proposal is offered with 7 earlier recommendations in the proposal ""
+[phone] PASS the confirmation says the 7 earlier recommendations move to Earlier drafts, unchanged "Moves the 7 recommendations from earlier work out of the proposal; they stay under Earlier drafts, unchanged. The next proposal starts from the current recorded holdings. Version 1 and its PDFs stay e
+[phone] PASS keeping them is the named dismiss button, not a checkbox that would make Prepare a no-op "Keep working on them"
+[phone] PASS the notice says what happened "New proposal started from the current recorded holdings. 7 from earlier work are kept under Earlier drafts; version 1 is unchanged. Prepare the proposal with Claude or build it yourself. Dismiss"
+[phone] PASS the empty proposal says it starts from the recorded holdings ""
+[phone] PASS Earlier drafts lists the 7, collapsed ""
+[phone] status after start: Next step Prepare the recommendations with Claude, or write your own Prepare the proposal Proposal NOT STARTED Prepare it with Claude, or write the recommendations yourself. Version 1 stays exactly as approved. 1 Prepare (current step) 2 Claude 3 Review 4 Approve 1Prepare
+[phone] PASS Add back takes the whole trade group and its strategy, nothing approved {"added":"Added 7 recommendations back to this proposal, with their trade group. Nothing is approved yet.","view":"Showing the current draft: the 7 recommendations in “Working draft”. 7 more are outside it (othe
+[phone] PASS every recommendation and version 1 are kept; nothing new approved {"versions":1,"recs":14,"approved":0}
+[phone] PASS no page errors []
+[phone] clicks from the open household to a fresh proposal: 2 (Start a new proposal, confirm); total in run 4

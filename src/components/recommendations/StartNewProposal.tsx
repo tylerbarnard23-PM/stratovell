@@ -55,6 +55,16 @@ export function newProposalConsequence(o: NewProposalOffer, keepDrafts = false):
   return `${aside}${drafts}${from}Version ${o.version} and its PDFs stay exactly as approved. Holdings, targets, scope and funding rules don't change, and no earlier trade is treated as carried out.`;
 }
 
+/**
+ * Codex on 0dad69d: keeping the earlier drafts is offered only when the confirmation still does something else (sets a
+ * version's actions aside). With only earlier drafts in the proposal, keeping them would change nothing, so the
+ * explicit way to keep them is the dismiss button, named for it.
+ */
+export function keepDraftsChoice(o: NewProposalOffer): { checkbox: boolean; cancelLabel: string } {
+  const checkbox = o.drafts > 0 && o.count > 0;
+  return { checkbox, cancelLabel: o.drafts > 0 && o.count === 0 ? "Keep working on them" : "Cancel" };
+}
+
 /** The store call, as a button with its consequence stated; used on its own (toolbar) and inside Approve version. */
 export function StartNewProposalButton({
   onStarted,
@@ -68,12 +78,20 @@ export function StartNewProposalButton({
   reuseDrafts?: boolean;
 }) {
   const start = useAtlasStore((s) => s.startNewProposal);
+  const [refused, setRefused] = React.useState<string | null>(null);
   return (
+    <>
+    {refused && (
+      <p role="alert" className="basis-full text-[13px] text-negative-600" data-testid={`${testId}-refused`}>
+        {refused}
+      </p>
+    )}
     <Button
       variant={variant}
       onClick={() => {
         const r = start({ reuseDrafts });
         if (r.ok) onStarted({ setAside: r.setAside, version: r.version, leftOut: r.leftOut, kept: r.kept });
+        else setRefused(r.reason);
       }}
       iconLeft={<FilePlus2 className="h-4 w-4" />}
       className="min-h-11 sm:min-h-0"
@@ -81,6 +99,7 @@ export function StartNewProposalButton({
     >
       Prepare the next proposal
     </Button>
+    </>
   );
 }
 
@@ -103,6 +122,7 @@ export function StartNewProposal({ onStarted, variant = "secondary" }: { onStart
     if (offered) setOpen(true);
   }, [asked, offered]);
   if (!offer) return null;
+  const choice = keepDraftsChoice(offer);
   const close = () => {
     setOpen(false);
     trigger.current?.focus();
@@ -120,7 +140,7 @@ export function StartNewProposal({ onStarted, variant = "secondary" }: { onStart
           <p className="mt-2 text-[14px] text-ink-700" data-testid="start-new-proposal-consequence">
             {newProposalConsequence(offer, keepDrafts)}
           </p>
-          {offer.drafts > 0 && (
+          {choice.checkbox && (
             <label className="mt-3 flex items-start gap-2 text-[13px] text-ink-800">
               <input type="checkbox" className="mt-0.5 h-4 w-4 accent-navy-800" checked={keepDrafts} onChange={(e) => setKeepDrafts(e.target.checked)} data-testid="start-new-proposal-keep-drafts" />
               <span>Keep the {recs(offer.drafts)} from earlier work in the new proposal</span>
@@ -129,7 +149,7 @@ export function StartNewProposal({ onStarted, variant = "secondary" }: { onStart
           {offer.count > 0 && <p className="mt-2 text-[12px] text-ink-500">To build on version {offer.version} instead, keep its recommendations and add to them.</p>}
           <div className="mt-5 flex flex-wrap justify-end gap-2">
             <Button variant="secondary" onClick={close} className="min-h-11 sm:min-h-0" data-autofocus data-testid="start-new-proposal-cancel">
-              Cancel
+              {choice.cancelLabel}
             </Button>
             <StartNewProposalButton
               variant="primary"

@@ -14,7 +14,7 @@ vi.mock("zustand", async (orig) => ({ ...(await orig<typeof import("zustand")>()
 const T0 = new Date("2026-12-16T12:00:00Z");
 let m: M & Awaited<ReturnType<typeof extra>>;
 async function extra() {
-  return { ...(await import("@/engines/shareChecks")), ...(await import("@/engines/proposalScope")), ...(await import("@/components/recommendations/reviewView")), ...(await import("@/engines/tradeGroupIntegrity")) };
+  return { ...(await import("@/engines/shareChecks")), ...(await import("@/engines/proposalScope")), ...(await import("@/components/recommendations/reviewView")), ...(await import("@/engines/tradeGroupIntegrity")), ...(await import("@/components/recommendations/StartNewProposal")) };
 }
 beforeEach(async () => {
   vi.resetModules();
@@ -108,6 +108,25 @@ describe("PR 1: the next proposal starts from the recorded holdings by default",
     store(m).startNewProposal();
     expect(byId(drafts[0]).approvedByAdvisor).toBe(false);
     expect(m.approvedOutsideProposals(store(m).recommendations, [store(m).workingDraft, ...store(m).alternatives], store(m).snapshots)).toEqual([]);
+  });
+});
+
+describe("PR 1 (Codex on 0dad69d): the confirmation never offers a choice that changes nothing", () => {
+  it("with only earlier drafts in the proposal, keeping them is Cancel, not a checkbox that makes Prepare a no-op", async () => {
+    await versionOne();
+    expect(store(m).startNewProposal()).toMatchObject({ ok: true });
+    const drafts = await abandonedDraft();
+    const plan = m.newProposalPlan(store(m), "");
+    expect(plan).toMatchObject({ ok: true, setAside: 0, leftOut: drafts.length });
+    // Keeping them would change nothing: the plan refuses it.
+    expect(m.newProposalPlan(store(m), "", { reuseDrafts: true }).ok).toBe(false);
+    const offer = { count: 0, version: 1, drafts: drafts.length };
+    expect(m.keepDraftsChoice(offer)).toEqual({ checkbox: false, cancelLabel: "Keep working on them" });
+    expect(m.newProposalConsequence(offer)).toMatch(/Moves the \d+ recommendations from earlier work out of the proposal/);
+  });
+  it("with version 1's actions still in the proposal, keeping the drafts is a real choice and Cancel stays Cancel", () => {
+    expect(m.keepDraftsChoice({ count: 3, version: 1, drafts: 7 })).toEqual({ checkbox: true, cancelLabel: "Cancel" });
+    expect(m.keepDraftsChoice({ count: 3, version: 1, drafts: 0 })).toEqual({ checkbox: false, cancelLabel: "Cancel" });
   });
 });
 
