@@ -520,3 +520,30 @@ describe("Codex on 993e3a0", () => {
     expect(story).toContain("Values are statement and advisor-recorded values dated Nov 30, 2026, not live prices; they may have changed since. 1 value has no recorded date.");
   });
 });
+
+describe("Codex on c1d105f: a draft document reads the reviewed alternative's inputs", () => {
+  it("targets and the withdrawal reserve come from the alternative whose actions are approved, not the active draft", async () => {
+    const m = await load();
+    okafor(m);
+    for (const [c, pct] of Object.entries({ equity: 60, fixed_income: 35, cash: 5 })) store(m).setDraftTarget(c as never, pct);
+    store(m).setDiscoveryAnswer("liquidity", { need: "planned", amount: 150_000, currency: "USD", timing: "within_1_year" });
+    store(m).recordDiscoveryReview();
+    store(m).setAccountFunding(OKAFOR_ACC, { cashHoldingId: CASH_ID, reserve: 0, reserveCurrency: "USD" });
+    expect(store(m).confirmLiquidityReserve({ accountId: OKAFOR_ACC, reserve: 90_000 })).toMatchObject({ ok: true });
+    await decide(m, V1);
+    const reviewed = store(m).workingDraft;
+    // The advisor opens another alternative with a different target and no reserve confirmed; the approvals stay.
+    store(m).duplicateDraft("Fictional alternative B");
+    const other = [store(m).workingDraft, ...store(m).alternatives].find((d) => d.id !== reviewed.id && d.name === "Fictional alternative B")!;
+    if (store(m).workingDraft.id !== other.id) store(m).setActiveDraft(other.id);
+    store(m).setDraftTarget("equity" as never, 80);
+    store(m).setDraftTarget("fixed_income" as never, 15);
+    expect(store(m).workingDraft.id).toBe(other.id);
+    const { documentDraftInputs } = await import("@/engines/approvedSnapshot");
+    expect(documentDraftInputs(store(m) as never)).toEqual({ allocationTargets: reviewed.targets, withdrawalReserve: { accountId: OKAFOR_ACC, reserve: 90_000, currency: "USD" } });
+    // The preview and the final-PDF route both read them through it.
+    const fs = await import("node:fs");
+    expect(fs.readFileSync("src/app/proposal-pdf/[id]/page.tsx", "utf8")).toMatch(/documentDraftInputs\(/);
+    expect(fs.readFileSync("src/app/api/proposals/[id]/generate-pdf/route.ts", "utf8")).toMatch(/documentDraftInputs\(/);
+  });
+});
