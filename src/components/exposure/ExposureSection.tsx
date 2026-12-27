@@ -16,6 +16,7 @@ import { cn } from "@/utils/cn";
 import { industryCoverageBase } from "@/engines/versionExposure";
 import { BasisLegend, BucketRows, basesIn } from "./ExposureBars";
 import { ClassificationReview } from "./ClassificationReview";
+import { gapGuidance } from "./classificationReview";
 import { Concentration } from "./Concentration";
 import { holdingsLookupAvailability, tabEnrichment, type EnrichmentOutcome } from "./enrichment";
 import { DIMENSIONS, LEVELS, dimensionTabs, hasKnownData, industryLevelsApply } from "./exposureView";
@@ -69,7 +70,8 @@ function useEnrichment() {
     hub().forget(clientId);
     void hub().run();
   };
-  return { available, outcome, running, again };
+  // Read with each outcome: a new outcome re-renders, and the set is the hub's, kept across runs until Look up again.
+  return { available, outcome, running, again, notFound: hub().notFound(clientId) };
 }
 
 function EnrichmentStatus({ available, outcome, running, again }: ReturnType<typeof useEnrichment>) {
@@ -100,6 +102,7 @@ export default function ExposureSection() {
   const draft = useAtlasStore((s) => s.workingDraft);
   const fxRates = useAtlasStore((s) => s.fxRates);
   const classifications = useAtlasStore((s) => s.classifications);
+  const sourceDocuments = useAtlasStore((s) => s.sourceDocuments);
   const reportingCurrency = normalized.reportingCurrency;
 
   const [dimension, setDimension] = React.useState<ExposureDimension>("asset_class");
@@ -248,19 +251,30 @@ export default function ExposureSection() {
             <h3 className="text-sm font-semibold text-ink-900">Unclassified and not available</h3>
             <p className="mt-0.5 text-xs text-ink-500">Shown as Not available above, never as zero. Review each to record its source or enter it yourself.</p>
             <ul className="mt-2 divide-y divide-ink-100">
-              {view.gaps.map((g) => (
-                <li key={g.positionId} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+              {view.gaps.map((g) => {
+                const h = holdingById.get(g.positionId);
+                // PR 6: where the holding came from and what resolves it (a proposed purchase has no holding yet).
+                const tried = enrichment.notFound.has(g.key);
+                const guide = h ? gapGuidance(h, sourceDocuments, !enrichment.available ? "unavailable" : tried ? "not_found" : "available") : null;
+                return (
+                <li key={g.positionId} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm" data-testid="exposure-gap">
                   <span>
                     <span className="text-ink-900">{g.name}</span>
                     <span className="block text-xs text-ink-500">
                       {g.reason}; {money(g.current)}
                     </span>
+                    {guide && (
+                      <span className="block text-xs text-ink-600" data-testid="exposure-gap-guide">
+                        {guide.source}. {guide.next}
+                      </span>
+                    )}
                   </span>
                   <Button size="sm" variant="secondary" onClick={() => review(g.positionId, g.name)} aria-label={`Review ${g.name}`}>
                     Review
                   </Button>
                 </li>
-              ))}
+                );
+              })}
             </ul>
           </CardBody>
         </Card>
