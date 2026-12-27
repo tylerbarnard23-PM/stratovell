@@ -786,7 +786,7 @@ function Inner() {
         (mainShown.length > 0 ? (
           <div className="space-y-3" data-testid="recs-main">
             {groups.length >= 2 && <ProposalOutline outline={proposalOutline(groups)} strategies={mainShown} />}
-            {groups.length >= 1 && <ReviewChecksPanel checks={reviewChecks(groups, papers, standaloneSales(mainShown, groups, (r) => actionTaxFacts(r, { holdings: normalized, accounts, preview: previews[r.id] ?? null })), standaloneRestrictions(mainShown, groups, { client, holdings: rawHoldings, classifications }))} funding={keepOrMove.hasModel ? null : fundingText("move", keepOrMove.move, reportingCurrency)} />}
+            {groups.length >= 1 && <ReviewChecksPanel checks={reviewChecks(groups, papers, standaloneSales(mainShown, groups, (r) => actionTaxFacts(r, { holdings: normalized, accounts, preview: previews[r.id] ?? null })), standaloneRestrictions(mainShown, groups, { client, holdings: rawHoldings, classifications }, (r) => previews[r.id] ?? null))} funding={keepOrMove.hasModel ? null : fundingText("move", keepOrMove.move, reportingCurrency)} />}
             {mainShown.map(renderMain)}
           </div>
         ) : (

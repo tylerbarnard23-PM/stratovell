@@ -4,7 +4,8 @@ import type { ClientProfile, Recommendation } from "@/domain/types";
 import type { SecurityClassification } from "@/domain/classification";
 import type { TradeGroup } from "./recommendationGroups";
 import { candidateRestriction, legRestriction, type RestrictionHolding } from "./allocationProposal";
-import { PURCHASE_TYPES } from "./allocationDesk";
+import { EXPLICIT_SALE, PURCHASE_TYPES } from "./allocationDesk";
+import type { RecommendationPreview } from "./recommendationPreview";
 import { classificationFor, classificationKey } from "./securityClassification";
 
 // ADVISOR_WORKFLOW_QUALITY.md PR 4: what the advisor checks before approving, in one place: each group's restriction
@@ -58,15 +59,22 @@ export function taxSummary(c: Pick<ReviewChecks, "tax" | "standaloneTax">): stri
  * The proposal's purchases that belong to no trade group and aren't a strategy, judged by the same restriction checks
  * as a group's legs: a holding already owned by legRestriction with its current classification, a candidate by
  * candidateRestriction. Only those blocked or that can't be checked. Shown before approval; approval rules are unchanged.
+ * Codex on cf8c427: a purchase is judged by the card's evaluated preview, as groupPaper judges a leg (a signed rebalance
+ * or a proposed value can buy whatever its type label says); without a preview, by the type label.
  */
 export function standaloneRestrictions(
   shown: Recommendation[],
   groups: TradeGroup[],
-  ws: { client: ClientProfile; holdings: readonly RestrictionHolding[]; classifications: readonly SecurityClassification[] }
+  ws: { client: ClientProfile; holdings: readonly RestrictionHolding[]; classifications: readonly SecurityClassification[] },
+  previewOf: (r: Recommendation) => Pick<RecommendationPreview, "standalone"> | null = () => null
 ): StandaloneRestriction[] {
   const inGroup = new Set(groups.flatMap((g) => g.legs.map((l) => l.id)));
   return shown.flatMap((r) => {
-    if (inGroup.has(r.id) || r.allocationStrategy || !PURCHASE_TYPES.has(r.type)) return [];
+    if (inGroup.has(r.id) || r.allocationStrategy) return [];
+    const p = previewOf(r);
+    const moved = p?.standalone?.applied ? p.standalone.position?.change ?? null : null;
+    const buys = moved != null && Math.abs(moved) >= 0.005 ? moved > 0 : PURCHASE_TYPES.has(r.type) && !EXPLICIT_SALE.has(r.type);
+    if (!buys) return [];
     const candidate = r.destination?.candidate;
     const h = r.relatedHoldingId ? ws.holdings.find((x) => x.id === r.relatedHoldingId) : undefined;
     const x = candidate ? candidateRestriction(ws.client, candidate) : h ? legRestriction(ws.client, h, classificationFor(ws.classifications, classificationKey(h))) : null;

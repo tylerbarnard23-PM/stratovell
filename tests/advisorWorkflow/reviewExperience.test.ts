@@ -266,3 +266,33 @@ describe("PR 4 (Codex on 16ed6ab): the restriction all-clear covers every purcha
     expect(restrictionSummary({ ...c, restrictions: [], standaloneRestrictions: [] })).toBe("no purchase conflicts with the client's restrictions.");
   });
 });
+
+describe("PR 4 (Codex on cf8c427): a standalone card's restriction check follows its evaluated direction", () => {
+  it("a signed rebalance that buys a restricted holding is listed, judged from the card's preview, not its type label", async () => {
+    const { m, r } = await decided([BOND_GROUP]);
+    addAll(m, r);
+    const s0 = store(m);
+    const target = s0.holdings.find((h) => h.assetName && !r.drafts.some((d) => d.relatedHoldingId === h.id && (d.type === "buy" || d.type === "increase")))!;
+    const solo = { ...r.drafts.find((d) => d.allocationLeg)!, allocationLeg: undefined, id: "advisor-solo-rebalance", title: "Advisor's own rebalance", type: "rebalance" as const, relatedHoldingId: target.id, actionAmount: 25_000, actionAmountUnit: "amount" as const, proposedValue: undefined };
+    m.useAtlasStore.setState({ recommendations: [...s0.recommendations, solo], workingDraft: { ...s0.workingDraft, memberIds: [...s0.workingDraft.memberIds, solo.id] } });
+    m.useAtlasStore.getState().setDiscoveryAnswer("restrictedInvestments", { securities: [target.assetName], categories: [] } as never);
+    m.useAtlasStore.getState().reviewDiscoveryAnswers(["restrictedInvestments"]);
+    const { tradeGroups } = await import("@/engines/recommendationGroups");
+    const { standaloneRestrictions } = await import("@/engines/reviewChecks");
+    const { previewRecommendation } = await import("@/engines/recommendationPreview");
+    const s = store(m);
+    const inp = inputs(m) as never as { holdings: never[]; accounts: never[]; fx: never };
+    const previewOf = (rec: (typeof s.recommendations)[number]) => previewRecommendation({ rec, holdings: inp.holdings, recommendations: s.recommendations, accounts: inp.accounts, fx: inp.fx, sourceDocuments: [] });
+    const rec = s.recommendations.find((x) => x.id === solo.id)!;
+    expect(previewOf(rec).standalone?.position?.change ?? 0).toBeGreaterThan(0);
+    const groups = tradeGroups(s.recommendations, { holdings: s.holdings, accounts: s.accounts });
+    const others = standaloneRestrictions(s.recommendations, groups, { client: s.client, holdings: s.holdings, classifications: [] }, previewOf);
+    expect(others).toEqual([{ id: solo.id, title: solo.title, kind: "blocked", text: expect.stringMatching(/restricted investment for this client/) }]);
+    // The same card selling instead (a negative rebalance) is not a purchase.
+    const sell = { ...rec, actionAmount: -25_000 };
+    m.useAtlasStore.setState({ recommendations: s.recommendations.map((x) => (x.id === solo.id ? sell : x)) });
+    const s2 = store(m);
+    const previewOf2 = (q: (typeof s2.recommendations)[number]) => previewRecommendation({ rec: q, holdings: inp.holdings, recommendations: s2.recommendations, accounts: inp.accounts, fx: inp.fx, sourceDocuments: [] });
+    expect(standaloneRestrictions(s2.recommendations, groups, { client: s2.client, holdings: s2.holdings, classifications: [] }, previewOf2)).toEqual([]);
+  });
+});
