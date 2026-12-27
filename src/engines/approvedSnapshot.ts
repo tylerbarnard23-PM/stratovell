@@ -34,7 +34,7 @@ import { classificationFor, classificationKey } from "./securityClassification";
 import { findRevision } from "./strategyProposals";
 import { checkSnapshot, projectSnapshotInputs } from "./workspaceBackup";
 import { presentedClientBrief, presentedRiskAssessment, requiredDiscoveryCount } from "./clientDiscovery";
-import { currentWithdrawalReserve } from "./clientLiquidity";
+import { currentWithdrawalReserve, type WithdrawalReserve } from "./clientLiquidity";
 import { approvedBeforeZeroFloor, canonicalJson, contentHash, snapshotDraft, snapshotFingerprint, snapshotResults } from "./snapshotRecord";
 import type { ProposalPdfTemplateProps, SnapshotPresentation } from "@/pdf/templates/ProposalPdfTemplate";
 
@@ -108,8 +108,21 @@ function usedClassifications(ws: SnapshotSource, approved: Recommendation[]): { 
   return used.length ? { classifications: structuredClone(used) } : {};
 }
 
-function withdrawalReserveOf(ws: SnapshotSource, draft: WorkingDraft): Pick<SnapshotInputs, "withdrawalReserve"> {
-  const wr = currentWithdrawalReserve({ client: ws.client, accounts: ws.accounts, holdings: ws.holdings, draft, others: [ws.workingDraft, ...ws.alternatives].filter((d) => d.id !== draft.id) });
+type DraftDocumentSource = Pick<SnapshotSource, "client" | "accounts" | "holdings" | "recommendations" | "workingDraft" | "alternatives">;
+
+/**
+ * Codex on c1d105f: the allocation targets and the confirmed withdrawal reserve a document prints, read from the
+ * reviewed alternative (the one whose approved actions it shows), never the active draft. The draft preview, the
+ * final-PDF route and snapshot capture all use this one rule.
+ */
+export function documentDraftInputs(ws: DraftDocumentSource): { allocationTargets: WorkingDraft["targets"]; withdrawalReserve: WithdrawalReserve | null } {
+  const draft = reviewedAlternative(ws);
+  const others = [ws.workingDraft, ...ws.alternatives].filter((d) => d.id !== draft.id);
+  return { allocationTargets: draft.targets, withdrawalReserve: currentWithdrawalReserve({ client: ws.client, accounts: ws.accounts, holdings: ws.holdings, draft, others }) };
+}
+
+function withdrawalReserveOf(ws: SnapshotSource): Pick<SnapshotInputs, "withdrawalReserve"> {
+  const wr = documentDraftInputs(ws).withdrawalReserve;
   return wr ? { withdrawalReserve: wr } : {};
 }
 
@@ -160,7 +173,7 @@ function capture(ws: SnapshotSource, now: Date): Captured {
     requiredDiscovery: requiredDiscoveryCount(ws.client, discoveryFactsOf(ws.holdings, ws.fxRates, reportingCurrency, ws.classifications ?? [])),
     // Codex on 881aa49: the reserve confirmed for the planned withdrawal, so Liquidity never counts the account's own.
     // Only when one is current: confirming it also changes the account's frozen reserve, so none needs no field.
-    ...withdrawalReserveOf(ws, draft),
+    ...withdrawalReserveOf(ws),
     // PR 4: the classifications its exposure reads, only when it uses any (a version without them is unchanged).
     ...usedClassifications(ws, approved),
   });
