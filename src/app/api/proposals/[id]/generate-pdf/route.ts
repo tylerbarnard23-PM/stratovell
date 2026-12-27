@@ -215,13 +215,15 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   let withdrawalReserve: ProposalPdfTemplateProps["withdrawalReserve"] = null;
   // Codex on c1d105f: both from the reviewed alternative, by the rule the preview and snapshot capture use.
   let allocationTargets: ProposalPdfTemplateProps["allocationTargets"];
+  // Codex on c11c514: and the reviewed alternative's scope, for the draft's executive figures (set after the spread).
+  let draftScopeAccountIds: ProposalPdfTemplateProps["draftScopeAccountIds"];
   try {
     clientBrief = presentedClientBrief(body.state.client);
     riskAssessment = presentedRiskAssessment(body.state.client);
     const fx = Array.isArray(body.state.fxRates) ? body.state.fxRates : [];
     requiredDiscovery = requiredDiscoveryCount(body.state.client, discoveryFactsOf(body.state.holdings, fx, body.state.client.proposalOutputCurrency, usableRecords(body.state.classifications)));
     if (body.state.workingDraft)
-      ({ allocationTargets, withdrawalReserve } = documentDraftInputs({
+      ({ allocationTargets, withdrawalReserve, scopeAccountIds: draftScopeAccountIds } = documentDraftInputs({
         client: body.state.client,
         accounts: body.state.accounts,
         holdings: body.state.holdings,
@@ -233,7 +235,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     return NextResponse.json({ error: "The client discovery record couldn't be read. Nothing was generated." }, { status: 422 });
   }
   // Codex's review of 54743d3 (finding 3): a workspace draft names accounts by type and the recorded tax treatment.
-  const props = { ...body.state, fxRates: Array.isArray(body.state.fxRates) ? body.state.fxRates : [], fxConfirmation, now: now.toISOString(), timeZone, variant, clientBrief, riskAssessment, accountWording: ACCOUNT_WORDING, deliveryLayout: DELIVERY_LAYOUT, holdingCurrencyLabels: HOLDING_CURRENCY_LABELS, recordLayout: RECORD_LAYOUT, clientSections: CLIENT_SECTIONS, clientWording: CLIENT_WORDING, clientProposal: CLIENT_PROPOSAL, allocationTargets, requiredDiscovery, withdrawalReserve };
+  const props = { ...body.state, fxRates: Array.isArray(body.state.fxRates) ? body.state.fxRates : [], fxConfirmation, now: now.toISOString(), timeZone, variant, clientBrief, riskAssessment, accountWording: ACCOUNT_WORDING, deliveryLayout: DELIVERY_LAYOUT, holdingCurrencyLabels: HOLDING_CURRENCY_LABELS, recordLayout: RECORD_LAYOUT, clientSections: CLIENT_SECTIONS, clientWording: CLIENT_WORDING, clientProposal: CLIENT_PROPOSAL, allocationTargets, requiredDiscovery, withdrawalReserve, draftScopeAccountIds };
   const safeName = (body.state.client.householdName ?? body.state.client.fullName)
     .replace(/[^A-Za-z0-9]+/g, "_")
     .replace(/^_+|_+$/g, "");

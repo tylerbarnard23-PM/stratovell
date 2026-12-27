@@ -115,10 +115,11 @@ type DraftDocumentSource = Pick<SnapshotSource, "client" | "accounts" | "holding
  * reviewed alternative (the one whose approved actions it shows), never the active draft. The draft preview, the
  * final-PDF route and snapshot capture all use this one rule.
  */
-export function documentDraftInputs(ws: DraftDocumentSource): { allocationTargets: WorkingDraft["targets"]; withdrawalReserve: WithdrawalReserve | null } {
+export function documentDraftInputs(ws: DraftDocumentSource): { allocationTargets: WorkingDraft["targets"]; withdrawalReserve: WithdrawalReserve | null; scopeAccountIds: WorkingDraft["scopeAccountIds"] } {
   const draft = reviewedAlternative(ws);
   const others = [ws.workingDraft, ...ws.alternatives].filter((d) => d.id !== draft.id);
-  return { allocationTargets: draft.targets, withdrawalReserve: currentWithdrawalReserve({ client: ws.client, accounts: ws.accounts, holdings: ws.holdings, draft, others }) };
+  // Codex on c11c514: and its scope, for a draft's executive figures (never persisted: snapshot capture reads the reserve only).
+  return { allocationTargets: draft.targets, withdrawalReserve: currentWithdrawalReserve({ client: ws.client, accounts: ws.accounts, holdings: ws.holdings, draft, others }), scopeAccountIds: draft.scopeAccountIds };
 }
 
 function withdrawalReserveOf(ws: SnapshotSource): Pick<SnapshotInputs, "withdrawalReserve"> {

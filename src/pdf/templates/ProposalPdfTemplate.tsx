@@ -276,6 +276,11 @@ export interface ProposalPdfTemplateProps {
   allocationTargets?: Partial<Record<AssetClass, number>>;
   /** Codex on 881aa49: the reserve confirmed for the planned withdrawal (a version's frozen one); absent or null: none. */
   withdrawalReserve?: import("@/engines/clientLiquidity").WithdrawalReserve | null;
+  /**
+   * Codex on c11c514: a workspace draft's scope, from the reviewed alternative (`null`: every eligible account). Only
+   * a draft's executive section reads it; a version uses its frozen scope. Absent: the approved strategy's scope.
+   */
+  draftScopeAccountIds?: string[] | null;
 }
 
 /**
@@ -518,11 +523,12 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   const scopeTag = desk ? " (investment scope)" : "";
   const scopeHoldings = scoped(holdings);
   const scopeProposed = scoped(proposedHoldings);
-  const deskSlices = (k: "current" | "proposed") =>
-    desk!.rows
+  const slicesOf = (d: NonNullable<typeof desk>, k: "current" | "proposed") =>
+    d.rows
       .filter((r) => Math.abs(r[k]) > 1e-9)
       .map((r) => ({ label: r.label, value: r[k], pct: (k === "current" ? r.currentPct : r.proposedPct) ?? 0 }))
       .sort((a, b) => b.value - a.value);
+  const deskSlices = (k: "current" | "proposed") => slicesOf(desk!, k);
 
   const nw = valuationSummary(holdings);
   // Partial or unavailable totals are labeled; charts describe valued holdings only.
@@ -869,11 +875,20 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
           holdings,
           accounts,
           recommendations: proposedRecs,
-          draft: { id: "story_exec", name: "", scopeAccountIds: execStrategy[0]?.allocationStrategy?.basis.scopeAccountIds ?? null, memberIds: proposedRecs.map((r) => r.id), targets: {}, inputBasis: null, createdAt: "", updatedAt: "" },
+          // Codex on c11c514: a draft evaluates the reviewed alternative's own scope, the one its version will freeze.
+          draft: { id: "story_exec", name: "", scopeAccountIds: props.draftScopeAccountIds !== undefined ? props.draftScopeAccountIds : execStrategy[0]?.allocationStrategy?.basis.scopeAccountIds ?? null, memberIds: proposedRecs.map((r) => r.id), targets: {}, inputBasis: null, createdAt: "", updatedAt: "" },
           fx,
           view: "approved",
           evaluator: props.evaluator,
         });
+    // Codex on c11c514: a draft's executive allocation rows come from that evaluation, so the table, the direction and the
+    // comparison with the target describe the investment scope; a version keeps its frozen rows (beforeAfterRows).
+    const execRows = () => {
+      if (desk || !execDesk) return beforeAfterRows();
+      const now = new Map(slicesOf(execDesk, "current").map((x) => [x.label, x.pct]));
+      const after = new Map(slicesOf(execDesk, "proposed").map((x) => [x.label, x.pct]));
+      return [...new Set([...now.keys(), ...after.keys()])].map((label) => ({ label, now: now.get(label) ?? 0, proposed: after.get(label) ?? 0 }));
+    };
     const whole = (n: number, ccy: string) => new Intl.NumberFormat("en-US", { style: "currency", currency: ccy, minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(n);
     const joinAnd = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
     const liq = execDesk ? clientLiquidity({ client, desk: execDesk, fxRates, withdrawalReserve: props.withdrawalReserve ?? null }) : null;
@@ -897,7 +912,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
     const targetOf = recordedTargets.length ? new Map(recordedTargets.map(([c, v]) => [ASSET_CLASS_LABELS[c as AssetClass] ?? c, v] as const)) : null;
     const offTarget =
       !!targetOf &&
-      [...new Set([...beforeAfterRows().map((r) => r.label), ...targetOf.keys()])].some((l) => Math.abs((beforeAfterRows().find((r) => r.label === l)?.proposed ?? 0) - (targetOf.get(l) ?? 0)) >= 0.05);
+      [...new Set([...execRows().map((r) => r.label), ...targetOf.keys()])].some((l) => Math.abs((execRows().find((r) => r.label === l)?.proposed ?? 0) - (targetOf.get(l) ?? 0)) >= 0.05);
     const execFindings = exec2 && (topics.crossBorder || topics.manualValues) ? clientTopicFindings({ client, accounts, holdings, proposedHoldings, approved: proposedRecs, classifications: props.classifications ?? [] }) : null;
     const crossBorderEvidence = topics.crossBorder ? execFindings?.crossBorder.evidence ?? null : null;
     // Codex on 402e70b: a value of unknown source is said as unconfirmed, never as a manual valuation.
@@ -936,7 +951,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
     ];
     const execRisks: string[] = [];
     if (exec2) {
-      const eq = beforeAfterRows().find((r) => r.label === "Equity");
+      const eq = execRows().find((r) => r.label === "Equity");
       const move = eq ? eq.proposed - eq.now : 0;
       execRisks.push(
         eq && Math.abs(move) >= 0.95
@@ -1085,7 +1100,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
                 </thead>
                 <tbody>
                   {/* Codex on 881aa49: a target asset class with nothing held now or recommended still gets its row. */}
-                  {[...beforeAfterRows(), ...(exec2 && targetOf ? [...targetOf.keys()].filter((l) => !beforeAfterRows().some((r) => r.label === l)).map((label) => ({ label, now: 0, proposed: 0 })) : [])].map((r) => (
+                  {[...execRows(), ...(exec2 && targetOf ? [...targetOf.keys()].filter((l) => !execRows().some((r) => r.label === l)).map((label) => ({ label, now: 0, proposed: 0 })) : [])].map((r) => (
                     <tr key={r.label}><td>{r.label}</td><td className="right">{r.now.toFixed(1)}%</td><td className="right">{r.proposed.toFixed(1)}%</td>{exec2 && targetOf && <td className="right">{targetOf.has(r.label) ? `${targetOf.get(r.label)!.toFixed(1)}%` : "—"}</td>}</tr>
                   ))}
                 </tbody>

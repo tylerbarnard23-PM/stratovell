@@ -56,7 +56,7 @@ function Inner() {
   const requiredDiscovery = React.useMemo(() => requiredDiscoveryCount(client, discoveryFactsOfNormalized(holdings, classifications)), [client, holdings, classifications]);
   // Codex on 881aa49: the reserve confirmed for the planned withdrawal (only that part is set aside for it).
   // Codex on c1d105f: with the targets, from the reviewed alternative (the one whose approved actions it shows).
-  const { allocationTargets, withdrawalReserve } = React.useMemo(
+  const { allocationTargets, withdrawalReserve, scopeAccountIds: draftScopeAccountIds } = React.useMemo(
     () => documentDraftInputs({ client, accounts, holdings, recommendations: recs, workingDraft, alternatives }),
     [client, accounts, holdings, recs, workingDraft, alternatives]
   );
@@ -88,6 +88,7 @@ function Inner() {
       requiredDiscovery={requiredDiscovery}
       allocationTargets={allocationTargets}
       withdrawalReserve={withdrawalReserve}
+      draftScopeAccountIds={draftScopeAccountIds}
       classifications={classifications}
       now={now.toISOString()}
       variant={variant}

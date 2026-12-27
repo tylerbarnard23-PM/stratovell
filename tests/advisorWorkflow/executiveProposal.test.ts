@@ -540,10 +540,73 @@ describe("Codex on c1d105f: a draft document reads the reviewed alternative's in
     store(m).setDraftTarget("fixed_income" as never, 15);
     expect(store(m).workingDraft.id).toBe(other.id);
     const { documentDraftInputs } = await import("@/engines/approvedSnapshot");
-    expect(documentDraftInputs(store(m) as never)).toEqual({ allocationTargets: reviewed.targets, withdrawalReserve: { accountId: OKAFOR_ACC, reserve: 90_000, currency: "USD" } });
+    expect(documentDraftInputs(store(m) as never)).toEqual({ allocationTargets: reviewed.targets, withdrawalReserve: { accountId: OKAFOR_ACC, reserve: 90_000, currency: "USD" }, scopeAccountIds: reviewed.scopeAccountIds });
     // The preview and the final-PDF route both read them through it.
     const fs = await import("node:fs");
     expect(fs.readFileSync("src/app/proposal-pdf/[id]/page.tsx", "utf8")).toMatch(/documentDraftInputs\(/);
     expect(fs.readFileSync("src/app/api/proposals/[id]/generate-pdf/route.ts", "utf8")).toMatch(/documentDraftInputs\(/);
+  });
+});
+
+// Codex on c11c514 (#193): a workspace draft with no approved allocation strategy (advisor-written actions) took its
+// executive figures from every eligible account. The draft's figures come from the reviewed alternative's own scope,
+// in the preview and the final-PDF route alike. Fictional second account, outside the proposal's scope.
+describe("Codex on c11c514: a draft's executive figures use the reviewed alternative's scope", () => {
+  const IRA = "acc_okafor_ira_fictional";
+  async function draftWithExcludedAccount() {
+    const m = await load();
+    okafor(m);
+    const { account, holding } = await import("../support/allocationFixture");
+    const dated = { valuationDate: "2026-11-30", valuationSource: { kind: "statement", asOf: "2026-11-30", confidence: "high", note: "Fictional statement" }, quoteType: "manual" };
+    m.useAtlasStore.setState({
+      accounts: [...store(m).accounts, { ...account(IRA, "Fictional Okafor IRA"), funding: { cashHoldingId: "h_ira_cash", reserve: 70_000, reserveCurrency: "USD" } }] as never,
+      holdings: [...store(m).holdings, holding("h_ira_growth", "Fictional Large-Cap Growth Fund", "equity", 3_000_000, dated, IRA), holding("h_ira_cash", "Fictional IRA Cash", "cash", 80_000, dated, IRA)] as never,
+    });
+    expect(m.scopeAccountIds(store(m).accounts, store(m).workingDraft)).toEqual([OKAFOR_ACC]);
+    store(m).setDiscoveryAnswer("liquidity", { need: "planned", amount: 150_000, currency: "USD", timing: "within_1_year" });
+    store(m).recordDiscoveryReview();
+    store(m).setAccountFunding(OKAFOR_ACC, { cashHoldingId: CASH_ID, reserve: 0, reserveCurrency: "USD" });
+    expect(store(m).confirmLiquidityReserve({ accountId: OKAFOR_ACC, reserve: 90_000 })).toMatchObject({ ok: true });
+    // An advisor-written action: no allocation strategy is approved.
+    const aapl = store(m).holdings.find((h) => h.id === AAPL)!;
+    const rec = m.positionEditRecommendation({ holding: aapl as never, kind: "reduce", amount: 100_000, reportingCurrency: "USD", id: "rec_reduce_aapl", now: NOW.toISOString() });
+    store(m).addDraftEdit(rec);
+    const added = store(m).recommendations.find((r) => r.id === "rec_reduce_aapl")!;
+    store(m).upsertRecommendation({ ...added, approvedByAdvisor: true, status: "approved", includeInPdf: true });
+    expect(store(m).recommendations.some((r) => r.allocationStrategy)).toBe(false);
+    return m;
+  }
+
+  it("the draft PDF's liquidity and largest-holding lines leave out an account the proposal excludes", async () => {
+    const m = await draftWithExcludedAccount();
+    const { chromium } = await import("../support/fakeChromium");
+    chromium.reset();
+    const { POST } = await import("@/app/api/proposals/[id]/generate-pdf/route");
+    const s = store(m);
+    const state = {
+      client: s.client, advisor: s.advisor, accounts: s.accounts, holdings: s.holdings, recommendations: s.recommendations,
+      sections: s.proposal.sections, disclosures: s.disclosures.filter((d) => s.proposal.disclosureIds.includes(d.id)), proposal: s.proposal,
+      fxRates: s.fxRates, sourceDocuments: [], fxConfirmation: s.fxConfirmation, workingDraft: s.workingDraft, alternatives: s.alternatives,
+      strategies: s.strategies, models: s.models, modelPin: null,
+    };
+    const res = await POST(new Request("http://localhost/api/proposals/p1/generate-pdf?variant=draft", { method: "POST", body: JSON.stringify({ state, timeZone: "UTC" }) }), { params: Promise.resolve({ id: "p1" }) });
+    expect(res.status).toBe(200);
+    const story = section(chromium.html[chromium.html.length - 1], "your-proposal");
+    // The allocation table and the direction line are the scope's (the joint account: equity 87.2% now, 84.3% after).
+    expect(story).toContain("Equity 87.2% 84.3%");
+    expect(story).toContain("Equity moves from 87.2% to 84.3% of the investment scope");
+    expect(story).toContain("The largest single holding, Apple Inc., is 25.5% of the investment scope now");
+    expect(story).not.toContain("Fictional Large-Cap Growth Fund");
+    expect(story).not.toContain("Fictional Okafor IRA");
+    expect(story).toMatch(/Okafor Joint Brokerage keeps \$90,000 in cash for it/);
+  });
+
+  it("documentDraftInputs gives the reviewed alternative's scope, and the preview passes it to the document", async () => {
+    const m = await draftWithExcludedAccount();
+    const { documentDraftInputs } = await import("@/engines/approvedSnapshot");
+    expect(documentDraftInputs(store(m) as never).scopeAccountIds).toEqual([OKAFOR_ACC]);
+    const fs = await import("node:fs");
+    expect(fs.readFileSync("src/app/proposal-pdf/[id]/page.tsx", "utf8")).toMatch(/draftScopeAccountIds=\{draftScopeAccountIds\}/);
+    expect(fs.readFileSync("src/app/api/proposals/[id]/generate-pdf/route.ts", "utf8")).toMatch(/withdrawalReserve, draftScopeAccountIds \}/);
   });
 });
