@@ -43,7 +43,8 @@ export type LiquidityFunding =
 export type LiquidityPlan =
   | { status: "none"; leftOver?: LiquidityLeftOver }
   | { status: "unreviewed"; reason: string }
-  | { status: "unusable"; reason: string }
+  /** Codex on c7d62ee: a reserve left over is still offered when the withdrawal can't be compared (no exchange rate). */
+  | { status: "unusable"; reason: string; leftOver?: LiquidityLeftOver }
   | {
       status: "planned";
       withdrawal: { amount: number; currency: CurrencyCode; timing: Timing; timingLabel: string; reporting: number; near: boolean; rate: { pair: string; rate: number; asOf: string } | null };
@@ -160,10 +161,13 @@ export function liquidityPlan(input: {
   const others = input.others ?? [];
   const need = reviewedNeed(client);
   const conf = liquidityConfirmation(client, accounts, draft, holdings, others);
-  if (!need.ok) return need.plan.status === "none" && conf === "left_over" ? { status: "none", leftOver: leftOverOf(accounts, draft, others) } : need.plan;
+  // Releasing a left-over reserve's recorded amount from its account needs no comparison, so it is offered whatever the
+  // withdrawal's state (Codex on c7d62ee).
+  const leftOver = conf === "left_over" ? leftOverOf(accounts, draft, others) : undefined;
+  if (!need.ok) return (need.plan.status === "none" || need.plan.status === "unusable") && leftOver ? { ...need.plan, leftOver } : need.plan;
   const to = desk.reportingCurrency;
   const w = toReporting(need.amount, need.currency, to, fxRates);
-  if (!w) return { status: "unusable", reason: `There is no ${need.currency}→${to} rate to compare the withdrawal with the proposal.` };
+  if (!w) return { status: "unusable", reason: `There is no ${need.currency}→${to} rate to compare the withdrawal with the proposal.`, ...(leftOver ? { leftOver } : {}) };
   const due = w.value;
   const total = desk.totals.proposed;
   const cashRow = desk.rows.find((r) => r.assetClass === "cash");
@@ -238,7 +242,7 @@ export function liquidityPlan(input: {
     reserveAccount,
     funding,
     split,
-    ...(conf === "left_over" ? { leftOver: leftOverOf(accounts, draft, others) } : {}),
+    ...(leftOver ? { leftOver } : {}),
     unvalued,
     after,
   };
@@ -257,6 +261,10 @@ export function liquidityMessage(p: LiquidityPlan): string {
     return o
       ? `No withdrawal is planned now, but ${money(o.held, o.currency)} is still kept in ${o.accountName} for the one you confirmed. Release it, or keep it as the account's own reserve.`
       : "No withdrawal is planned.";
+  }
+  if (p.status === "unusable" && p.leftOver) {
+    const o = p.leftOver;
+    return `${p.reason} The ${money(o.held, o.currency)} kept in ${o.accountName} for the withdrawal you confirmed when it was nearer is still there: release it, or keep it as the account's own reserve.`;
   }
   if (p.status !== "planned") return p.reason;
   const w = p.withdrawal;
@@ -374,10 +382,10 @@ export function liquidityReview(plan: LiquidityPlan, desk: Pick<DeskResult, "res
 
   let withdrawal: string | null = null;
   // Correction C2: a reserve kept for a withdrawal no longer asked for comes first; the advisor releases or keeps it.
-  const o = plan.status === "none" || plan.status === "planned" ? plan.leftOver : undefined;
+  const o = plan.status === "none" || plan.status === "planned" || plan.status === "unusable" ? plan.leftOver : undefined;
   if (o) {
     const r = money(o.held, o.currency);
-    const why = plan.status === "none" ? "no longer planned" : "now more than three years away";
+    const why = plan.status === "none" ? "no longer planned" : plan.status === "planned" ? "now more than three years away" : "no longer needed within three years";
     const detail = `${r} is still kept in ${o.accountName} for a withdrawal ${why}. Release it, or keep it as the account's own reserve.`;
     steps.unshift({ label: `Release or keep the ${r} reserve kept for a withdrawal ${why}`, button: "Release or keep", href: LIQUIDITY_HREF, detail });
     lines.unshift({ tone: "warn", text: detail, href: LIQUIDITY_HREF });

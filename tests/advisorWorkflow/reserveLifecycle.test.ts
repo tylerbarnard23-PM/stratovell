@@ -262,6 +262,24 @@ describe("C2 item 5: the reserve lifecycle never erases the advisor's own reserv
     expect(reserveOf(IRA)).toBe(20_000);
   });
 
+  it("a reserve left over is still offered for release when the moved withdrawal's currency has no rate", () => {
+    // Codex on c7d62ee: releasing the recorded amount from its account needs no exchange rate, so the missing GBP->USD
+    // rate must not hide the release or keep choice while the reserve stays enforced.
+    own(IRA, 20_000);
+    withdrawal(50_000);
+    confirm(IRA, 50_000);
+    store(m).setDiscoveryAnswer("liquidity", { need: "planned", amount: 40_000, currency: "GBP", timing: "over_3_years" });
+    store(m).recordDiscoveryReview();
+    expect(status()).toBe("left_over");
+    const p = plan();
+    expect(p).toMatchObject({ status: "unusable", leftOver: { accountId: IRA, reserve: 50_000, held: 50_000 } });
+    expect(m.liquidityMessage(p)).toContain("$50,000 kept in");
+    expect(review().steps.map((s) => s.button)).toContain("Release or keep");
+    expect(store(m).releaseLiquidityReserve({ keep: false })).toEqual({ ok: true });
+    expect(reserveOf(IRA)).toBe(20_000);
+    expect(status()).toBe("not_needed");
+  });
+
   it("an unreviewed edit to the withdrawal answer releases nothing", () => {
     withdrawal(50_000);
     own(IRA, 0);
