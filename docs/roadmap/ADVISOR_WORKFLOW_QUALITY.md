@@ -623,3 +623,33 @@ advisor has to share again. Options for the owner (none implemented, and the lim
 Tests: `tests/advisorWorkflow/okaforShortfall.test.ts` (7 tests: the scenario figures, the account-level check, the
 alternative target, the documented plan, the departure line, the refused against partly accepted submissions, the
 budget measurement including the retry, the 31st call and the reset on an update).
+
+### C8: Codex on `c11c514` (#193): a draft's executive figures follow the reviewed alternative's scope (impact note)
+
+**Finding (P2).** A workspace draft (the preview and the final-PDF route's draft variant) has no approved version, so
+its executive section evaluated the proposal with the approved allocation strategy's scope, or every eligible account
+when there was none (advisor-written actions). An account the reviewed alternative excludes then appeared in
+Liquidity and Implementation (its reserve), could be named as the largest holding, and its holdings were counted in
+the allocation table and the "Equity moves … of the investment scope" line. Reproduced on `c11c514` with a fictional
+second account outside the proposal (RED: `tests/advisorWorkflow/executiveProposal.test.ts`, "Codex on c11c514").
+Approved versions were not affected: they use the frozen scope (`snapshotDesk`).
+
+**Rule.** A draft's executive section evaluates the reviewed alternative's own scope (the alternative whose approved
+actions the document shows, by `reviewedAlternative`), the scope the approved version will freeze. The allocation
+table, the direction line and the comparison with the target use that evaluation in a draft; an approved version keeps
+its frozen evaluation.
+
+**Contract impact.**
+
+- `documentDraftInputs` also returns `scopeAccountIds` (the reviewed alternative's `scopeAccountIds`, `null` meaning
+  every eligible account). Not persisted. Snapshot capture reads only its `withdrawalReserve`, so snapshots, their
+  fingerprints and backups are unchanged.
+- `ProposalPdfTemplateProps` gains optional `draftScopeAccountIds`. The preview page passes it; the final-PDF route
+  derives it from the posted workspace and sets it after the request state is spread, so a value in the request is
+  never used (`undefined` when the workspace has no draft). `snapshotTemplateProps` never sets it.
+- Consumers checked: the preview page, the final-PDF route (draft and final), snapshot capture, the executive section
+  of the template, and the advisor record (it has no executive section). The Copilot and connector don't read it.
+- Historical versions: unchanged byte for byte (the executive-v1 and unmarked hashes in the same test file still
+  hold). `STORE_VERSION` stays 13; no backup format change and no database migration; nothing to roll back.
+- Not changed: a draft's supporting pages still show the household's figures, as before C4. Recorded as a
+  limitation, not widened here.
