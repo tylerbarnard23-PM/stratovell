@@ -100,7 +100,7 @@ async function decide(m: L, decision: typeof V1) {
 }
 
 /** Okafor version 1 from Claude's first draft, then version 2 from its revised draft after the withdrawal changed. */
-async function okaforV2(o: { targets?: Record<string, number>; residence?: string } = {}): Promise<{ m: L; v1: ApprovedSnapshot; v2: ApprovedSnapshot }> {
+async function okaforV2(o: { targets?: Record<string, number>; residence?: string; own?: number; confirm?: number | null; note?: string } = {}): Promise<{ m: L; v1: ApprovedSnapshot; v2: ApprovedSnapshot }> {
   const m = await load();
   okafor(m);
   if (o.residence) store(m).setClient({ countryOfResidence: o.residence });
@@ -111,9 +111,14 @@ async function okaforV2(o: { targets?: Record<string, number>; residence?: strin
   expect(store(m).startNewProposal()).toMatchObject({ ok: true });
   store(m).setDiscoveryAnswer("liquidity", { need: "planned", amount: 150_000, currency: "USD", timing: "within_1_year" });
   store(m).recordDiscoveryReview();
-  // C4: a $90,000 reserve in the joint account's cash, held before and after the proposal: part of the withdrawal.
-  store(m).setAccountFunding(OKAFOR_ACC, { cashHoldingId: CASH_ID, reserve: 90_000, reserveCurrency: "USD" });
+  // C4: the joint account's cash line, with any reserve of the account's own (none unless the test says).
+  store(m).setAccountFunding(OKAFOR_ACC, { cashHoldingId: CASH_ID, reserve: o.own ?? 0, reserveCurrency: "USD" });
+  // Codex on 881aa49: the advisor confirms $90,000 of that cash for the withdrawal (held before and after the
+  // proposal): only this part is set aside for it. `confirm: null` confirms none.
+  const confirm = o.confirm === undefined ? 90_000 : o.confirm;
+  if (confirm != null) expect(store(m).confirmLiquidityReserve({ accountId: OKAFOR_ACC, reserve: confirm })).toMatchObject({ ok: true });
   await decide(m, V2);
+  if (o.note) store(m).setProposalNotes(o.note);
   const b = store(m).approveVersion("Fictional approval: version 2 after the withdrawal changed.");
   if (!b.ok) throw new Error(b.failing.join("; "));
   expect(b.snapshot.version).toBe(2);
@@ -154,6 +159,10 @@ const BASE_RECORD_SHA = "a0d0f8590030022460b0b77ab00be84fd401cac3d527de0ebee7df3
 
 /** The same version as one approved with an earlier marker (or none), its fingerprint recomputed. */
 const withMarker = (m: L, v: ApprovedSnapshot, marker: "executive-v1" | null): ApprovedSnapshot => {
+  // Codex on 881aa49: a version approved before C4 never froze the withdrawal reserve.
+  const { withdrawalReserve: _wr, ...inputs } = v.inputs;
+  void _wr;
+  v = { ...v, inputs };
   if (marker == null) return beforePr5(m, v);
   const b = { ...v, inputs: { ...v.inputs, clientProposal: marker } } as ApprovedSnapshot;
   return { ...b, fingerprint: m.snapshotFingerprint(b) };
@@ -175,7 +184,8 @@ describe("C4: the executive-v2 marker", () => {
   });
 
   it("versions approved with executive-v1, or with no marker, reprint byte for byte (client PDF and advisor record)", async () => {
-    const { m, v2 } = await okaforV2();
+    // The recorded setup: a $90,000 reserve of the joint account's own, none confirmed for the withdrawal.
+    const { m, v2 } = await okaforV2({ own: 90_000, confirm: null });
     const shas = (s: ApprovedSnapshot) => ({ client: sha(html(m, s, "issued")), record: sha(html(m, s, "advisor_record")) });
     expect(m.snapshotIntegrity(withMarker(m, v2, "executive-v1"))).toBeNull();
     expect(shas(withMarker(m, v2, "executive-v1"))).toEqual(V1_MARKER);
@@ -252,6 +262,48 @@ describe("C4: version 2's executive client proposal (Your Proposal)", () => {
     expect(story).toMatch(/Okafor Joint Brokerage keeps \$90,000 in cash for it; after the proposed changes its eligible cash is \$121,400\./);
     expect(story).toContain("$90,000 of the $150,000 withdrawal is set aside in the accounts this proposal covers; the other $60,000 isn't set aside in them, so how it is funded is still to be agreed.");
     expect(story).not.toMatch(/withdrawal is (fully )?funded/i);
+  });
+
+  it("Codex on 881aa49: an account's own reserve isn't counted as set aside for the withdrawal; only the confirmed part is", async () => {
+    // $30,000 of the account's own plus $90,000 confirmed toward the $150,000 withdrawal (all held after the proposal):
+    // $60,000 is still unfunded, not $30,000.
+    const { m, v2 } = await okaforV2({ own: 30_000 });
+    expect(v2.inputs.withdrawalReserve).toEqual({ accountId: OKAFOR_ACC, reserve: 90_000, currency: "USD" });
+    const story = section(html(m, v2, "issued"), "your-proposal");
+    expect(story).toContain("Okafor Joint Brokerage keeps $120,000 in cash ($90,000 for it and $30,000 as its own reserve); after the proposed changes its eligible cash is");
+    expect(story).toContain("$90,000 of the $150,000 withdrawal is set aside in the accounts this proposal covers; the other $60,000 isn't set aside in them, so how it is funded is still to be agreed.");
+    expect(story).not.toContain("The withdrawal is set aside in full");
+    expect(story).toContain("$60,000 of the planned withdrawal isn't set aside in cash in the accounts this proposal covers.");
+    expect(story).toContain("Keep $120,000 of Okafor Joint Brokerage's cash ($90,000 for the planned withdrawal and $30,000 as its own reserve).");
+  });
+
+  it("Codex on 881aa49: with no reserve confirmed for the withdrawal, the account's own reserve sets none of it aside", async () => {
+    const { m, v2 } = await okaforV2({ own: 90_000, confirm: null });
+    expect("withdrawalReserve" in v2.inputs).toBe(false);
+    const story = section(html(m, v2, "issued"), "your-proposal");
+    expect(story).toContain("Okafor Joint Brokerage keeps $90,000 in cash as a reserve; after the proposed changes its eligible cash is");
+    expect(story).toContain("None of the withdrawal is set aside in cash in the accounts this proposal covers, so how it is funded is still to be agreed.");
+    expect(story).not.toContain("The withdrawal is set aside in full");
+    expect(story).toContain("Keep $90,000 of Okafor Joint Brokerage's cash as its reserve.");
+  });
+
+  it("Codex on 881aa49: the advisor's engagement note opens Your Proposal (the Executive Summary that printed it is gone)", async () => {
+    const note = "Fictional note: we agreed to revisit the bond allocation after the withdrawal is paid.";
+    const { m, v2 } = await okaforV2({ note });
+    expect(v2.inputs.proposal.notes).toBe(note);
+    const story = section(html(m, v2, "issued"), "your-proposal");
+    expect(story.indexOf(note)).toBeGreaterThan(-1);
+    expect(story.indexOf(note)).toBeLessThan(story.indexOf("Your objectives"));
+    expect(count(textOf(html(m, v2, "issued")), note)).toBe(1);
+  });
+
+  it("Codex on 881aa49: a target asset class with no holding now or recommended still gets its row", async () => {
+    const { m, v2 } = await okaforV2({ targets: { equity: 55, fixed_income: 35, cash: 5, alternatives: 5 } });
+    const story = section(html(m, v2, "issued"), "your-proposal");
+    const table = story.slice(story.indexOf("Your allocation now and recommended"), story.indexOf("What changes"));
+    expect(table).toContain("Alternatives 0.0% 0.0% 5.0%");
+    expect(table).toContain("Equity 87.2% 70.5% 55.0%");
+    expect(story).toContain("The recommended mix differs from the target mix.");
   });
 
   it("risks: the direction of the change, the largest holding, cost basis and tax, value dates, and the unfunded part", async () => {
@@ -377,13 +429,14 @@ describe("C4: clientLiquidity tells a fully funded, partly funded and short with
     problem: null,
     ...over,
   });
-  async function plan(answer: Record<string, unknown>, reserves: ReturnType<typeof reserve>[], review = true) {
+  const wr = (reserve = 150_000) => ({ accountId: OKAFOR_ACC, reserve, currency: "USD" as const });
+  async function plan(answer: Record<string, unknown>, reserves: ReturnType<typeof reserve>[], review = true, withdrawalReserve: ReturnType<typeof wr> | null = reserves.length ? wr(reserves[0].reserve) : null) {
     const m = await load();
     okafor(m);
     store(m).setDiscoveryAnswer("liquidity", answer as never);
     if (review) store(m).recordDiscoveryReview();
     const { clientLiquidity } = await import("@/engines/clientLiquidity");
-    return clientLiquidity({ client: store(m).client, desk: { reportingCurrency: "USD", reserves: reserves as never, scope: { accountIds: [OKAFOR_ACC] } as never }, fxRates: [] });
+    return clientLiquidity({ client: store(m).client, desk: { reportingCurrency: "USD", reserves: reserves as never, scope: { accountIds: [...new Set([OKAFOR_ACC, ...reserves.map((r) => r.accountId)])] } as never }, fxRates: [], withdrawalReserve });
   }
   const W = { need: "planned", amount: 150_000, currency: "USD", timing: "within_1_year" };
 
@@ -395,6 +448,18 @@ describe("C4: clientLiquidity tells a fully funded, partly funded and short with
   });
   it("short: the account's cash after the proposal is below its reserve; only the cash there counts", async () => {
     expect(await plan(W, [reserve({ available: 96_400 })])).toMatchObject({ kind: "planned", coverage: "partial", setAside: 96_400, uncovered: 53_600, reserves: [{ state: "short", gap: 53_600 }] });
+  });
+  it("Codex on 881aa49: own plus confirmed: only the withdrawal's part counts, after the account's own is held", async () => {
+    expect(await plan(W, [reserve()], true, wr(90_000))).toMatchObject({ kind: "planned", coverage: "partial", setAside: 90_000, uncovered: 60_000, reserves: [{ state: "held", withdrawal: 90_000, own: 60_000 }] });
+    // $100,000 of cash: the $60,000 own reserve first, so $40,000 is set aside for the withdrawal.
+    expect(await plan(W, [reserve({ available: 100_000 })], true, wr(90_000))).toMatchObject({ coverage: "partial", setAside: 40_000, uncovered: 110_000, reserves: [{ state: "short" }] });
+  });
+  it("Codex on 881aa49: no confirmed reserve: an account's own reserve sets none of the withdrawal aside", async () => {
+    expect(await plan(W, [reserve()], true, null)).toMatchObject({ kind: "planned", coverage: "none", setAside: 0, uncovered: 150_000, reserves: [{ state: "held", withdrawal: 0, own: 150_000 }] });
+  });
+  it("Codex on 881aa49: another account's reserve that can't be checked doesn't make the withdrawal's unknown", async () => {
+    const other = { ...reserve({ available: null, problem: "its cash line was removed" }), accountId: "acc_other", accountName: "Other" };
+    expect(await plan(W, [reserve(), other], true, wr())).toMatchObject({ coverage: "full", setAside: 150_000 });
   });
   it("none: no reserve is kept in the accounts the proposal covers", async () => {
     expect(await plan(W, [])).toMatchObject({ kind: "planned", coverage: "none", setAside: 0, uncovered: 150_000 });
