@@ -610,3 +610,50 @@ describe("Codex on c11c514: a draft's executive figures use the reviewed alterna
     expect(fs.readFileSync("src/app/api/proposals/[id]/generate-pdf/route.ts", "utf8")).toMatch(/withdrawalReserve, draftScopeAccountIds \}/);
   });
 });
+
+describe("Codex on 21327c7: the executive tax warnings recognise every kind of sale", () => {
+  /** Fictional Okafor draft with one advisor-written action on Apple Inc. (no cost basis recorded), approved and shown. */
+  async function draftWith(rec: Record<string, unknown>) {
+    const m = await load();
+    okafor(m);
+    const aapl = store(m).holdings.find((h) => h.id === AAPL)!;
+    const base = m.positionEditRecommendation({ holding: aapl as never, kind: "reduce", amount: 100_000, reportingCurrency: "USD", id: "rec_aapl", now: NOW.toISOString() });
+    store(m).addDraftEdit({ ...base, ...rec } as never);
+    const added = store(m).recommendations.find((r) => r.id === "rec_aapl")!;
+    store(m).upsertRecommendation({ ...added, approvedByAdvisor: true, status: "approved", includeInPdf: true });
+    const { chromium } = await import("../support/fakeChromium");
+    chromium.reset();
+    const { POST } = await import("@/app/api/proposals/[id]/generate-pdf/route");
+    const s = store(m);
+    const state = {
+      client: s.client, advisor: s.advisor, accounts: s.accounts, holdings: s.holdings, recommendations: s.recommendations,
+      sections: s.proposal.sections, disclosures: s.disclosures.filter((d) => s.proposal.disclosureIds.includes(d.id)), proposal: s.proposal,
+      fxRates: s.fxRates, sourceDocuments: [], fxConfirmation: s.fxConfirmation, workingDraft: s.workingDraft, alternatives: s.alternatives,
+      strategies: s.strategies, models: s.models, modelPin: null,
+    };
+    const res = await POST(new Request("http://localhost/api/proposals/p1/generate-pdf?variant=draft", { method: "POST", body: JSON.stringify({ state, timeZone: "UTC" }) }), { params: Promise.resolve({ id: "p1" }) });
+    expect(res.status).toBe(200);
+    return section(chromium.html[chromium.html.length - 1], "your-proposal");
+  }
+  const CONFIRM = "Before selling, confirm the cost basis of Apple Inc.: the gain or loss on this sale isn't estimated here.";
+  const BASIS = /Cost basis is recorded for 0 of \d+ holdings, so the gains or losses on the proposed sales, and any tax on them, aren't estimated\./;
+
+  for (const [name, rec] of [
+    ["raise_cash", { type: "raise_cash", title: "Raise cash from Apple Inc." }],
+    ["reduce_concentration", { type: "reduce_concentration", title: "Reduce the Apple Inc. concentration" }],
+    ["a negative rebalance", { type: "rebalance", title: "Rebalance Apple Inc.", actionAmount: -100_000 }],
+  ] as const) {
+    it(`${name} that sells Apple Inc. asks for its cost basis and says the gains aren't estimated`, async () => {
+      const story = await draftWith(rec);
+      expect(story).toContain(CONFIRM);
+      expect(story).toMatch(BASIS);
+    });
+  }
+
+  it("a positive rebalance buys, so it asks for no cost basis and claims no sale", async () => {
+    const story = await draftWith({ type: "rebalance", title: "Rebalance Apple Inc.", actionAmount: 100_000 });
+    expect(story).not.toContain("Before selling, confirm the cost basis");
+    expect(story).not.toMatch(BASIS);
+    expect(story).toContain("This proposal includes no tax analysis.");
+  });
+});

@@ -653,3 +653,30 @@ its frozen evaluation.
   hold). `STORE_VERSION` stays 13; no backup format change and no database migration; nothing to roll back.
 - Not changed: a draft's supporting pages still show the household's figures, as before C4. Recorded as a
   limitation, not widened here.
+
+### C9: Codex on `21327c7` (#193): the executive tax warnings recognise every kind of sale (impact note)
+
+**Finding.** An `executive-v2` client document's Implementation line ("Before selling, confirm the cost basis of …")
+and its Risks line on cost basis looked only for `reduce` and `sell`. An approved `raise_cash`,
+`reduce_concentration`, negative `rebalance` or same-exposure swap that sells a holding with no cost basis was left out
+of both, so the client document could say only "This proposal includes no tax analysis." while proposing a sale.
+Reproduced with the fictional Okafor household: each of those three types takes $100,000 out of Apple Inc. (no cost
+basis recorded) and neither line printed.
+
+**Rule.** An approved action counts as a sale in the executive section when the shared `sellsHolding`
+(`src/engines/actionTaxFacts.ts`) says it sells its holding, on the engine's own standalone preview
+(`previewRecommendation`, already used by the template). That is the same test the Recommendations page and the group
+working paper use for their tax facts. A positive rebalance buys and is not a sale. Cash and liabilities have no cost
+basis question. Tax-deferred and tax-exempt accounts stay out of the "confirm the cost basis" list, as before.
+
+**Contract impact.** None persisted. Only the wording of `executive-v2` client documents changes, and only where an
+approved action of one of those types sells a holding. `executive-v2` isn't released: production has no such version,
+and a version approved on the candidate isn't restorable on production anyway. Versions marked `executive-v1` or
+unmarked reprint byte for byte (the hashes in `tests/advisorWorkflow/executiveProposal.test.ts` stay). No engine,
+store, connector or route change. `STORE_VERSION` 13, no migration.
+
+**Consumers checked.** `ProposalPdfTemplate` (the two executive lines; the advisor record and supporting pages already
+use `actionTaxFacts`), the draft preview page and the final-PDF route (unchanged; they render the template).
+
+**Left as is (noted in the backlog).** An advisor-written title that ends with a full stop, such as "… Apple Inc.",
+prints a doubled full stop in the executive Implementation list. Cosmetic, and older than this round.
