@@ -101,21 +101,7 @@ New household from statement upload, and an existing household with issued versi
 and phone: the 60/35/5 scenario, the unresolved $250,000 withdrawal, a revised liquidity scenario, Microsoft Keep,
 an unsuccessful Claude submission, its correction, approval, both documents and Stop sharing. Clicks, repeat visits and
 recovery steps are measured; failures and limitations are recorded as found, and test facts are never changed to pass.
-
-## PR 2 follow-up: the reserve's own account (integrated acceptance, 27 Dec)
-
-- **Found.** In the existing-household run the revised $150,000 withdrawal was covered by the 5% target across the
-  household, and the advisor confirmed it as a reserve in the joint account, whose eligible cash after the proposal's
-  actions was $96,400. Prepare said "enough to cover it" and "You confirmed the reserve for it"; the gap first appeared
-  when Approve version refused ("eligible cash USD 96,400 is below its USD 150,000 reserve").
-- **Ruling.** Prepare states the confirmed account's own figure from the desk's reserve check (`reserveAccount`: account,
-  eligible cash, reserve, gap, in the cash line's currency) and that the proposal can't be approved until that cash is
-  raised there or the reserve changes. Display only: no new calculation, nothing sold, no gate moved, nothing persisted.
-  Cost if wrong: a stale sentence beside a reserve whose cash is unknown is impossible, since unknown cash states nothing.
-- **Codex on cb0eaf4: unvalued holdings.** While the desk can't value an in-scope holding (a missing FX rate), its totals
-  are partial, so Prepare names the holding and withholds the cash-target comparison and the before/after allocation
-  (the plan's `unvalued`, `targetCash` null, `after.cashShort` null). The confirm step stays: a reserve is per account and
-  its own cash line, which the desk still checks.
+Results: [section 9](#9-integrated-acceptance-27-december-2026).
 
 ## 5. PR 3 rulings (implemented)
 
@@ -162,19 +148,6 @@ recovery steps are measured; failures and limitations are recorded as found, and
   changed). A 0.1.3 package is described in `docs/advisor-workflow-pr3-2026-12-27/plugin-0.1.3-compatibility.txt`:
   the skill adds the preflight step and the corrected repository links. It is not built or published without approval.
 
-
-## PR 3 follow-up: a group in an account already below its reserve (integrated acceptance, 27 Dec)
-
-- **Found.** With a confirmed $250,000 reserve in the joint account (eligible cash $96,400), the scripted decision's
-  same-account swap was refused with the reserve sentence twice and no way forward. A group that also raised the gap
-  still left the next swap refused, because each group is checked on its own from the recorded holdings.
-- **Ruling: the rule stays.** Each group is approvable alone, so a swap that only passes after another group's sale
-  would breach the reserve if approved without it. The reason now says the breach once and adds what passes: "... is
-  already below its reserve, so a group that buys there has to raise the difference itself (each group is checked on its
-  own): include enough sales in it, or put that account's trades in one group." Text only, shared by the preflight, the
-  submission and the in-app desk; no gate or figure changes. Plugin 0.1.2 is unaffected (no tool or field changed).
-- **Recorded, not changed.** The next action still reads "Approve ..." while Approve version is blocked by a reserve;
-  the approval dialog and "Still to resolve" name the reserve. A next action that names the blocker is a follow-up.
 
 ## 6. PR 4 rulings (implemented)
 
@@ -248,3 +221,143 @@ recovery steps are measured; failures and limitations are recorded as found, and
 - **Not done.** No GICS, no paid data, no SEC contact change, no new lookup source. The recorded public-data fixture in
   the cloud returns nothing for the Okafor tickers, so the review flow's acceptance from a found record was not
   exercised here; it is covered by the existing classification-review tests.
+
+## PR 2 follow-up: the reserve's own account (integrated acceptance, 27 Dec)
+
+- **Found.** In the existing-household run the revised $150,000 withdrawal was covered by the 5% target across the
+  household, and the advisor confirmed it as a reserve in the joint account, whose eligible cash after the proposal's
+  actions was $96,400. Prepare said "enough to cover it" and "You confirmed the reserve for it"; the gap first appeared
+  when Approve version refused ("eligible cash USD 96,400 is below its USD 150,000 reserve").
+- **Ruling.** Prepare states the confirmed account's own figure from the desk's reserve check (`reserveAccount`: account,
+  eligible cash, reserve, gap, in the cash line's currency) and that the proposal can't be approved until that cash is
+  raised there or the reserve changes. Display only: no new calculation, nothing sold, no gate moved, nothing persisted.
+  Cost if wrong: a stale sentence beside a reserve whose cash is unknown is impossible, since unknown cash states nothing.
+- **Codex on cb0eaf4: unvalued holdings.** While the desk can't value an in-scope holding (a missing FX rate), its totals
+  are partial, so Prepare names the holding and withholds the cash-target comparison and the before/after allocation
+  (the plan's `unvalued`, `targetCash` null, `after.cashShort` null). The confirm step stays: a reserve is per account and
+  its own cash line, which the desk still checks.
+
+## PR 3 follow-up: a group in an account already below its reserve (integrated acceptance, 27 Dec)
+
+- **Found.** With a confirmed $250,000 reserve in the joint account (eligible cash $96,400), the scripted decision's
+  same-account swap was refused with the reserve sentence twice and no way forward. A group that also raised the gap
+  still left the next swap refused, because each group is checked on its own from the recorded holdings.
+- **Ruling: the rule stays.** Each group is approvable alone, so a swap that only passes after another group's sale
+  would breach the reserve if approved without it. The reason now says the breach once and adds what passes: "... is
+  already below its reserve, so a group that buys there has to raise the difference itself (each group is checked on its
+  own): include enough sales in it, or put that account's trades in one group." Text only, shared by the preflight, the
+  submission and the in-app desk; no gate or figure changes. Plugin 0.1.2 is unaffected (no tool or field changed).
+- **Recorded, not changed.** The next action still reads "Approve ..." while Approve version is blocked by a reserve;
+  the approval dialog and "Still to resolve" name the reserve. A next action that names the blocker is a follow-up.
+
+## 9. Integrated acceptance (27 December 2026)
+
+Run on the integrated branch (code identical to `3c67a80`, the merge of the six reviewed heads), in the cloud container:
+a production build on an isolated `awq7.localhost` origin, a fresh disposable PostgreSQL database, scripted test mode
+(`COPILOT_MODE=test`, no model calls) and the real connector driven by the scripted MCP client. Fictional households
+only. Evidence: [docs/advisor-workflow-acceptance-2026-12-27/](../advisor-workflow-acceptance-2026-12-27/evidence.txt).
+This does not replace a genuine claude.ai walkthrough; the checklist for that is
+[ADVISOR_WALKTHROUGH_CHECKLIST.md](ADVISOR_WALKTHROUGH_CHECKLIST.md).
+
+| Journey | Desktop | Phone |
+|---|---|---|
+| Discovery from statement upload (fresh workspace, 12 required questions) | 3 / 3 checks; 32 clicks, 5 fields, 0 repeat visits | 3 / 3; 32 clicks, 5 fields, 0 repeat visits |
+| New household: Claude's 60/35/5 decision, unresolved $250,000 withdrawal, reserve confirmed, Microsoft Keep, refused and corrected submissions, approval, both documents, Stop sharing | 40 / 40; 32 clicks, 0 repeat visits, 0 advisor clicks to correct | 41 / 41 (adds the no-overflow check); 32 clicks, 0 repeat visits, 0 advisor clicks to correct |
+| Existing household: version 1 issued, abandoned drafts, Start a new proposal, revised liquidity ($150,000 within a year), an oversized submission saved with problems, Ask Claude to revise, version 2, both documents, Stop sharing | 47 / 47; 40 clicks, 1 repeat visit, 3 recovery clicks (Ask Claude to revise), 0 advisor clicks to correct | 48 / 48 (adds the no-overflow check); 40 clicks, 1 repeat visit, 3 recovery clicks, 0 advisor clicks to correct |
+
+Clicks per stage, new household: Prepare 13, Share 1, Microsoft Keep 8, Review 1, Approve 5, Documents 2,
+Stop sharing 2. Existing household: Restore 2, Start a new proposal 3, revise liquidity 8, Prepare 13, Share 1,
+Ask Claude to revise 3, Review 1, Approve 5, Documents 2, Stop sharing 2. The existing household's one repeat visit is
+the second open of Proposal after Ask Claude to revise, which is the recovery step itself.
+
+What the runs showed, against the owner's findings:
+
+- **Lifecycle.** Review opens on the current proposal; Start a new proposal says it starts from the recorded holdings
+  and moves the earlier recommendations to Earlier drafts unchanged; version 1 and its documents are unchanged after
+  version 2 and after Stop sharing.
+- **Liquidity.** Prepare names the $250,000 withdrawal and the shortfall against the cash the proposal holds
+  ($193,390, $56,610 short; the new household has no advisor target, so Claude proposes the 60/35/5 mix), or that the
+  5% cash target covers the revised $150,000 (existing household, target set). After the reserve is confirmed, Prepare states when the
+  reserve account's own eligible cash is below it: $96,400 against $250,000 (new, $153,600 short) and against
+  $150,000 (existing, $53,600 short). Before and after the withdrawal are told apart. No investment is proposed by
+  Stratovell.
+- **Claude validation and recovery.** `check_allocation` names the reserve shortfall before anything is saved, with the
+  remedy once; a decision with weights totalling 105 is refused and nothing is saved; the corrected decision passes
+  and is accepted at the same share revision without changing a client fact (new household). In the existing household
+  the decision sent without a preflight is saved with its problems shown on Claude's draft, a second decision on the
+  same update is refused naming Ask Claude to revise, and the revised proposal (the three groups in the account below
+  its reserve combined) returns. Returned proposals appear without a reload, within about 8 seconds.
+- **Review.** One current / target / proposed table; "This group alone (from the recorded holdings)" is shown apart
+  from "In this proposal (with the other groups)"; counts name strategies and trades; restrictions, tax facts not
+  recorded and the largest holding appear together before approval.
+- **Documents.** No `[Firm]` or other bracketed placeholder in either version 2 document; the before-and-after
+  allocation is within the first three pages; data completeness is in words; "11 of 11 required discovery questions"
+  (the restored household's required set) or 12 of 12 (new) replaces "9 of 10".
+- **Security data.** Restored statements read as archived, not as zero extracted holdings; income, fees and unknown
+  exposure stay Unavailable where unsupported (unit tests; no new data source).
+
+Checks on the integrated code (`bb208b4`, same code tree as `3c67a80`): typecheck 0; tests 3176 passed, 44 skipped,
+4 failed; eval 0; build 0. The 4 failures are `tests/pdfPageNotice.test.ts` (real Chromium): they fail identically at
+the untouched base `79b8b92` in this container and pass in GitHub CI (9 of 9 on main and on PR 5's head `9633ae0`),
+so they are this container's Chromium, not the change. The two private-PDF tests are among the 44 skipped.
+
+## 10. Confirmed defects, remaining limitations and competitive gaps
+
+**Confirmed defects, fixed** (reproduced in section 1, each with a regression test that failed first):
+
+| Area | Defect | Fixed in |
+|---|---|---|
+| Lifecycle | A new proposal kept earlier unapproved recommendations, so Claude refused another; review opened on all history; status counted only version actions | PR 1 (#194) |
+| Liquidity | A recorded withdrawal never reached the cash and reserve workflow; no shortfall against the cash target; no confirmation of reserve, account, timing and assumptions | PR 2 (#195) |
+| Liquidity | (Found in integrated acceptance) Prepare said nothing when the reserve account's own cash was below the confirmed reserve; an unvalued holding still produced cash comparisons | PR 2 (#195) |
+| Claude | No non-writing preflight; correcting a submission needed a change to client facts; returned proposals needed a reload | PR 3 (#196) |
+| Claude | (Found in integrated acceptance) A group in an account already below its reserve was refused without saying how to pass | PR 3 (#196) |
+| Review | "This group alone" was the group's marginal effect with the other groups applied; counts mixed strategies and trade legs; restriction checks ignored a standalone card's evaluated direction; a rejected card's warnings stayed in Before you approve | PR 4 (#197) |
+| Documents | Literal `[Firm]` in disclosures; before-and-after late; unexplained data-quality score; "9 of 10" wording | PR 5 (#198) |
+| Security data | A restored statement printed "Extracted Holdings (0)" beside reviewed holdings, so archived evidence read as missing rows | PR 6 (#199) |
+
+**Remaining limitations** (observed, recorded, not changed):
+
+- The next action can read "Approve …" while Approve version is blocked by a cash reserve; the approval dialog and
+  "Still to resolve" name the reserve.
+- Each trade group is checked on its own against reserves. When an account is already below its reserve, the group
+  that buys there must raise the difference itself, or the account's trades go in one group. The reason now says so.
+- Claude's draft card can repeat a reserve reason that also appears in a group's own problems.
+- "Before you approve" has no reserve line when the proposal has targets; the reserve shows in Prepare, the approval
+  dialog and "Still to resolve".
+- Through the connector, the advisor profile and disclosures checks read "not shared" (`passed: null`), so Stratovell
+  can show more items to resolve than Claude reports. The difference is intended (the share withholds them) and is
+  explained in the tool result.
+- Plugin 0.1.2's skill does not mention `check_allocation`; Claude sees the tool in the connector's list. The 0.1.3
+  skill text that names it is prepared, not published.
+- The client documents are long: 20 pages for the new household's version 1 (advisor record 13) and 18 for the
+  existing household's version 2 (record 14). The executive part comes first and the detail is in appendices, but
+  the total length is not reduced.
+- Acceptance here used the scripted connector client. A genuine claude.ai walkthrough has not been run on this branch.
+
+**Competitive gaps** (what other advisor platforms publicly document and Stratovell does not do; from the
+[22 October review](../research/2026-10-22-advisor-ux-review.md), public capability claims not re-verified on
+27 December; not defects):
+
+| Gap | Documented by | Stratovell today |
+|---|---|---|
+| Interactive client presentation (presentation mode, shareable links) | CapIntel, eMoney Presentation View | Two PDFs only |
+| Several saved scenarios compared side by side | Orion Compare, Kwanti | One proposal against current and target; alternatives exist but aren't compared side by side |
+| Cash-flow and liquidity modelling over time | Addepar Navigator, planning platforms | One confirmed reserve for a dated withdrawal |
+| Fees, expense ratios and income projections | Kwanti, Envestnet | Unavailable unless recorded (no data source, by policy) |
+| Licensed research and classification data | Morningstar, FactSet | SEC SIC and the advisor's own categories; no GICS (by policy) |
+| Risk scoring and stress tests | Nitrogen, StratiFi | Advisor's Low / Moderate / High assessment; no proprietary score (by policy) |
+| Custodian, CRM, e-signature and account opening | Envestnet, Investipal, InvestCloud | None (deferred) |
+| Configurable proposal templates and PowerPoint output | VRGL, Koyfin | One template, PDF only |
+
+## 11. Plugin compatibility
+
+Plugin 0.1.2 keeps working on this branch: no tool or field it names changed; `check_allocation` is additive and
+read-only; `check_proposal_readiness` adds `passed: null` with a sentence saying not to report those checks as failing;
+`CONNECTOR_INSTRUCTIONS` and the allocation task text are unchanged; `TOOLS_VERSION` is
+`claude-led-2026-12-27-preflight`. The connector runs in the acceptance above were the same calls a 0.1.2 session makes,
+plus `check_allocation`. A 0.1.3 package is described in
+[plugin-0.1.3-compatibility.txt](../advisor-workflow-pr3-2026-12-27/plugin-0.1.3-compatibility.txt): skill text for the
+preflight and Ask Claude to revise, and the obsolete `tylerbarnard23-PM/atlas-proposal-engine` links in `plugin.json`
+and `NOTICE.md` changed to `tylerbarnard23-PM/stratovell`. It must not be published before a server that lists
+`check_allocation` is deployed, and is not built or published without the owner's approval.

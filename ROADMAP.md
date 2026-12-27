@@ -5,6 +5,34 @@ Tracking epic: [#36](https://github.com/tylerbarnard23-PM/stratovell/issues/36).
 
 **This is the accepted implementation direction and detailed backlog, not a claim that the features are built.** Each item below has its own plan and acceptance checks. The current save changes documentation and issue tracking only.
 
+## Advisor workflow quality — 27 December 2026
+
+After ChatGPT's genuine claude.ai walkthrough (plugin 0.1.2, fictional Okafor household) reached approval and both
+documents only with workarounds, development resumed on `feat/advisor-workflow-quality`. The owner decides readiness
+for launch from advisor workflow testing, not from green CI or scripted acceptance alone. Detail, rulings and results:
+[ADVISOR_WORKFLOW_QUALITY.md](docs/roadmap/ADVISOR_WORKFLOW_QUALITY.md).
+
+| # | Area | Status |
+|---|---|---|
+| 1 | Proposal lifecycle: new proposals start from recorded holdings, earlier work kept and reusable, review on the current proposal | Merged into the feature branch ([#194](https://github.com/tylerbarnard23-PM/stratovell/pull/194)) |
+| 2 | Liquidity objectives connected to the reserve workflow, advisor confirmation, before and after the withdrawal | Merged into the feature branch ([#195](https://github.com/tylerbarnard23-PM/stratovell/pull/195)) |
+| 3 | Claude preflight (`check_allocation`), Ask Claude to revise, returned proposals without a reload | Merged into the feature branch ([#196](https://github.com/tylerbarnard23-PM/stratovell/pull/196)) |
+| 4 | Advisor review: one comparison, standalone versus cumulative effects, strategy and trade counts, Before you approve | Merged into the feature branch ([#197](https://github.com/tylerbarnard23-PM/stratovell/pull/197)) |
+| 5 | Client documents: disclosures resolved, before and after near the front, completeness in words, required-question count | Merged into the feature branch ([#198](https://github.com/tylerbarnard23-PM/stratovell/pull/198)) |
+| 6 | Security data: archived evidence, classification review, unsupported data kept unavailable | Merged into the feature branch ([#199](https://github.com/tylerbarnard23-PM/stratovell/pull/199)) |
+| 7 | Integrated acceptance (scripted connector, desktop and phone, new and existing household) | Done; [results](docs/roadmap/ADVISOR_WORKFLOW_QUALITY.md#9-integrated-acceptance-27-december-2026) |
+| 8 | Genuine claude.ai walkthrough by ChatGPT on the release candidate | Next; [checklist](docs/roadmap/ADVISOR_WALKTHROUGH_CHECKLIST.md) |
+| 9 | Plugin 0.1.3 (preflight skill text, corrected GitHub links) | Prepared, not built or published; after a server with `check_allocation` is deployed and with the owner's approval |
+
+**Confirmed defects, remaining limitations and competitive gaps are kept separate** in
+[section 10](docs/roadmap/ADVISOR_WORKFLOW_QUALITY.md#10-confirmed-defects-remaining-limitations-and-competitive-gaps).
+Next candidates from the remaining limitations: a next action that names a blocking reserve; one reserve reason per
+draft card; a reserve line in Before you approve; a shorter client document. Competitive gaps (interactive
+presentation, side-by-side scenarios, cash-flow modelling, templates) are product choices for the owner, not defects.
+
+Not done without the owner's approval: merge to `main`, production migration or deployment, a video, plugin 0.1.3,
+or a statement that development is complete.
+
 ## Approved product roadmap — 14 December 2026
 
 **Objective (owner, 14 December 2026):** an AI-native investment proposal platform that connects advisor-led client discovery, verified portfolio data and Claude's investment reasoning to produce transparent, personalised, advisor-approved investment proposals. Stratovell stays the authoritative source of client facts, portfolio calculations, approval controls and proposal documents. It is not a conventional analytics platform.

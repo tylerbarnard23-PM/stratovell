@@ -1,0 +1,248 @@
+Advisor workflow quality: integrated acceptance evidence (27 Dec 2026)
+Cloud container only. Fictional households. Scripted test mode (COPILOT_MODE=test, no model calls); the real connector
+driven by the scripted MCP client; production build on an isolated awq7.localhost origin; a fresh disposable PostgreSQL
+database (migrations 0001-0004). Not a genuine claude.ai walkthrough.
+
+Feature branch head 3c67a80 = origin/feat/advisor-workflow-quality 79b8b92 + six reviewed heads merged in order:
+  #194 687e017, #195 3ad96cc, #196 c862414, #197 3f818e1, #198 9633ae0, #199 4d8577e (Codex clean on each).
+  Its code is identical to the trial integration bb208b4 that the checks and journeys ran on (only the rulings doc differs).
+
+Checks on bb208b4:
+  typecheck 0
+  tests 1
+  ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+   FAIL  tests/pdfPageNotice.test.ts > sample notice on every physical PDF page (real Chromium) > draft PDF > carries the complete notice on EACH physical page
+   FAIL  tests/pdfPageNotice.test.ts > sample notice on every physical PDF page (real Chromium) > final PDF > carries the complete notice on EACH physical page
+   FAIL  tests/pdfPageNotice.test.ts > sample notice on every physical PDF page (real Chromium) > draft PDF > keeps the full-bleed cover's own complete notice
+   FAIL  tests/pdfPageNotice.test.ts > sample notice on every physical PDF page (real Chromium) > final PDF > keeps the full-bleed cover's own complete notice
+   Test Files  1 failed | 235 passed (236)
+        Tests  4 failed | 3176 passed | 44 skipped (3224)
+  eval 0
+  build 0
+  The 4 failures are tests/pdfPageNotice.test.ts (real Chromium, page-1 text extraction in this container): identical at
+  the untouched base 79b8b92 here; 9 of 9 pass in GitHub CI on main (run 51625176481) and on #198's head 9633ae0 (run 52053032661).
+
+== discovery-desktop
+[desktop/fresh] PASS fresh completion reaches the summary {"final":"Required discovery complete"}
+[desktop/fresh] PASS the summary lists every required answer {"reviewedRows":12}
+[desktop/fresh] PASS Continue goes to Proposal {"url":"/engagement/proposal"}
+[desktop/fresh] clicks=32 fields=5 primary=12 reviews=12 repeatVisits=0 checks=3 failed=0 errors=0
+
+== discovery-phone
+[phone/fresh] PASS fresh completion reaches the summary {"final":"Required discovery complete"}
+[phone/fresh] PASS the summary lists every required answer {"reviewedRows":12}
+[phone/fresh] PASS Continue goes to Proposal {"url":"/engagement/proposal"}
+[phone/fresh] clicks=32 fields=5 primary=12 reviews=12 repeatVisits=0 checks=3 failed=0 errors=0
+
+== new-desktop
+[new/desktop] PASS Prepare names the $250,000 withdrawal and the shortfall against the 5% cash target, before anything is confirmed "A $250,000 withdrawal is planned within 1 year. The proposal holds $193,390 in cash, $56,610 less. Confirm the reserve, the account it comes from and the timing. Withdrawal, within 1 year $250,000 Proposed cash $193,390 $56,610 short Reserved on funding rules "
+[new/desktop] PASS it sells nothing and leaves the decision to the advisor ""
+[new/desktop] NOTE funding confirmed for 2 accounts
+[new/desktop] PASS the reserve is prefilled with the recorded withdrawal "250000"
+[new/desktop] PASS the confirmation states reserve, funding account, timing and assumptions "Confirmed: $250,000 kept as a reserve in Okafor Joint Brokerage (fictional)'s eligible cash, for a withdrawal within 1 year. Assumptions: Paid from the joint account (fictional). Change"
+[new/desktop] PASS Prepare states the reserve account's own cash gap, if any, before approval "You confirmed the reserve for it. The eligible cash in Okafor Joint Brokerage (fictional) is $96,400, $153,600 below the $250,000 reserve kept there, so the proposal can't be approved until it raises that cash in Okafor Joint Brokerage (fictional) or the reserve changes. W"
+[new/desktop] PASS before and after the withdrawal are told apart "A $250,000 withdrawal is planned within 1 year. The proposal holds $193,390 in cash, $56,610 less. You confirmed the reserve for it. The eligible cash in Okafor Joint Brokerage (fictional) is $96,400, $153,600 below the $250,000 reserve kept there, so the proposal can't be approved until it raises t"
+[new/desktop] PASS Prepare shows the 60/35/5 target and confirmed funding "What Claude will work from Allocation target Equity 60%, Fixed Income 35%, Cash & Equivalents 5% Edit targets Funding Eligible cash is confirmed for every account in scope. Planned withdrawal A $250,000 withdrawal is planned within 1 year. The 5% cash target comes to $200,957, $49,043 less. You conf"
+[new/desktop] PASS consent exchanges for a connector token ""
+[new/desktop] PASS Claude receives the 60/35/5 target and the withdrawal "\"current_pct\":84.1,\"proposed_pct\":84.1,\"target_pct\":60,\"drift_pts\":24.1},{\"asset_class\":\"fixed_income\",\"current\":445450,\"proposed\":445450,\"current_pct\":11.1,\"proposed_pct\":11.1,\"target_pct\":35,\"drift_pts\":-23.9},{\"asset_class\":\"cash\",\"current\":19"
+[new/desktop] PASS the share masks names (private mode) ""
+[new/desktop] NOTE readiness connector="{"ready":false,"checks":[{"check":"[client] profile complete","passed":true,"detail":null},{"check":"Advisor profile complete","passed":null,"detail":"Kept in Stratovell and not shared with Claude. St" stratovell="Final PDF: 3 to resolve"
+[new/desktop] NOTE not cited (not reviewed): []
+[new/desktop] PASS the non-writing check finds the oversized trade group "{\"check\":\"passed_with_problems\",\"saved\":false,\"outcome\":\"propose_changes\",\"reporting_currency\":\"USD\",\"scope_total\":4019135,\"mix\":[{\"asset_class\":\"equity\",\"current_pct\":84.1,\"current_amount\":3380295,\"claude_proposed_pct\":60,\"result_pct\":77.9,\"result_amount\":3130295,\"gap_pts\":-17.9,\"gap_amoun
+[new/desktop] PASS the check writes nothing in Stratovell ""
+[new/desktop] PASS a decision whose weights total 105 is refused, and nothing is saved "Proposed weights not usable: The weights total 105%, not 100% (cash included)."
+[new/desktop] PASS after the refusal Stratovell still shows no draft ""
+[new/desktop] PASS the preflight names the reserve shortfall before anything is sent "on\":\"Linked replacement not applied: it would leave the eligible cash in Account 1 at USD 96,400, below its USD 250,000 reserve. Account 1 is already below its reserve, so a group that buys there has to raise the difference itself (each group is c"
+[new/desktop] NOTE reserve-aware correction: ["Account 1: 3 groups merged, +160000"] weights [{"asset_class":"equity","pct":56.2},{"asset_class":"fixed_income","pct":35},{"asset_class":"cash","pct":8.8}]
+[new/desktop] PASS the corrected decision passes the same check with no problems "{\"check\":\"passed\",\"saved\":false,\"outcome\":\"propose_changes\",\"reporting_currency\":\"USD\",\"scope_total\":4019135,\"mix\":[{\"asset_class\":\"equity\",\"current_pct\":84.1,\"current_amount\":3380295,\"claude_proposed_pct\":56.2,\"result_pct\":56.2,\"result_amount\":2260295,\"gap_pts\":0,\"gap_amount\":-154
+[new/desktop] PASS the corrected decision is accepted at the same share revision (no client fact changed) "{\"outcome\":\"propose_changes\",\"reporting_currency\":\"USD\",\"scope_total\":4019135,\"mix\":[{\"asset_class\":\"equity\",\"current_pct\":84.1,\"current_amount\":3380295,\"claude_proposed_pct\":56.2,\"result_pct\":56.2,\"result_amount\":2260295,\"gap_pts\":0,\"gap_amount\":-1541.13,\"no_el
+[new/desktop] PASS the returned proposal appears without a reload {"ok":true,"after":8082}
+[new/desktop] PASS Keep on Microsoft completes in the guided questionnaire ""
+[new/desktop] PASS the earlier draft is marked out of date "Claude's draft was prepared before your latest changes. Share the update so Claude can revise it, or review it as it is."
+[new/desktop] PASS a resend of the old decision is refused "This decision is for update 1, but the advisor's latest update is 2. Nothing was saved. Call get_portfolio_overview and get_scope_overview to read update 2, then call propose_allocation again with sha"
+[new/desktop] PASS Claude sees Microsoft as a security to retain ""
+[new/desktop] NOTE v2 reserve: ["Account 1: 2 groups merged, +160000"]
+[new/desktop] PASS the revised decision passes the check with no problems "{\"check\":\"passed\",\"saved\":false,\"outcome\":\"propose_changes\",\"reporting_currency\":\"USD\",\"scope_total\":4019135,\"mix\":[{\"asset_class\":\"equity\",\"current_pct\":84.1,\"current_amount\":3380295,\"claude_proposed_pct\":56.2,\"result_pct\":56.2,\"result_amount\":2260295,\"gap_pts\":0,\"gap_amount\":-1541.13,\"
+[new/desktop] PASS the revised proposal is accepted "{\"outcome\":\"propose_changes\",\"reporting_currency\":\"USD\",\"scope_total\":4019135,\"mix\":[{\"asset_class\":\"equity\",\"current_pct\":84.1,\"current_amount\":3380295,\"claude_proposed_pct\":56.2,\"result_pct\":56.2,\"r"
+[new/desktop] PASS the revised proposal appears without a reload {"ok":true,"after":7086}
+[new/desktop] PASS v1: one compact current / target / proposed table "Asset class Current Target Proposed (calculated) Equity 84.1% 60.0% 56.2% Fixed Income 11.1% 35.0% 35.0% Cash & Equivalents 4.8% 5.0% 8.8%"
+[new/desktop] PASS v1: each group's standalone effect is labelled as from the recorded holdings ["This group alone (from the recorded holdings) Equity 84.1% → 77.9% −6.2 pp Fixed Income 11.1% → 17.3% +6.2 pp In this proposal (with the other groups) Equity 62","This group alone (from the recorded holdings) Equity 84.1% → 62.5% −21.6 pp Fixed Income 11.1% → 28.7% +17.6 pp Cash & Equivale
+[new/desktop] PASS v1: counts name strategies and trades, not recommendations "Showing the current draft: 1 allocation strategy and 5 trades in 2 groups in “Working draft”. Changing the view changes no recommendation. Current draft (6) All recommendations (6)"
+[new/desktop] PASS v1: restrictions, tax facts and the largest holding together "Before you approve Restrictions: no purchase conflicts with the client's restrictions. Tax facts not recorded: Trade group 2 (2 facts: cost basis) Gains and losses aren't estimated until they are recorded. Largest holding: Trade group 1: iShares Core US Aggregate Bond ETF 23.8% → iShares Core US Agg"
+[new/desktop] PASS version 1: the working proposal has no Microsoft sale "(no Microsoft line)"
+[new/desktop] PASS version 1: the approval dialog can approve "Approve version 1? Approves these 6 recommendations and saves the working proposal as version 1, in one step. An approved version never changes. Revised: reach the target without selling the retained position (keeps the withdrawal reserve) Shown in client proposal Reduce Vanguard Total Stock Market ETF by USD 250,000 Shown in client pr
+[new/desktop] PASS version 1 approved "Approve and present More about this LATEST APPROVED VERSION Version 1 APPROVED, NOT ISSUED Approved Dec 27, 2026, 7:55 AM by Alex Rivera (fictional). Working draft, 6 actions. Fingerprint beba8c673529e99d Client proposal not issu"
+[new/desktop] PASS version 1: both documents issue [{"f":"new-desktop-v1-SAMPLE_Okafor_Household_fictional_Wealth_Proposal_v1_2026-12-27.pdf","bytes":481475},{"f":"new-desktop-v1-SAMPLE_Okafor_Household_fictional_Advisor_Record_v1_2026-12-27.pdf","bytes":340443}]
+[new/desktop] PASS version 1: no literal [Firm] or other bracketed placeholder in either document "none"
+[new/desktop] PASS version 1: the before-and-after allocation is in the first three pages of the client proposal "Time horizon: 12 years. Your allocation before and after AS S E T C L AS S N OW PROPOSED Equity 84.1% 56.2% Fixed Income 11.1% 35.0% Cash & Equivalents 4.8% 8.8% E What changes"
+[new/desktop] PASS version 1: data completeness in words, no unexplained score " SCOPE HOUSEHOLD DATA WORTH LIABILITIES COMPLETENESS $4.02M $4.02M 12 holdings $0.0 12 of 12 Reporting currency Mortgage, debt holdings valued cost basis recorded for 0 of "
+[new/desktop] PASS version 1: discovery count names the required questions (not 9 of 10) "12 of 12 required discovery questions answered and reviewed"
+[new/desktop] NOTE version 1 pages: {"clientPages":20,"recordPages":13}
+[new/desktop] PASS Stop sharing revokes the connector token {"read":401}
+[new/desktop] PASS the approved versions are unchanged after Stop sharing ""
+[new/desktop] PASS no page errors []
+[new/desktop] clicks {"prepare":13,"share":1,"microsoft-keep":8,"review":1,"approve":5,"documents":2,"stop-sharing":2} total=32 repeatVisits=0 recovery={"advisorClicksForCorrection":0} checks=40 failed=0 pageErrors=0
+
+== new-phone
+[new/phone] PASS Prepare names the $250,000 withdrawal and the shortfall against the 5% cash target, before anything is confirmed "A $250,000 withdrawal is planned within 1 year. The proposal holds $193,390 in cash, $56,610 less. Confirm the reserve, the account it comes from and the timing. Withdrawal, within 1 year $250,000 Proposed cash $193,390 $56,610 short Reserved on funding rules "
+[new/phone] PASS it sells nothing and leaves the decision to the advisor ""
+[new/phone] NOTE funding confirmed for 2 accounts
+[new/phone] PASS the reserve is prefilled with the recorded withdrawal "250000"
+[new/phone] PASS the confirmation states reserve, funding account, timing and assumptions "Confirmed: $250,000 kept as a reserve in Okafor Joint Brokerage (fictional)'s eligible cash, for a withdrawal within 1 year. Assumptions: Paid from the joint account (fictional). Change"
+[new/phone] PASS Prepare states the reserve account's own cash gap, if any, before approval "You confirmed the reserve for it. The eligible cash in Okafor Joint Brokerage (fictional) is $96,400, $153,600 below the $250,000 reserve kept there, so the proposal can't be approved until it raises that cash in Okafor Joint Brokerage (fictional) or the reserve changes. W"
+[new/phone] PASS before and after the withdrawal are told apart "A $250,000 withdrawal is planned within 1 year. The proposal holds $193,390 in cash, $56,610 less. You confirmed the reserve for it. The eligible cash in Okafor Joint Brokerage (fictional) is $96,400, $153,600 below the $250,000 reserve kept there, so the proposal can't be approved until it raises t"
+[new/phone] PASS Prepare shows the 60/35/5 target and confirmed funding "What Claude will work from Allocation target Equity 60%, Fixed Income 35%, Cash & Equivalents 5% Edit targets Funding Eligible cash is confirmed for every account in scope. Planned withdrawal A $250,000 withdrawal is planned within 1 year. The 5% cash target comes to $200,957, $49,043 less. You conf"
+[new/phone] PASS consent exchanges for a connector token ""
+[new/phone] PASS Claude receives the 60/35/5 target and the withdrawal "\"current_pct\":84.1,\"proposed_pct\":84.1,\"target_pct\":60,\"drift_pts\":24.1},{\"asset_class\":\"fixed_income\",\"current\":445450,\"proposed\":445450,\"current_pct\":11.1,\"proposed_pct\":11.1,\"target_pct\":35,\"drift_pts\":-23.9},{\"asset_class\":\"cash\",\"current\":19"
+[new/phone] PASS the share masks names (private mode) ""
+[new/phone] NOTE readiness connector="{"ready":false,"checks":[{"check":"[client] profile complete","passed":true,"detail":null},{"check":"Advisor profile complete","passed":null,"detail":"Kept in Stratovell and not shared with Claude. St" stratovell="Final PDF: 3 to resolve"
+[new/phone] NOTE not cited (not reviewed): []
+[new/phone] PASS the non-writing check finds the oversized trade group "{\"check\":\"passed_with_problems\",\"saved\":false,\"outcome\":\"propose_changes\",\"reporting_currency\":\"USD\",\"scope_total\":4019135,\"mix\":[{\"asset_class\":\"equity\",\"current_pct\":84.1,\"current_amount\":3380295,\"claude_proposed_pct\":60,\"result_pct\":77.9,\"result_amount\":3130295,\"gap_pts\":-17.9,\"gap_amount\
+[new/phone] PASS the check writes nothing in Stratovell ""
+[new/phone] PASS a decision whose weights total 105 is refused, and nothing is saved "Proposed weights not usable: The weights total 105%, not 100% (cash included)."
+[new/phone] PASS after the refusal Stratovell still shows no draft ""
+[new/phone] PASS the preflight names the reserve shortfall before anything is sent "on\":\"Linked replacement not applied: it would leave the eligible cash in Account 1 at USD 96,400, below its USD 250,000 reserve. Account 1 is already below its reserve, so a group that buys there has to raise the difference itself (each group is c"
+[new/phone] NOTE reserve-aware correction: ["Account 1: 3 groups merged, +160000"] weights [{"asset_class":"equity","pct":56.2},{"asset_class":"fixed_income","pct":35},{"asset_class":"cash","pct":8.8}]
+[new/phone] PASS the corrected decision passes the same check with no problems "{\"check\":\"passed\",\"saved\":false,\"outcome\":\"propose_changes\",\"reporting_currency\":\"USD\",\"scope_total\":4019135,\"mix\":[{\"asset_class\":\"equity\",\"current_pct\":84.1,\"current_amount\":3380295,\"claude_proposed_pct\":56.2,\"result_pct\":56.2,\"result_amount\":2260295,\"gap_pts\":0,\"gap_amount\":-1541.
+[new/phone] PASS the corrected decision is accepted at the same share revision (no client fact changed) "{\"outcome\":\"propose_changes\",\"reporting_currency\":\"USD\",\"scope_total\":4019135,\"mix\":[{\"asset_class\":\"equity\",\"current_pct\":84.1,\"current_amount\":3380295,\"claude_proposed_pct\":56.2,\"result_pct\":56.2,\"result_amount\":2260295,\"gap_pts\":0,\"gap_amount\":-1541.13,\"no_elig
+[new/phone] PASS the returned proposal appears without a reload {"ok":true,"after":8090}
+[new/phone] PASS Keep on Microsoft completes in the guided questionnaire ""
+[new/phone] PASS the earlier draft is marked out of date "Claude's draft was prepared before your latest changes. Share the update so Claude can revise it, or review it as it is."
+[new/phone] PASS a resend of the old decision is refused "This decision is for update 1, but the advisor's latest update is 2. Nothing was saved. Call get_portfolio_overview and get_scope_overview to read update 2, then call propose_allocation again with sha"
+[new/phone] PASS Claude sees Microsoft as a security to retain ""
+[new/phone] NOTE v2 reserve: ["Account 1: 2 groups merged, +160000"]
+[new/phone] PASS the revised decision passes the check with no problems "{\"check\":\"passed\",\"saved\":false,\"outcome\":\"propose_changes\",\"reporting_currency\":\"USD\",\"scope_total\":4019135,\"mix\":[{\"asset_class\":\"equity\",\"current_pct\":84.1,\"current_amount\":3380295,\"claude_proposed_pct\":56.2,\"result_pct\":56.2,\"result_amount\":2260295,\"gap_pts\":0,\"gap_amount\":-1541.13,\"no
+[new/phone] PASS the revised proposal is accepted "{\"outcome\":\"propose_changes\",\"reporting_currency\":\"USD\",\"scope_total\":4019135,\"mix\":[{\"asset_class\":\"equity\",\"current_pct\":84.1,\"current_amount\":3380295,\"claude_proposed_pct\":56.2,\"result_pct\":56.2,\"r"
+[new/phone] PASS the revised proposal appears without a reload {"ok":true,"after":6579}
+[new/phone] PASS v1: one compact current / target / proposed table "Asset class Current Target Proposed (calculated) Equity 84.1% 60.0% 56.2% Fixed Income 11.1% 35.0% 35.0% Cash & Equivalents 4.8% 5.0% 8.8%"
+[new/phone] PASS v1: each group's standalone effect is labelled as from the recorded holdings ["This group alone (from the recorded holdings) Equity 84.1% → 77.9% −6.2 pp Fixed Income 11.1% → 17.3% +6.2 pp In this proposal (with the other groups) Equity 62","This group alone (from the recorded holdings) Equity 84.1% → 62.5% −21.6 pp Fixed Income 11.1% → 28.7% +17.6 pp Cash & Equivalent
+[new/phone] PASS v1: counts name strategies and trades, not recommendations "Showing the current draft: 1 allocation strategy and 5 trades in 2 groups in “Working draft”. Changing the view changes no recommendation. Current draft (6) All recommendations (6)"
+[new/phone] PASS v1: restrictions, tax facts and the largest holding together "Before you approve Restrictions: no purchase conflicts with the client's restrictions. Tax facts not recorded: Trade group 2 (2 facts: cost basis) Gains and losses aren't estimated until they are recorded. Largest holding: Trade group 1: iShares Core US Aggregate Bond ETF 23.8% → iShares Core US Agg"
+[new/phone] PASS version 1: the working proposal has no Microsoft sale "(no Microsoft line)"
+[new/phone] PASS version 1: the approval dialog can approve "Approve version 1? Approves these 6 recommendations and saves the working proposal as version 1, in one step. An approved version never changes. Revised: reach the target without selling the retained position (keeps the withdrawal reserve) Shown in client proposal Reduce Vanguard Total Stock Market ETF by USD 250,000 Shown in client prop
+[new/phone] PASS version 1 approved "Approve and present More about this LATEST APPROVED VERSION Version 1 APPROVED, NOT ISSUED Approved Dec 27, 2026, 7:59 AM by Alex Rivera (fictional). Working draft, 6 actions. Fingerprint 738121804dbe5522 Client proposal not issu"
+[new/phone] PASS version 1: both documents issue [{"f":"new-phone-v1-SAMPLE_Okafor_Household_fictional_Wealth_Proposal_v1_2026-12-27.pdf","bytes":481482},{"f":"new-phone-v1-SAMPLE_Okafor_Household_fictional_Advisor_Record_v1_2026-12-27.pdf","bytes":340384}]
+[new/phone] PASS version 1: no literal [Firm] or other bracketed placeholder in either document "none"
+[new/phone] PASS version 1: the before-and-after allocation is in the first three pages of the client proposal "Time horizon: 12 years. Your allocation before and after AS S E T C L AS S N OW PROPOSED Equity 84.1% 56.2% Fixed Income 11.1% 35.0% Cash & Equivalents 4.8% 8.8% E What changes"
+[new/phone] PASS version 1: data completeness in words, no unexplained score " SCOPE HOUSEHOLD DATA WORTH LIABILITIES COMPLETENESS $4.02M $4.02M 12 holdings $0.0 12 of 12 Reporting currency Mortgage, debt holdings valued cost basis recorded for 0 of "
+[new/phone] PASS version 1: discovery count names the required questions (not 9 of 10) "12 of 12 required discovery questions answered and reviewed"
+[new/phone] NOTE version 1 pages: {"clientPages":20,"recordPages":13}
+[new/phone] PASS Stop sharing revokes the connector token {"read":401}
+[new/phone] PASS the approved versions are unchanged after Stop sharing ""
+[new/phone] PASS no horizontal overflow on the phone at the end ""
+[new/phone] PASS no page errors []
+[new/phone] clicks {"prepare":13,"share":1,"microsoft-keep":8,"review":1,"approve":5,"documents":2,"stop-sharing":2} total=32 repeatVisits=0 recovery={"advisorClicksForCorrection":0} checks=41 failed=0 pageErrors=0
+
+== existing-desktop
+[existing/desktop] PASS the restored household has version 1 and the abandoned drafts {"recs":14,"approved":0,"versions":1,"snap1":true,"liquidity":{"need":"none"}}
+[existing/desktop] PASS the review screen opens on the current proposal "Next step Approve 1 allocation strategy and 6 trades in 2 groups Review recommendations Proposal AWAITING ADVISOR APPROVAL 7 recommendations wait for your approval. To start afresh from the recorded h"
+[existing/desktop] PASS the next action is one plain instruction "Review recommendations"
+[existing/desktop] PASS Start a new proposal says it starts from the recorded holdings and keeps every earlier recommendation "Moves the 7 recommendations from earlier work out of the proposal; they stay under Earlier drafts, unchanged. The next proposal starts from the current recorded holdings. Version 1 and its PDFs stay exactly as approved. Holdings, targets, scope and funding rul"
+[existing/desktop] PASS the new proposal starts "New proposal started from the current recorded holdings. 7 from earlier work are kept under Earlier drafts; version 1 is unchanged. Prepare the proposal with Claude or build it yourself. Dismiss"
+[existing/desktop] PASS Earlier drafts keeps the 7, collapsed "Earlier drafts (7)"
+[existing/desktop] PASS every recommendation and version 1 are kept {"recs":14,"versions":1,"v1Same":true}
+[existing/desktop] PASS the revised withdrawal ($150,000 within a year; version 1 had none) is recorded in the questionnaire ""
+[existing/desktop] NOTE liquidity now {"need":"planned","amount":150000,"currency":"USD","timing":"within_1_year"}
+[existing/desktop] PASS version 1 is unchanged by the new answer ""
+[existing/desktop] PASS Prepare names the revised $150,000 withdrawal and that the 5% cash target covers it "A $150,000 withdrawal is planned within 1 year. The 5% cash target comes to $200,957, enough to cover it. Confirm the reserve, the account it comes from and the timing. Withdrawal, within 1 year $150,000 Cash target (5%) $200,957 Proposed cash $193,390 Reserve"
+[existing/desktop] NOTE funding confirmed for 2 accounts
+[existing/desktop] PASS the reserve is prefilled with the recorded withdrawal "150000"
+[existing/desktop] PASS the confirmation states reserve, funding account, timing and assumptions "Confirmed: $150,000 kept as a reserve in Okafor Joint Brokerage's eligible cash, for a withdrawal within 1 year. Assumptions: Paid from the joint account (fictional). Change"
+[existing/desktop] PASS Prepare states the reserve account's own cash gap, if any, before approval "You confirmed the reserve for it. The eligible cash in Okafor Joint Brokerage is $96,400, $53,600 below the $150,000 reserve kept there, so the proposal can't be approved until it raises that cash in Okafor Joint Brokerage or the reserve changes. Withdrawal, within 1 year "
+[existing/desktop] PASS before and after the withdrawal are told apart "A $150,000 withdrawal is planned within 1 year. The 5% cash target comes to $200,957, enough to cover it. You confirmed the reserve for it. The eligible cash in Okafor Joint Brokerage is $96,400, $53,600 below the $150,000 reserve kept there, so the proposal can't be approved until it raises that ca"
+[existing/desktop] PASS Prepare shows the 60/35/5 target and confirmed funding "What Claude will work from Allocation target Equity 60%, Fixed Income 35%, Cash & Equivalents 5% Edit targets Funding Eligible cash is confirmed for every account in scope. Planned withdrawal A $150,000 withdrawal is planned within 1 year. The 5% cash target comes to $200,957, enough to cover it. Yo"
+[existing/desktop] PASS consent exchanges for a connector token ""
+[existing/desktop] PASS Claude receives the 60/35/5 target and the withdrawal "\"current_pct\":84.1,\"proposed_pct\":84.1,\"target_pct\":60,\"drift_pts\":24.1},{\"asset_class\":\"fixed_income\",\"current\":445450,\"proposed\":445450,\"current_pct\":11.1,\"proposed_pct\":11.1,\"target_pct\":35,\"drift_pts\":-23.9},{\"asset_class\":\"cash\",\"current\":19"
+[existing/desktop] PASS the share masks names (private mode) ""
+[existing/desktop] NOTE readiness connector="{"ready":false,"checks":[{"check":"[client] profile complete","passed":true,"detail":null},{"check":"Advisor profile complete","passed":null,"detail":"Kept in Stratovell and not shared with Claude. St" stratovell="Final PDF: 2 to resolve"
+[existing/desktop] NOTE not cited (not reviewed): ["client.concentrations","client.concentrations.H1","client.concentrations.H2","client.concentrations.H3"]
+[existing/desktop] PASS a decision on an older revision is refused "share_revision must be a whole number: the share revision Stratovell reported with get_portfolio_overview. The advisor's latest update is 1. Nothing was saved. Call get_portfolio_overview and get_scope_overview to read update 1, then call p"
+[existing/desktop] PASS the non-writing check finds the oversized trade group "{\"check\":\"passed_with_problems\",\"saved\":false,\"outcome\":\"propose_changes\",\"reporting_currency\":\"USD\",\"scope_total\":4019135,\"mix\":[{\"asset_class\":\"equity\",\"current_pct\":84.1,\"current_amount\":3380295,\"claude_proposed_pct\":60,\"result_pct\":77.9,\"result_amount\":3130295,\"gap_pts\":-17.9,\"gap_
+[existing/desktop] PASS the check writes nothing in Stratovell ""
+[existing/desktop] PASS a decision whose weights total 105 is refused, and nothing is saved "Proposed weights not usable: The weights total 105%, not 100% (cash included)."
+[existing/desktop] PASS after the refusal Stratovell still shows no draft ""
+[existing/desktop] PASS the preflight names the reserve shortfall before anything is sent "on\":\"Linked replacement not applied: it would leave the eligible cash in Account 1 at USD 96,400, below its USD 150,000 reserve. Account 1 is already below its reserve, so a group that buys there has to raise the difference itself (each group is c"
+[existing/desktop] PASS the oversized decision (sent without the preflight) is saved for review with its problems "{\"outcome\":\"propose_changes\",\"reporting_currency\":\"USD\",\"scope_total\":4019135,\"mix\":[{\"asset_class\":\"equity\",\"current_pct\":84.1,\"current_amount\":3380295,\"claude_proposed_pct\":60,\"result_pct\":77.9,\"result_amount\":3130295,\"gap_pts\":-17.9,\"gap_amount\":-71881
+[existing/desktop] PASS the returned proposal appears without a reload {"ok":true,"after":8088}
+[existing/desktop] PASS Stratovell shows the oversized group's problem on Claude's draft "sed: Linked replacement not applied: the sale of USD 9,999,999 of Apple Inc. is more than its USD 879,320 value in the draft. It would leave the eligible cash in Okafor Joint Brokerage at USD 96,400, below its"
+[existing/desktop] PASS a second decision on the same update is refused, naming the advisor's next step "A proposal was already returned for update 1 and is waiting for the advisor's review. Nothing was saved. If a new proposal is needed, ask the advisor to share an update from Stratovell."
+[existing/desktop] PASS Ask Claude to revise says the facts stay as they are "Shares the same facts again as update 2, so Claude can correct its proposal. Nothing you recorded changes. Claude's proposal for update 1 is then no longer offered from the share; anything you already added from it stays in your proposal."
+[existing/desktop] NOTE revision reserve: ["Account 1: 3 groups merged, +60000"]
+[existing/desktop] PASS Claude's revision passes the preflight with no problems "{\"check\":\"passed\",\"saved\":false,\"outcome\":\"propose_changes\",\"reporting_currency\":\"USD\",\"scope_total\":4019135,\"mix\":[{\"asset_class\":\"equity\",\"current_pct\":84.1,\"current_amount\":3380295,\"claude_proposed_pct\":58.7,\"result_pct\":58.7,\"result_amount\":2360295,\"gap_pts\":0,\"gap_amount\":-1062
+[existing/desktop] PASS Claude's revision is accepted at the new revision with no client fact changed "{\"outcome\":\"propose_changes\",\"reporting_currency\":\"USD\",\"scope_total\":4019135,\"mix\":[{\"asset_class\":\"equity\",\"current_pct\":84.1,\"current_amount\":3380295,\"claude_proposed_pct\":58.7,\"result_pct\":58.7,\"r"
+[existing/desktop] PASS the revision appears without a reload {"ok":true,"after":7111}
+[existing/desktop] PASS v2: one compact current / target / proposed table "Asset class Current Target Proposed (calculated) Equity 84.1% 60.0% 58.7% Fixed Income 11.1% 35.0% 35.0% Cash & Equivalents 4.8% 5.0% 6.3%"
+[existing/desktop] PASS v2: each group's standalone effect is labelled as from the recorded holdings ["This group alone (from the recorded holdings) Equity 84.1% → 77.9% −6.2 pp Fixed Income 11.1% → 17.3% +6.2 pp In this proposal (with the other groups) Equity 64","This group alone (from the recorded holdings) Equity 84.1% → 64.9% −19.2 pp Fixed Income 11.1% → 28.7% +17.6 pp Cash & Equ
+[existing/desktop] PASS v2: counts name strategies and trades, not recommendations "Showing the current draft: 1 allocation strategy and 6 trades in 2 groups in “Working draft”. 14 more are outside it (other alternatives or no draft); see all recommendations. Changing the view change"
+[existing/desktop] PASS v2: restrictions, tax facts and the largest holding together "Before you approve Restrictions: no purchase conflicts with the client's restrictions. Tax facts not recorded: Trade group 2 (3 facts: cost basis) Gains and losses aren't estimated until they are recorded. Largest holding: Trade group 1: iShares Core U.S. Aggregate Bond ETF 23.8% → iShares Core U.S."
+[existing/desktop] PASS version 2: the approval dialog can approve "Approve version 2? Approves these 7 recommendations and saves the working proposal as version 2, in one step. An approved version never changes. Move toward the 60/35/5 target across both accounts (keeps the withdrawal reserve) Shown in client proposal Reduce Vanguard Total Stock Market ETF by USD 250,000 Shown in client proposal 
+[existing/desktop] PASS version 2 approved "Approve and present More about this LATEST APPROVED VERSION Version 2 APPROVED, NOT ISSUED Approved Dec 27, 2026, 8:04 AM by Margaret S. Whitfield. Working draft, 7 actions. Fingerprint caf6268c4e471e72 Client proposal not issued"
+[existing/desktop] PASS version 2: both documents issue [{"f":"existing-desktop-v2-SAMPLE_Okafor_Household_Wealth_Proposal_v2_2026-12-27.pdf","bytes":478448},{"f":"existing-desktop-v2-SAMPLE_Okafor_Household_Advisor_Record_v2_2026-12-27.pdf","bytes":348561}]
+[existing/desktop] PASS version 2: no literal [Firm] or other bracketed placeholder in either document "none"
+[existing/desktop] PASS version 2: the before-and-after allocation is in the first three pages of the client proposal "Time horizon: 15 years. Your allocation before and after AS S E T C L AS S N OW PROPOSED Equity 84.1% 58.7% Fixed Income 11.1% 35.0% Cash & Equivalents 4.8% 6.3% E What changes"
+[existing/desktop] PASS version 2: data completeness in words, no unexplained score " SCOPE HOUSEHOLD DATA WORTH LIABILITIES COMPLETENESS $4.02M $4.02M 12 holdings $0.0 12 of 12 Reporting currency Mortgage, debt holdings valued cost basis recorded for 0 of "
+[existing/desktop] PASS version 2: discovery count names the required questions (not 9 of 10) "11 of 11 required discovery questions answered and reviewed"
+[existing/desktop] NOTE version 2 pages: {"clientPages":18,"recordPages":14}
+[existing/desktop] PASS version 1 is unchanged after version 2 ""
+[existing/desktop] PASS Stop sharing revokes the connector token {"read":401}
+[existing/desktop] PASS the approved versions are unchanged after Stop sharing ""
+[existing/desktop] PASS no page errors []
+[existing/desktop] clicks {"restore":2,"lifecycle":3,"revise-liquidity":8,"prepare":13,"share":1,"ask-to-revise":3,"review":1,"approve":5,"documents":2,"stop-sharing":2} total=40 repeatVisits=1 recovery={"advisorClicksForCorrection":0,"askToReviseClicks":3} checks=47 failed=0 pageErrors=0
+
+== existing-phone
+[existing/phone] PASS the restored household has version 1 and the abandoned drafts {"recs":14,"approved":0,"versions":1,"snap1":true,"liquidity":{"need":"none"}}
+[existing/phone] PASS the review screen opens on the current proposal "Next step Approve 1 allocation strategy and 6 trades in 2 groups Review recommendations Proposal AWAITING ADVISOR APPROVAL 7 recommendations wait for your approval. To start afresh from the recorded h"
+[existing/phone] PASS the next action is one plain instruction "Review recommendations"
+[existing/phone] PASS Start a new proposal says it starts from the recorded holdings and keeps every earlier recommendation "Moves the 7 recommendations from earlier work out of the proposal; they stay under Earlier drafts, unchanged. The next proposal starts from the current recorded holdings. Version 1 and its PDFs stay exactly as approved. Holdings, targets, scope and funding rul"
+[existing/phone] PASS the new proposal starts "New proposal started from the current recorded holdings. 7 from earlier work are kept under Earlier drafts; version 1 is unchanged. Prepare the proposal with Claude or build it yourself. Dismiss"
+[existing/phone] PASS Earlier drafts keeps the 7, collapsed "Earlier drafts (7)"
+[existing/phone] PASS every recommendation and version 1 are kept {"recs":14,"versions":1,"v1Same":true}
+[existing/phone] PASS the revised withdrawal ($150,000 within a year; version 1 had none) is recorded in the questionnaire ""
+[existing/phone] NOTE liquidity now {"need":"planned","amount":150000,"currency":"USD","timing":"within_1_year"}
+[existing/phone] PASS version 1 is unchanged by the new answer ""
+[existing/phone] PASS Prepare names the revised $150,000 withdrawal and that the 5% cash target covers it "A $150,000 withdrawal is planned within 1 year. The 5% cash target comes to $200,957, enough to cover it. Confirm the reserve, the account it comes from and the timing. Withdrawal, within 1 year $150,000 Cash target (5%) $200,957 Proposed cash $193,390 Reserve"
+[existing/phone] NOTE funding confirmed for 2 accounts
+[existing/phone] PASS the reserve is prefilled with the recorded withdrawal "150000"
+[existing/phone] PASS the confirmation states reserve, funding account, timing and assumptions "Confirmed: $150,000 kept as a reserve in Okafor Joint Brokerage's eligible cash, for a withdrawal within 1 year. Assumptions: Paid from the joint account (fictional). Change"
+[existing/phone] PASS Prepare states the reserve account's own cash gap, if any, before approval "You confirmed the reserve for it. The eligible cash in Okafor Joint Brokerage is $96,400, $53,600 below the $150,000 reserve kept there, so the proposal can't be approved until it raises that cash in Okafor Joint Brokerage or the reserve changes. Withdrawal, within 1 year "
+[existing/phone] PASS before and after the withdrawal are told apart "A $150,000 withdrawal is planned within 1 year. The 5% cash target comes to $200,957, enough to cover it. You confirmed the reserve for it. The eligible cash in Okafor Joint Brokerage is $96,400, $53,600 below the $150,000 reserve kept there, so the proposal can't be approved until it raises that ca"
+[existing/phone] PASS Prepare shows the 60/35/5 target and confirmed funding "What Claude will work from Allocation target Equity 60%, Fixed Income 35%, Cash & Equivalents 5% Edit targets Funding Eligible cash is confirmed for every account in scope. Planned withdrawal A $150,000 withdrawal is planned within 1 year. The 5% cash target comes to $200,957, enough to cover it. Yo"
+[existing/phone] PASS consent exchanges for a connector token ""
+[existing/phone] PASS Claude receives the 60/35/5 target and the withdrawal "\"current_pct\":84.1,\"proposed_pct\":84.1,\"target_pct\":60,\"drift_pts\":24.1},{\"asset_class\":\"fixed_income\",\"current\":445450,\"proposed\":445450,\"current_pct\":11.1,\"proposed_pct\":11.1,\"target_pct\":35,\"drift_pts\":-23.9},{\"asset_class\":\"cash\",\"current\":19"
+[existing/phone] PASS the share masks names (private mode) ""
+[existing/phone] NOTE readiness connector="{"ready":false,"checks":[{"check":"[client] profile complete","passed":true,"detail":null},{"check":"Advisor profile complete","passed":null,"detail":"Kept in Stratovell and not shared with Claude. St" stratovell="Final PDF: 2 to resolve"
+[existing/phone] NOTE not cited (not reviewed): ["client.concentrations","client.concentrations.H1","client.concentrations.H2","client.concentrations.H3"]
+[existing/phone] PASS a decision on an older revision is refused "share_revision must be a whole number: the share revision Stratovell reported with get_portfolio_overview. The advisor's latest update is 1. Nothing was saved. Call get_portfolio_overview and get_scope_overview to read update 1, then call p"
+[existing/phone] PASS the non-writing check finds the oversized trade group "{\"check\":\"passed_with_problems\",\"saved\":false,\"outcome\":\"propose_changes\",\"reporting_currency\":\"USD\",\"scope_total\":4019135,\"mix\":[{\"asset_class\":\"equity\",\"current_pct\":84.1,\"current_amount\":3380295,\"claude_proposed_pct\":60,\"result_pct\":77.9,\"result_amount\":3130295,\"gap_pts\":-17.9,\"gap_am
+[existing/phone] PASS the check writes nothing in Stratovell ""
+[existing/phone] PASS a decision whose weights total 105 is refused, and nothing is saved "Proposed weights not usable: The weights total 105%, not 100% (cash included)."
+[existing/phone] PASS after the refusal Stratovell still shows no draft ""
+[existing/phone] PASS the preflight names the reserve shortfall before anything is sent "on\":\"Linked replacement not applied: it would leave the eligible cash in Account 1 at USD 96,400, below its USD 150,000 reserve. Account 1 is already below its reserve, so a group that buys there has to raise the difference itself (each group is c"
+[existing/phone] PASS the oversized decision (sent without the preflight) is saved for review with its problems "{\"outcome\":\"propose_changes\",\"reporting_currency\":\"USD\",\"scope_total\":4019135,\"mix\":[{\"asset_class\":\"equity\",\"current_pct\":84.1,\"current_amount\":3380295,\"claude_proposed_pct\":60,\"result_pct\":77.9,\"result_amount\":3130295,\"gap_pts\":-17.9,\"gap_amount\":-718814,
+[existing/phone] PASS the returned proposal appears without a reload {"ok":true,"after":8092}
+[existing/phone] PASS Stratovell shows the oversized group's problem on Claude's draft "sed: Linked replacement not applied: the sale of USD 9,999,999 of Apple Inc. is more than its USD 879,320 value in the draft. It would leave the eligible cash in Okafor Joint Brokerage at USD 96,400, below its"
+[existing/phone] PASS a second decision on the same update is refused, naming the advisor's next step "A proposal was already returned for update 1 and is waiting for the advisor's review. Nothing was saved. If a new proposal is needed, ask the advisor to share an update from Stratovell."
+[existing/phone] PASS Ask Claude to revise says the facts stay as they are "Shares the same facts again as update 2, so Claude can correct its proposal. Nothing you recorded changes. Claude's proposal for update 1 is then no longer offered from the share; anything you already added from it stays in your proposal."
+[existing/phone] NOTE revision reserve: ["Account 1: 3 groups merged, +60000"]
+[existing/phone] PASS Claude's revision passes the preflight with no problems "{\"check\":\"passed\",\"saved\":false,\"outcome\":\"propose_changes\",\"reporting_currency\":\"USD\",\"scope_total\":4019135,\"mix\":[{\"asset_class\":\"equity\",\"current_pct\":84.1,\"current_amount\":3380295,\"claude_proposed_pct\":58.7,\"result_pct\":58.7,\"result_amount\":2360295,\"gap_pts\":0,\"gap_amount\":-1062.7
+[existing/phone] PASS Claude's revision is accepted at the new revision with no client fact changed "{\"outcome\":\"propose_changes\",\"reporting_currency\":\"USD\",\"scope_total\":4019135,\"mix\":[{\"asset_class\":\"equity\",\"current_pct\":84.1,\"current_amount\":3380295,\"claude_proposed_pct\":58.7,\"result_pct\":58.7,\"r"
+[existing/phone] PASS the revision appears without a reload {"ok":true,"after":7093}
+[existing/phone] PASS v2: one compact current / target / proposed table "Asset class Current Target Proposed (calculated) Equity 84.1% 60.0% 58.7% Fixed Income 11.1% 35.0% 35.0% Cash & Equivalents 4.8% 5.0% 6.3%"
+[existing/phone] PASS v2: each group's standalone effect is labelled as from the recorded holdings ["This group alone (from the recorded holdings) Equity 84.1% → 77.9% −6.2 pp Fixed Income 11.1% → 17.3% +6.2 pp In this proposal (with the other groups) Equity 64","This group alone (from the recorded holdings) Equity 84.1% → 64.9% −19.2 pp Fixed Income 11.1% → 28.7% +17.6 pp Cash & Equiv
+[existing/phone] PASS v2: counts name strategies and trades, not recommendations "Showing the current draft: 1 allocation strategy and 6 trades in 2 groups in “Working draft”. 14 more are outside it (other alternatives or no draft); see all recommendations. Changing the view change"
+[existing/phone] PASS v2: restrictions, tax facts and the largest holding together "Before you approve Restrictions: no purchase conflicts with the client's restrictions. Tax facts not recorded: Trade group 2 (3 facts: cost basis) Gains and losses aren't estimated until they are recorded. Largest holding: Trade group 1: iShares Core U.S. Aggregate Bond ETF 23.8% → iShares Core U.S."
+[existing/phone] PASS version 2: the approval dialog can approve "Approve version 2? Approves these 7 recommendations and saves the working proposal as version 2, in one step. An approved version never changes. Move toward the 60/35/5 target across both accounts (keeps the withdrawal reserve) Shown in client proposal Reduce Vanguard Total Stock Market ETF by USD 250,000 Shown in client proposal In
+[existing/phone] PASS version 2 approved "Approve and present More about this LATEST APPROVED VERSION Version 2 APPROVED, NOT ISSUED Approved Dec 27, 2026, 8:08 AM by Margaret S. Whitfield. Working draft, 7 actions. Fingerprint dfeb9b25f79a6eef Client proposal not issued"
+[existing/phone] PASS version 2: both documents issue [{"f":"existing-phone-v2-SAMPLE_Okafor_Household_Wealth_Proposal_v2_2026-12-27.pdf","bytes":478453},{"f":"existing-phone-v2-SAMPLE_Okafor_Household_Advisor_Record_v2_2026-12-27.pdf","bytes":348534}]
+[existing/phone] PASS version 2: no literal [Firm] or other bracketed placeholder in either document "none"
+[existing/phone] PASS version 2: the before-and-after allocation is in the first three pages of the client proposal "Time horizon: 15 years. Your allocation before and after AS S E T C L AS S N OW PROPOSED Equity 84.1% 58.7% Fixed Income 11.1% 35.0% Cash & Equivalents 4.8% 6.3% E What changes"
+[existing/phone] PASS version 2: data completeness in words, no unexplained score " SCOPE HOUSEHOLD DATA WORTH LIABILITIES COMPLETENESS $4.02M $4.02M 12 holdings $0.0 12 of 12 Reporting currency Mortgage, debt holdings valued cost basis recorded for 0 of "
+[existing/phone] PASS version 2: discovery count names the required questions (not 9 of 10) "11 of 11 required discovery questions answered and reviewed"
+[existing/phone] NOTE version 2 pages: {"clientPages":18,"recordPages":14}
+[existing/phone] PASS version 1 is unchanged after version 2 ""
+[existing/phone] PASS Stop sharing revokes the connector token {"read":401}
+[existing/phone] PASS the approved versions are unchanged after Stop sharing ""
+[existing/phone] PASS no horizontal overflow on the phone at the end ""
+[existing/phone] PASS no page errors []
+[existing/phone] clicks {"restore":2,"lifecycle":3,"revise-liquidity":8,"prepare":13,"share":1,"ask-to-revise":3,"review":1,"approve":5,"documents":2,"stop-sharing":2} total=40 repeatVisits=1 recovery={"advisorClicksForCorrection":0,"askToReviseClicks":3} checks=48 failed=0 pageErrors=0
+
