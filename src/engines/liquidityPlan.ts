@@ -79,7 +79,7 @@ export type LiquidityConfirmationStatus = "not_needed" | "unconfirmed" | "confir
 const NEAR: Timing[] = ["within_1_year", "1_to_3_years"];
 
 /** The reviewed withdrawal answer, or why it can't be used. */
-function reviewedNeed(client: ClientProfile): { ok: true; amount: number; currency: CurrencyCode; timing: Timing } | { ok: false; plan: LiquidityPlan } {
+export function reviewedNeed(client: ClientProfile): { ok: true; amount: number; currency: CurrencyCode; timing: Timing } | { ok: false; plan: LiquidityPlan } {
   const l = answerValue(client, "liquidity");
   if (!l || l.need !== "planned") return { ok: false, plan: { status: "none" } };
   const status = questionStatus(client, "liquidity");
@@ -129,7 +129,7 @@ function leftOverOf(accounts: Account[], draft: WorkingDraft): LiquidityLeftOver
   return { accountId: c.accountId, accountName: a?.name ?? "the account", reserve: c.reserve, currency: c.currency, held: withdrawalPart(a, c) };
 }
 
-function toReporting(amount: number, from: CurrencyCode, to: CurrencyCode, rates: FxRate[]) {
+export function toReporting(amount: number, from: CurrencyCode, to: CurrencyCode, rates: FxRate[]) {
   if (from === to) return { value: amount, rate: null };
   const r = resolveFxRate(rates, from, to);
   return r ? { value: amount * r.rate, rate: { pair: `${from}→${to}`, rate: r.rate, asOf: r.asOf.slice(0, 10) } } : null;

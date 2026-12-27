@@ -35,7 +35,7 @@ import { EXPOSURE_BASIS_LABEL, evaluateExposure, type ExposureBucket, type Expos
 import { holdingAmountLabels } from "@/engines/holdingCurrencyLabels";
 import { accountTypeAndTax, costBasisStatus, taxTreatmentStatus, TAX_TREATMENT_LABEL } from "@/engines/taxFacts";
 import { fromTo, proposalStory } from "@/engines/proposalStory";
-import { EVERY_TOPIC, clientTopics, exposureFolds, joinsPrevious } from "@/engines/pdfDocuments";
+import { EVERY_TOPIC, EXEC_TOPIC_LINE, clientTopics, exposureFolds, joinsPrevious } from "@/engines/pdfDocuments";
 import { originLabel } from "@/engines/recommendationOrigin";
 import { describeImportIssue, importIssues } from "@/engines/importCompleteness";
 import { PDF_BASE_CSS, conciseClientPrintCss } from "../styles/pdfStyles";
@@ -48,7 +48,8 @@ import { bucketBasisText, exposureCoverageText, exposureDimensionNote, exposureD
 import { strategyResultRows } from "@/engines/allocationProposal";
 import { describeAnswer, questionLabel } from "@/engines/clientDiscovery";
 import { basisBreakdown, describeBasisCounts, describeDateRange, describeValueDates, provenanceCounts, valueDateSummary, valueProvenance } from "@/engines/valuationProvenance";
-import { currentDisclosure } from "@/domain/disclosureLibrary";
+import { currentDisclosure, firmNeutral } from "@/domain/disclosureLibrary";
+import { clientLiquidity } from "@/engines/clientLiquidity";
 import { describeAmounts } from "@/engines/recommendationAmounts";
 import { previewRecommendation } from "@/engines/recommendationPreview";
 import { isKeepCurrent, isNoChangeProposal, keepCurrentProblems } from "@/engines/keepCurrent";
@@ -437,6 +438,8 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   const wording = !isRecord && !!props.clientWording;
   // ADVISOR_WORKFLOW_QUALITY.md PR 5: the executive layout (both documents of a version approved with the marker).
   const executive = !!props.clientProposal;
+  // Correction C4 (§13): the executive proposal (client PDF of a version approved with executive-v2, and drafts).
+  const exec2 = !isRecord && props.clientProposal === "executive-v2";
   const required = executive ? props.requiredDiscovery : undefined;
   // UI polish PR 4 (8g): a record's title as the client reads it; a strategy title still holding a figure Stratovell
   // couldn't match prints a plain heading. Leg titles are Stratovell's own and never held.
@@ -833,9 +836,176 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
         )}
       </>
     );
+    // ---- Correction C4 (§13): the executive proposal's sections, from the version's own figures. ----
+    const execStrategy = approvedRecs.filter((r) => r.allocationStrategy);
+    const execDesk = !exec2
+      ? null
+      : desk ??
+        evaluateDesk({
+          holdings,
+          accounts,
+          recommendations: proposedRecs,
+          draft: { id: "story_exec", name: "", scopeAccountIds: execStrategy[0]?.allocationStrategy?.basis.scopeAccountIds ?? null, memberIds: proposedRecs.map((r) => r.id), targets: {}, inputBasis: null, createdAt: "", updatedAt: "" },
+          fx,
+          view: "approved",
+          evaluator: props.evaluator,
+        });
+    const whole = (n: number, ccy: string) => new Intl.NumberFormat("en-US", { style: "currency", currency: ccy, minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(n);
+    const joinAnd = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
+    const liq = execDesk ? clientLiquidity({ client, desk: execDesk, fxRates }) : null;
+    const objectives = exec2 && brief ? brief.answers.filter((a) => a.status === "reviewed") : [];
+    const liquidityText = brief?.answers.find((a) => a.question === "liquidity" && a.status === "reviewed")?.answer;
+    const sameScope = (a: string[] | null, b: string[]) => a == null || (a.length === b.length && a.every((x) => b.includes(x)));
+    const targetOf =
+      exec2 && execDesk && execStrategy.length === 1 && sameScope(execStrategy[0].allocationStrategy!.basis.scopeAccountIds, execDesk.scope.accountIds)
+        ? new Map(strategyResultRows(execStrategy[0].allocationStrategy!, []).map((x) => [x.label, x.proposed] as const))
+        : null;
+    const scopeIds = execDesk ? new Set(execDesk.scope.accountIds) : null;
+    const inExecScope = (h: { isLiability?: boolean; accountId: string }) => !h.isLiability && (!scopeIds || scopeIds.has(h.accountId));
+    const execLegs = approvedRecs.filter((r) => !r.allocationStrategy && !isKeepCurrent(r));
+    const execGroups: Recommendation[][] = [];
+    {
+      const at = new Map<string, Recommendation[]>();
+      for (const r of execLegs) {
+        const k = groupKey(r) ?? r.id;
+        const g = at.get(k);
+        if (g) g.push(r);
+        else {
+          const list = [r];
+          at.set(k, list);
+          execGroups.push(list);
+        }
+      }
+    }
+    const accountOfRec = (r: Recommendation) => r.relatedAccountId ?? holdings.find((h) => h.id === r.relatedHoldingId)?.accountId;
+    const accountName = (id: string | undefined) => accounts.find((a) => a.id === id)?.name;
+    const soldUnknownBasis = [
+      ...new Map(
+        execLegs
+          .filter((r) => r.type === "reduce" || r.type === "sell")
+          .map((r) => holdings.find((h) => h.id === r.relatedHoldingId))
+          .filter((h): h is NonNullable<typeof h> => !!h && costBasisStatus(h).status !== "recorded")
+          .filter((h) => {
+            const t = accounts.find((a) => a.id === h.accountId)?.taxTreatment?.value;
+            return t !== "tax_deferred" && t !== "tax_exempt";
+          })
+          .map((h) => [h.id, h.assetName] as const)
+      ).values(),
+    ];
+    const execRisks: string[] = [];
+    if (exec2) {
+      const eq = beforeAfterRows().find((r) => r.label === "Equity");
+      const move = eq ? eq.proposed - eq.now : 0;
+      execRisks.push(
+        eq && Math.abs(move) >= 0.95
+          ? `All investments can lose value. Equity moves from ${eq.now.toFixed(1)}% to ${eq.proposed.toFixed(1)}% of the investment scope: ${move < 0 ? "a lower equity share generally means smaller swings in value and lower expected long-term growth" : "a higher equity share generally means larger swings in value in exchange for higher expected long-term growth"}; neither is guaranteed.`
+          : "All investments can lose value, and no return is guaranteed."
+      );
+      const now = holdings.filter(inExecScope).map((h) => ({ id: h.id, name: h.assetName, v: reportingValue(h) ?? 0 }));
+      const total = now.reduce((s, x) => s + x.v, 0);
+      const top = [...now].sort((a, b) => b.v - a.v)[0];
+      const after = proposedHoldings.filter(inExecScope);
+      const totalAfter = after.reduce((s, h) => s + (reportingValue(h) ?? 0), 0);
+      if (top && total > 0 && totalAfter > 0) {
+        const a = after.find((h) => h.id === top.id);
+        execRisks.push(`The largest single holding, ${top.name}, is ${((top.v / total) * 100).toFixed(1)}% of the investment scope now and ${(((a ? reportingValue(a) ?? 0 : 0) / totalAfter) * 100).toFixed(1)}% after the proposed changes.`);
+      }
+      const sells = execLegs.some((r) => r.type === "reduce" || r.type === "sell");
+      execRisks.push(
+        sells && completeness.costBasis < completeness.holdings
+          ? `Cost basis is recorded for ${completeness.costBasis} of ${completeness.holdings} holding${completeness.holdings === 1 ? "" : "s"}, so the gains or losses on the proposed sales, and any tax on them, aren't estimated. This proposal includes no tax analysis.`
+          : "This proposal includes no tax analysis."
+      );
+      const dates = [...new Set(holdings.filter(inExecScope).map((h) => h.valuationDate).filter((d): d is string => !!d))].sort();
+      if (dates.length)
+        execRisks.push(`Values are statement and advisor-recorded values dated ${dates.length === 1 ? formatCalendarDate(dates[0]) : `${formatCalendarDate(dates[0])} to ${formatCalendarDate(dates[dates.length - 1])}`}, not live prices; they may have changed since.`);
+      if (execDesk && execDesk.unvalued.length) execRisks.push(`${joinAnd(execDesk.unvalued.map((u) => u.name))} couldn't be valued and ${execDesk.unvalued.length === 1 ? "is" : "are"} left out of the figures.`);
+      if (liq?.kind === "planned") {
+        if ((liq.coverage === "partial" || liq.coverage === "none") && liq.uncovered != null) execRisks.push(`${whole(liq.uncovered, liq.currency)} of the planned withdrawal isn't set aside in cash in the accounts this proposal covers.`);
+        if (liq.coverage === "unknown") execRisks.push("Whether the planned withdrawal is set aside in cash can't be checked.");
+      }
+      if (topics.crossBorder) execRisks.push(EXEC_TOPIC_LINE.crossBorder);
+      if (topics.manualValues) execRisks.push(EXEC_TOPIC_LINE.manualValues);
+      for (const r of liq?.reserves ?? []) if (r.state === "short") execRisks.push(`${r.accountName}'s cash after the proposed changes is ${whole(r.gap, r.currency)} below its ${whole(r.reserve, r.currency)} reserve.`);
+    }
+    const reserveLine = (r: NonNullable<typeof liq>["reserves"][number], purpose: string) =>
+      r.state === "held"
+        ? `${r.accountName} keeps ${whole(r.reserve, r.currency)} in cash ${purpose}; after the proposed changes its eligible cash is ${whole(r.available!, r.currency)}.`
+        : r.state === "short"
+          ? `${r.accountName} keeps ${whole(r.reserve, r.currency)} in cash ${purpose}, but after the proposed changes its eligible cash is ${whole(r.available!, r.currency)}, ${whole(r.gap, r.currency)} short.`
+          : `${r.accountName} keeps ${whole(r.reserve, r.currency)} in cash ${purpose}, but that can't be checked: ${r.problem ?? "its cash isn't valued"}.`;
+    const execSections = exec2 && (
+      <>
+        <h3 style={h3}>Liquidity</h3>
+        <div data-testid="story-liquidity">
+          {!liq || liq.kind === "none" ? (
+            <>
+              <p className="pdf-text">{liq && liq.reserves.length ? "No planned withdrawal was recorded." : "No planned withdrawal was recorded for this proposal."}</p>
+              {liq?.reserves.map((r) => <p className="pdf-text" key={r.accountName}>{reserveLine(r, "as a reserve")}</p>)}
+            </>
+          ) : liq.kind === "unchecked" ? (
+            <p className="pdf-text">A planned withdrawal is recorded, but it can&apos;t be checked against this proposal yet: {liq.reason}</p>
+          ) : (
+            <>
+              <p className="pdf-text">{`Planned withdrawal: ${liquidityText ?? `${whole(liq.amount, liq.currency)}, ${liq.timing}`}.`}</p>
+              {liq.reserves.map((r) => <p className="pdf-text" key={r.accountName}>{reserveLine(r, "for it")}</p>)}
+              <p className="pdf-text" data-testid="story-liquidity-coverage">
+                {liq.coverage === "full"
+                  ? "The withdrawal is set aside in full in the accounts this proposal covers."
+                  : liq.coverage === "partial"
+                    ? `${whole(liq.setAside!, liq.currency)} of the ${whole(liq.amount, liq.currency)} withdrawal is set aside in the accounts this proposal covers; the other ${whole(liq.uncovered!, liq.currency)} isn't set aside in them, so how it is funded is still to be agreed.`
+                    : liq.coverage === "none"
+                      ? "None of the withdrawal is set aside in cash in the accounts this proposal covers, so how it is funded is still to be agreed."
+                      : "Whether the withdrawal is set aside can't be checked, so how it is funded is still to be agreed."}
+              </p>
+            </>
+          )}
+        </div>
+        <h3 style={h3}>Risks, trade-offs and uncertainties</h3>
+        <ul className="pdf-text" style={{ paddingLeft: 18 }} data-testid="story-risks">
+          {execRisks.map((x) => <li key={x}>{x}</li>)}
+        </ul>
+        <h3 style={h3}>Implementation</h3>
+        <div data-testid="story-implementation">
+          {execGroups.map((g, i) => {
+            const names = [...new Set(g.map((r) => accountName(accountOfRec(r))).filter((x): x is string => !!x))];
+            const titles = g.map((r, j) => {
+              const t = wording ? clientHeading(r) : r.title;
+              return j === 0 ? t : t.charAt(0).toLowerCase() + t.slice(1);
+            });
+            return (
+              <p className="pdf-text" key={g[0].id}>
+                {`${i + 1}. ${names.length ? `In ${joinAnd(names)}: ` : ""}${joinAnd(titles)}${g.length > 1 ? ", carried out together" : ""}.`}
+              </p>
+            );
+          })}
+          {soldUnknownBasis.length > 0 && (
+            <p className="pdf-text">{`Before selling, confirm the cost basis of ${joinAnd(soldUnknownBasis)}: the gain or loss on ${soldUnknownBasis.length === 1 ? "this sale" : "these sales"} isn't estimated here.`}</p>
+          )}
+          {topics.taxLossHarvest && <p className="pdf-text">{EXEC_TOPIC_LINE.taxLossHarvest}</p>}
+          {(liq?.reserves ?? [])
+            .filter((r) => r.state !== "unchecked")
+            .map((r) => (
+              <p className="pdf-text" key={`keep-${r.accountName}`}>{`Keep ${whole(r.reserve, r.currency)} of ${r.accountName}'s cash ${liq?.kind === "planned" ? "for the planned withdrawal" : "as its reserve"}.`}</p>
+            ))}
+          <p className="pdf-text">No trade has been placed: these are recommendations to discuss with your advisor.</p>
+        </div>
+      </>
+    );
     pages.push(
       <PageWrap key="story" title="Your Proposal" eyebrow="00">
         <div data-section="your-proposal">
+          {exec2 && objectives.length > 0 ? (
+            <>
+              <h3 style={{ ...h3, marginTop: 0 }}>Your objectives</h3>
+              <ul className="pdf-text" style={{ paddingLeft: 18 }} data-testid="story-objectives">
+                {objectives.map((a) => (
+                  <li key={a.question}>{`${a.label}: ${a.answer}`}</li>
+                ))}
+              </ul>
+            </>
+          ) : (
+          <>
           <h3 style={{ ...h3, marginTop: 0 }}>Your goal</h3>
           {story.goal.source === "none" ? (
             <p className="pdf-text" data-testid="story-goal">Your goals weren&apos;t recorded for this proposal.</p>
@@ -846,17 +1016,23 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
               {story.goal.timeHorizon && <> Time horizon: {story.goal.timeHorizon}.</>}
             </p>
           )}
+          </>
+          )}
           {/* ADVISOR_WORKFLOW_QUALITY.md PR 5: the allocation before and after comes straight after the goal. */}
           {executive && (
             <div data-testid="story-before-after" className="pdf-avoid-break">
-              <h3 style={h3}>Your allocation before and after</h3>
+              <h3 style={h3}>{exec2 ? "Your allocation now and recommended" : "Your allocation before and after"}</h3>
               <table className="pdf-table">
                 <thead>
-                  <tr><th>Asset class</th><th className="right">Now</th><th className="right">Proposed</th></tr>
+                  {exec2 ? (
+                    <tr><th>Asset class</th><th className="right">Now</th><th className="right">Recommended</th>{targetOf && <th className="right">Target</th>}</tr>
+                  ) : (
+                    <tr><th>Asset class</th><th className="right">Now</th><th className="right">Proposed</th></tr>
+                  )}
                 </thead>
                 <tbody>
                   {beforeAfterRows().map((r) => (
-                    <tr key={r.label}><td>{r.label}</td><td className="right">{r.now.toFixed(1)}%</td><td className="right">{r.proposed.toFixed(1)}%</td></tr>
+                    <tr key={r.label}><td>{r.label}</td><td className="right">{r.now.toFixed(1)}%</td><td className="right">{r.proposed.toFixed(1)}%</td>{exec2 && targetOf && <td className="right">{targetOf.has(r.label) ? `${targetOf.get(r.label)!.toFixed(1)}%` : "—"}</td>}</tr>
                   ))}
                 </tbody>
               </table>
@@ -906,6 +1082,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
               {storyWhy}
             </>
           )}
+          {execSections}
           {desk && (
             <p className="pdf-text" style={{ marginTop: 12 }} data-testid="story-scope">
               This proposal covers {desk.scope.accounts.map((a) => a.name).join(", ") || "no account"}.
@@ -1095,9 +1272,18 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
           {/* The client PDF this version actually issues: a version approved before the delivery layout reprints its own (earlier) layout. */}
           {storyLayout ? (
             <p className="pdf-text" data-testid="record-withheld">
+              {props.clientProposal === "executive-v2" ? (
+                // C4: the executive proposal's own sections; the repeated summary pages and the plan list aren't printed.
+                <>
+                  The client PDF issued from version {snap.version} opens with Your Proposal (the client&apos;s reviewed objectives, the allocation now and recommended, {story.outcome === "keep_current" ? "what stays the same" : story.outcome === "no_modeled_change" ? "the approved actions, which leave the modeled allocation unchanged," : "what changes"} and why, liquidity, risks, trade-offs and uncertainties, and the implementation steps for the approved actions), then the supporting portfolio, recommendation, risk, tax, data-source, assumption and disclosure pages, and prints this version&apos;s fingerprint on its cover. It has no separate Executive Summary or Proposed Portfolio page, and its disclosures state nothing about the firm&apos;s registration, compensation or agreements that the firm profile doesn&apos;t record.
+                  {" "}It doesn&apos;t include the approval note, compliance notes, the implementation steps recorded on each action, where each action came from, this readiness detail, or the Reviewed Package and Compliance Checklist that follow here.
+                  {story.leftOut > 0 ? ` Actions left out of the client PDF (${story.leftOut}) aren't named there; their effects are in its figures.` : ""}
+                </>
+              ) : (<>
               The client PDF issued from version {snap.version} opens with Your Proposal (the goal, {story.outcome === "keep_current" ? "what stays the same" : story.outcome === "no_modeled_change" ? "the approved actions, which leave the modeled allocation unchanged," : "what changes"} and why), then the portfolio, recommendation, risk, tax, data-source, assumption and disclosure pages, and prints this version&apos;s fingerprint on its cover.
               {" "}It doesn&apos;t include the approval note, compliance notes, implementation steps, where each action came from, this readiness detail, or the Reviewed Package and Compliance Checklist that follow here.
               {story.leftOut > 0 ? ` Actions left out of the client PDF (${story.leftOut}) aren't named there; their effects are in its figures.` : ""}
+              </>)}
             </p>
           ) : (
             <p className="pdf-text" data-testid="record-withheld">
@@ -1411,7 +1597,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   }
 
   // ---------- EXECUTIVE SUMMARY ----------
-  if (!isRecord && (enabled("executive_summary"))) {
+  if (!isRecord && !exec2 && enabled("executive_summary")) {
     pages.push(
       <PageWrap key="exec" title="Executive Summary" eyebrow="01">
         {proposal.notes && (
@@ -1568,7 +1754,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   }
 
   // ---------- PROPOSED PORTFOLIO ----------
-  if (!isRecord && (enabled("proposed_portfolio"))) {
+  if (!isRecord && !exec2 && enabled("proposed_portfolio")) {
     pages.push(
       <PageWrap key="proposed" title="Proposed Portfolio" eyebrow="04">
         <p className="pdf-text">
@@ -2096,13 +2282,21 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   }
 
   // ---------- TAX & IMPLEMENTATION ----------
-  if (!isRecord && (enabled("tax_considerations") || enabled("implementation"))) {
+  if (!isRecord && (exec2 ? enabled("tax_considerations") : enabled("tax_considerations") || enabled("implementation"))) {
     pages.push(
-      <PageWrap key="tax" title="Tax Considerations & Implementation" eyebrow={laterEyebrow(10)}>
+      <PageWrap key="tax" title={exec2 ? "Tax Considerations" : "Tax Considerations & Implementation"} eyebrow={laterEyebrow(10)}>
         <h3 style={{ fontFamily: "Georgia, serif", fontSize: "13pt", margin: "0 0 6pt" }}>Tax considerations</h3>
+        {exec2 ? (
+          // C4: no firm practice is asserted; implementation is on Your Proposal.
+          <p className="pdf-text" data-testid="tax-considerations">
+            No tax analysis is included in this proposal: it calculates no realized gains, tax costs or after-tax results. Items with potential tax impact include realization of capital gains in taxable accounts, asset location reviews between taxable and tax-advantaged accounts, and cross-border tax considerations for non-US holdings. Discuss them with your tax adviser before the changes are made.
+          </p>
+        ) : (
         <p className="pdf-text">
           No tax analysis is included in this proposal: it calculates no realized gains, tax costs or after-tax results. The advisor will coordinate implementation with the client's CPA and tax counsel. Items with potential tax impact include realization of capital gains in taxable accounts, asset location reviews between taxable and tax-advantaged accounts, and cross-border tax considerations for non-US holdings.
         </p>
+        )}
+        {!exec2 && (<>
         <h3 style={{ fontFamily: "Georgia, serif", fontSize: "13pt", margin: "18pt 0 6pt" }}>Implementation plan</h3>
         <ol style={{ paddingLeft: 18, fontSize: "10pt", lineHeight: 1.6 }}>
           <li>Advisor confirms engagement scope and obtains written client consent for each in-scope action.</li>
@@ -2111,6 +2305,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
           {topics.crossBorder && <li>Cross-border items reviewed with the household&apos;s tax counsel prior to execution.</li>}
           <li>Post-implementation reconciliation: 30, 60, 90 days; annual proposal refresh thereafter.</li>
         </ol>
+        </>)}
       </PageWrap>
     );
   }
@@ -2224,7 +2419,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
     pages.push(
       <PageWrap key="disclosures" title="Disclosures" eyebrow={laterEyebrow(14)}>
         {/* A version's disclosures are frozen with their text; the live preview shows the library's current text. */}
-        {(snap ? disclosures : disclosures.map(currentDisclosure)).map((d) => (
+        {(snap ? disclosures : disclosures.map(currentDisclosure)).map((d) => (exec2 ? firmNeutral(d) : d)).map((d) => (
           <div className="pdf-disclosure" key={d.id}>
             <h4>{d.title}</h4>
             <div>{executive ? resolveFirmName(d.body, advisor) : resolveFirmPlaceholder(d.body, advisor)}</div>
@@ -2417,6 +2612,17 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   // starting a page of their own. Order, headings and numbers are unchanged; a version without the marker and the
   // advisor record keep one section per box.
   const joinLayout = !isRecord && !!props.clientSections;
+  // C4: with pages left out, the numbered pages of an executive-v2 client PDF stay consecutive.
+  if (exec2) {
+    let n = 1;
+    for (let i = 0; i < pages.length; i++) {
+      const el = pages[i];
+      if (React.isValidElement(el) && el.type === PageWrap) {
+        const e = el as React.ReactElement<React.ComponentProps<typeof PageWrap>>;
+        if (e.props.eyebrow && /^\d\d$/.test(e.props.eyebrow) && e.props.eyebrow !== "00") pages[i] = React.cloneElement(e, { eyebrow: String(n++).padStart(2, "0") });
+      }
+    }
+  }
   const laidOut = joinLayout ? joinSections(pages) : pages;
   return (
     <div className="pdf-document">

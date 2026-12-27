@@ -123,10 +123,19 @@ const withoutBasis = (m: M, id: string, unknown: boolean) =>
     }),
   });
 
-function approve(m: M): ApprovedSnapshot {
+function approveNow(m: M): ApprovedSnapshot {
   const v = store(m).approveVersion("Fictional approval note.");
   if (!v.ok) throw new Error(v.failing.join("; "));
   return v.snapshot;
+}
+/**
+ * C4: this file pins the concise layout as a version approved with executive-v1 prints it (Proposed Portfolio and the
+ * implementation plan carry the topic lines); executive-v2's own lines are checked at the end of this file.
+ */
+function approve(m: L): ApprovedSnapshot {
+  const v = approveNow(m);
+  const b = { ...v, inputs: { ...v.inputs, clientProposal: "executive-v1" as const } };
+  return { ...b, fingerprint: m.snapshotFingerprint(b) };
 }
 const markup = (m: M, v: ApprovedSnapshot, presentation: "issued" | "meeting" | "advisor_record") =>
   m.renderToStaticMarkup(React.createElement(m.ProposalPdfTemplate, m.snapshotTemplateProps(v, { variant: "final", presentation, issuedAt: T, timeZone: "UTC" }) as never));
@@ -528,13 +537,13 @@ describe("concise through layout: short sections share a box with the one before
 });
 
 /** What Deliver › Contents shows for the store as it is: the page's own computation. */
-async function contents(m: L) {
+async function contents(m: L, layout: "executive-v1" | "executive-v2" = "executive-v1") {
   const s = store(m);
   const holdings = m.normalizeHoldings(s.holdings, s.fxRates, "USD");
   const approved = s.recommendations.filter((r) => r.approvedByAdvisor);
   const { applyRecommendationsToProposed } = await import("@/engines/proposalEngine");
   const proposedHoldings = applyRecommendationsToProposed(holdings, approved, s.accounts, { reportingCurrency: "USD", rates: s.fxRates, now: NOW }).holdings;
-  return m.contentsInclusion(s.proposalSections, m.clientTopicFindings({ client: s.client, accounts: s.accounts, holdings, proposedHoldings, approved, classifications: s.classifications }));
+  return m.contentsInclusion(s.proposalSections, m.clientTopicFindings({ client: s.client, accounts: s.accounts, holdings, proposedHoldings, approved, classifications: s.classifications }), layout);
 }
 
 describe("fix round 1: Contents names exactly what a concise version leaves out, and what still prints", () => {
@@ -700,7 +709,7 @@ describe("approved versions reprint exactly as approved", () => {
   it("the marker is part of the version: the fingerprint covers it, an unknown value isn't a version, backups keep it", async () => {
     const m = await load();
     concise(m);
-    const v = approve(m);
+    const v = approveNow(m);
     expect(m.snapshotIntegrity(v)).toBeNull();
     const stripped = json(v) as unknown as { inputs: Record<string, unknown> };
     delete stripped.inputs.clientSections;
@@ -724,5 +733,46 @@ describe("approved versions reprint exactly as approved", () => {
     const parsedOld = m.parseBackup(m.serializeBackup(m.createBackup(store(m), NOW)), { disclosureIds: m.DISCLOSURE_LIBRARY.map((d) => d.id) });
     if (!parsedOld.ok) throw new Error(parsedOld.errors.join("; "));
     expect(JSON.stringify(parsedOld.backup.engagement.snapshots[0])).toBe(JSON.stringify(legacy(m, v)));
+  });
+});
+
+describe("C4: executive-v2's Contents names exactly what it leaves out, and what still prints", () => {
+  it("the three repeated sections and every absent topic's line stay out; every caveat it keeps prints", async () => {
+    const m = await load();
+    await evidenced(m);
+    m.useAtlasStore.setState({ proposal: { ...store(m).proposal, disclosureIds: [...store(m).proposal.disclosureIds, "cross_border"] } });
+    const inc = await contents(m, "executive-v2");
+    // What Deliver › Contents shows by default is what a version approved now prints.
+    expect(m.contentsInclusion(store(m).proposalSections, m.clientTopicFindings({ client: store(m).client, accounts: store(m).accounts, holdings: m.normalizeHoldings(store(m).holdings, store(m).fxRates, "USD"), proposedHoldings: [], approved: [], classifications: store(m).classifications })).sections.find((x) => x.key === "executive_summary")?.included).toBe(false);
+    const v = approveNow(m);
+    expect(v.inputs.clientProposal).toBe("executive-v2");
+    const html = markup(m, v, "issued");
+    const t = textOf(html);
+    expect(inc.topics.every((x) => !x.included)).toBe(true);
+    for (const topic of inc.topics) {
+      for (const line of topic.omits) expect(t, `${topic.key} omits: ${line}`).not.toContain(line);
+      for (const line of topic.keeps) expect(t, `${topic.key} keeps: ${line}`).toContain(line);
+    }
+    const { sectionLabel } = await import("@/engines/proposalEngine");
+    const out = inc.sections.filter((x) => !x.included && x.reason);
+    expect(out.map((x) => x.key)).toEqual(["executive_summary", "proposed_portfolio", "currency_exposure", "country_exposure", "implementation"]);
+    for (const r of out) if (r.key !== "implementation") expect(pages(html), r.key).not.toContain(sectionLabel(store(m).proposalSections.find((x) => x.key === r.key)!));
+    expect(t).not.toContain("Implementation plan");
+    expect(disclosureHeadings(html)).toContain("Cross-Border Considerations");
+  });
+
+  it("a kept topic's lines all print, in Risks and Implementation", async () => {
+    const m = await load();
+    concise(m);
+    patch(m, NYGO, { valuationSource: { kind: "manual_valuation", asOf: "2026-11-30", confidence: "medium", note: "Fictional manual estimate" } });
+    patch(m, NVDA, { costBasis: 900_000 });
+    const inc = await contents(m, "executive-v2");
+    const html = markup(m, approveNow(m), "issued");
+    const t = textOf(html);
+    expect(inc.topics.every((x) => x.included)).toBe(true);
+    for (const topic of inc.topics) for (const line of [...topic.omits, ...topic.keeps]) expect(t, `${topic.key}: ${line}`).toContain(line);
+    const story = textOf(html.slice(html.indexOf('data-section="your-proposal"')));
+    expect(story.indexOf(m.EXEC_TOPIC_LINE.crossBorder)).toBeGreaterThan(story.indexOf("Risks, trade-offs and uncertainties"));
+    expect(story.indexOf(m.EXEC_TOPIC_LINE.taxLossHarvest)).toBeGreaterThan(story.indexOf("Implementation"));
   });
 });

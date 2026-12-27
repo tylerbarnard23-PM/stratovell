@@ -155,6 +155,11 @@ const render = async (m: M, s: ApprovedSnapshot, presentation: "meeting" | "issu
   const { renderToStaticMarkup } = await import("react-dom/server");
   return renderToStaticMarkup(React.createElement(m.ProposalPdfTemplate, m.snapshotTemplateProps(s, { variant: presentation === "draft_copy" ? "draft" : "final", presentation, issuedAt, timeZone: "UTC" })));
 };
+/** C4: the same version as if approved with executive-v1 (its Proposed Portfolio page), the fingerprint recomputed. */
+const asV1 = (m: M, s: ApprovedSnapshot): ApprovedSnapshot => {
+  const b = { ...s, inputs: { ...s.inputs, clientProposal: "executive-v1" as const } };
+  return { ...b, fingerprint: m.snapshotFingerprint(b) };
+};
 const text = (html: string) =>
   html.replace(/<style[\s\S]*?<\/style>/g, " ").replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, " ");
 
@@ -357,7 +362,8 @@ describe("one template: meeting view, issued PDF and draft copy agree", () => {
   it("shows the D2a package: pinned model, target versus funded, minimums and reviews, supplied fees, exposure with coverage", async () => {
     const m = await load();
     approvedStory(m);
-    const t = text(await render(m, approve(m)));
+    const v = approve(m);
+    const t = text(await render(m, v));
     expect(t).toMatch(/Manager and Strategy Sleeves/);
     expect(t).toMatch(/Pinned model: Core managed allocation \(synthetic\) \(rev 1\)/);
     expect(t).toMatch(/Equity Manager A — Core Equity \(rev 1\) Managed Account Story \(synthetic\) \$40,000(\.00)? \(40\.0%\) \$40,000(\.00)? Met \(\$25,000(\.00)?\) manager 0\.45% of assets in the sleeve/);
@@ -365,7 +371,9 @@ describe("one template: meeting view, issued PDF and draft copy agree", () => {
     expect(t).toMatch(/platform 0\.10% of assets in the sleeve; instrument 0\.08% of underlying ETF assets/);
     expect(t).toMatch(/Look-through exposure of the proposed assets \(investment scope\)/);
     expect(t).toMatch(/Coverage: 100\.0% of the proposed investment-scope value has a known asset class/);
-    expect(t).toMatch(/look-through exposure, where a mix was supplied, and its target, funding, minimum and fees are under Manager and Strategy Sleeves/);
+    // The pointer to the sleeves page sits on Proposed Portfolio, which an executive-v2 client proposal leaves out (C4).
+    expect(t).not.toMatch(/look-through exposure, where a mix was supplied/);
+    expect(text(await render(m, asV1(m, v)))).toMatch(/look-through exposure, where a mix was supplied, and its target, funding, minimum and fees are under Manager and Strategy Sleeves/);
   });
 
   it("a sleeve with no supplied mix is Unknown, not spread over the known classes", async () => {
@@ -424,14 +432,18 @@ describe("scope: the desk, the version, the meeting view and the PDF agree", () 
     const res = await post({ snapshot: v1, timeZone: "UTC" });
     expect(res).toMatchObject({ status: 200, error: "" });
     const pdf = text(m.fake.html[0]);
+    // The Proposed Portfolio charts of the same version approved with executive-v1 use the scope too.
+    const v1Charts = text(await render(m, asV1(m, v1)));
+    expect(v1Charts).toMatch(/Allocation by Asset Class \(investment scope\) Cash & Equivalents 100\.0% \$100(\.0)?K/);
+    expect(v1Charts).toMatch(/Allocation by Currency \(investment scope\) USD 100\.0% \$100(\.0)?K/);
+    expect(v1Charts).not.toMatch(/EUR 9\.9%/);
     for (const t of [meeting, pdf]) {
       // Before and after: the scope's 100,000, not the household's 111,000.
       expect(t).toMatch(/Before Current portfolio \(investment scope\) \$100(\.0)?K/);
       expect(t).toMatch(/After Proposed portfolio \(investment scope\) \$100(\.0)?K/);
       expect(t).not.toMatch(/\$111(\.0)?K/);
-      // Weights over the scope: all cash today; 95% sleeves and 5% cash after.
-      expect(t).toMatch(/Allocation by Asset Class \(investment scope\) Cash & Equivalents 100\.0% \$100(\.0)?K/);
-      expect(t).toMatch(/Allocation by Currency \(investment scope\) USD 100\.0% \$100(\.0)?K/);
+      // Weights over the scope: all cash today; 95% sleeves and 5% cash after (Your Proposal, C4).
+      expect(t).toMatch(/Your allocation now and recommended Asset class Now Recommended (Target )?.*Cash & Equivalents 100\.0% 5\.0%/);
       expect(t).not.toMatch(/EUR 9\.9%/);
       // Look-through exposure is the desk's, over the scope.
       const e = m.exposureView({ positions: desk.positions, recommendations: store(m).recommendations.filter((r) => r.approvedByAdvisor), strategies: store(m).strategies });
@@ -463,7 +475,8 @@ describe("scope: the desk, the version, the meeting view and the PDF agree", () 
     // A version with the wider scope counts the EUR fund in its weights.
     const v2 = approve(m);
     expect(v2.results.current.total).toBeCloseTo(111_000);
-    expect(text(await render(m, v2))).toMatch(/Allocation by Currency \(investment scope\) USD 90\.1% \$100(\.0)?K EUR 9\.9% \$11(\.0)?K/);
+    expect(text(await render(m, asV1(m, v2)))).toMatch(/Allocation by Currency \(investment scope\) USD 90\.1% \$100(\.0)?K EUR 9\.9% \$11(\.0)?K/);
+    expect(text(await render(m, v2))).toMatch(/Before Current portfolio \(investment scope\) \$111(\.0)?K/);
   });
 
   it("an approved action on an account outside the scope is labelled as household context, and the scoped figures don't move", async () => {

@@ -108,10 +108,17 @@ describe("the client PDF leads with the goal, what changes and why", () => {
     expect(v.inputs.deliveryLayout).toBe("client-story-v1");
     const t = render(m, v, "issued");
 
-    // It leads: Your Proposal comes straight after the cover, before the executive summary.
+    // It leads: Your Proposal comes straight after the cover. An executive-v2 version has no separate Executive Summary
+    // (C4); the same version approved with executive-v1 prints it after Your Proposal.
     expect(t.indexOf("Your Proposal")).toBeGreaterThan(0);
-    expect(t.indexOf("Your Proposal")).toBeLessThan(t.indexOf("Executive Summary"));
-    expect(t).toContain("Your goal Objectives: Primary: Grow wealth. Time horizon: 20 years.");
+    expect(t).not.toContain("Executive Summary");
+    const v1Base = { ...v, inputs: { ...v.inputs, clientProposal: "executive-v1" as const } };
+    const v1 = render(m, { ...v1Base, fingerprint: m.snapshotFingerprint(v1Base) }, "issued");
+    expect(v1.indexOf("Your Proposal")).toBeGreaterThan(0);
+    expect(v1.indexOf("Your Proposal")).toBeLessThan(v1.indexOf("Executive Summary"));
+    // C4: the reviewed objectives lead an executive-v2 version; executive-v1 printed the goal line.
+    expect(t).toContain("Your objectives Objectives: Primary: Grow wealth Time horizon: 20 years Liquidity needs: No planned withdrawals");
+    expect(v1).toContain("Your goal Objectives: Primary: Grow wealth. Time horizon: 20 years.");
     expect(t).toContain("What changes Fictional Core Bond Fund in Fictional Taxable Account: from $125,000.00 to $145,000.00. Cash in Fictional Taxable Account: from $25,000.00 to $5,000.00.");
     expect(t).toContain("Your other holding stays as it is.");
     // (The text helper puts a space between tags: "fund : …" here is "fund: …" in the document.)
@@ -235,7 +242,8 @@ describe("the advisor record traces the decision to its evidence and the exact v
     expect(r).toContain("Evidence for Fictional Core Bond Fund in Fictional Taxable Account: value used Statement value (Fictional allocation-proposal fixture), dated Oct 31, 2026; review status Reviewed. Cost basis: not recorded. Account tax treatment: not recorded.");
     // Unresolved items and the boundary with the client PDF.
     expect(r).toMatch(/Readiness, rerun on the frozen inputs (\d+) of \1 checks pass\./);
-    expect(r).toContain("It doesn't include the approval note, compliance notes, implementation steps, where each action came from");
+    // C4: executive-v2 names the implementation steps recorded on each action (Your Proposal has its own steps).
+    expect(r).toContain("It doesn't include the approval note, compliance notes, the implementation steps recorded on each action, where each action came from");
     // It opens with the trace (R1, R2); the working record follows, and none of the client's story pages.
     expect(r.indexOf("Decision Trace")).toBeGreaterThan(0);
     expect(r.indexOf("Decision Trace")).toBeLessThan(r.indexOf("R2 Unresolved Items"));
@@ -243,7 +251,8 @@ describe("the advisor record traces the decision to its evidence and the exact v
     expect(r).toContain("Approved actions, in order");
     expect(r).toContain("Compliance Checklist");
     expect(r).not.toContain("Your Proposal Your goal");
-    expect(r).not.toContain("Executive Summary");
+    // No Executive Summary page (the v2 boundary sentence names it as left out of the client PDF).
+    expect(r).not.toMatch(/\b\d\d Executive Summary/);
     expect(r).not.toContain("→");
   });
 
@@ -255,7 +264,7 @@ describe("the advisor record traces the decision to its evidence and the exact v
     expect(r).toContain(`Reason: ${KEEP_REASON}`);
     expect(r).not.toContain("..");
     expect(r).toContain("Approval note Fictional: keep current.");
-    expect(r).toContain("opens with Your Proposal (the goal, what stays the same and why)");
+    expect(r).toContain("opens with Your Proposal (the client's reviewed objectives, the allocation now and recommended, what stays the same and why");
   });
 });
 

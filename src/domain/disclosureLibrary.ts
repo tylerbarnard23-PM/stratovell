@@ -175,6 +175,23 @@ export const DISCLOSURE_LIBRARY: Disclosure[] = [
   },
 ];
 
+/**
+ * Correction C4 (ADVISOR_WORKFLOW_QUALITY.md §13): the firm-neutral wording a client proposal approved with
+ * "executive-v2" prints for the three required disclosures whose library text states firm facts (a Form ADV Part 2A
+ * brochure and a Form CRS, compensation for advisory services, a signed advisory agreement) that the advisor never
+ * recorded. The topic stays; nothing about the firm's registration, compensation or agreements is asserted. The library
+ * text, and every frozen version's disclosures, are unchanged.
+ */
+export const FIRM_NEUTRAL_BODY: Readonly<Record<string, string>> = {
+  fees_expenses:
+    "Advisory fees, fund expenses, transaction costs and other charges reduce investment returns and are not deducted from the values shown in this proposal. Ask [Firm] for a description of its fees and how they are charged, including any disclosure documents it is required to provide.",
+  conflicts_of_interest:
+    "Where [Firm] or its representatives are compensated for advice, that compensation creates conflicts of interest, including an incentive to recommend placing more assets under [Firm]'s management. Ask [Firm] how it is compensated, what conflicts it has and how it addresses them.",
+  not_an_offer:
+    "This proposal is provided for discussion only. It is not an offer to buy or sell any security and is not an advisory agreement: the terms of any advisory relationship with [Firm] are those of the agreement between you and [Firm].",
+};
+export const firmNeutral = (d: Disclosure): Disclosure => (FIRM_NEUTRAL_BODY[d.id] ? { ...d, body: FIRM_NEUTRAL_BODY[d.id] } : d);
+
 export function requiredDisclosures(): Disclosure[] {
   return DISCLOSURE_LIBRARY.filter((d) => d.required);
 }

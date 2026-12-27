@@ -7,7 +7,7 @@ import { HOLDING_CURRENCY_LABELS } from "@/domain/holdingCurrencyLabels";
 import { RECORD_LAYOUT } from "@/domain/recordLayout";
 import { CLIENT_SECTIONS } from "@/domain/clientSections";
 import { CLIENT_WORDING } from "@/domain/clientWording";
-import { CLIENT_PROPOSAL } from "@/domain/clientProposal";
+import { CLIENT_PROPOSALS } from "@/domain/clientProposal";
 import { strategyRecordProblems } from "./allocationBasis";
 import { normalizeHoldings } from "./normalizationEngine";
 import { valuationSummary } from "./valuationTotals";
@@ -876,7 +876,7 @@ function schemas(strict: boolean) {
       clientSections: z.literal(CLIENT_SECTIONS).optional(),
       clientWording: z.literal(CLIENT_WORDING).optional(),
       // ADVISOR_WORKFLOW_QUALITY.md PR 5: the executive layout marker and the required discovery count it froze.
-      clientProposal: z.literal(CLIENT_PROPOSAL).optional(),
+      clientProposal: z.enum(CLIENT_PROPOSALS).optional(),
       requiredDiscovery: obj({ total: z.number().int().nonnegative(), complete: z.number().int().nonnegative() }).optional(),
     }),
   });

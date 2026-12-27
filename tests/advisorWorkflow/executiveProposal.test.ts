@@ -1,0 +1,326 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as React from "react";
+import { createHash } from "node:crypto";
+import type { ApprovedSnapshot } from "@/domain/types";
+import { load as loadFixture, scripted, store, textOf, approveAndShow } from "../support/allocationFixture";
+import { AAPL, CASH_ID, NVDA, OKAFOR_ACC, VTI, okafor } from "../support/okaforFixture";
+
+vi.mock("puppeteer-core", async () => (await import("../support/fakeChromium")).puppeteerModule);
+vi.mock("@/pdf/chromiumPath", async () => (await import("../support/fakeChromium")).chromiumPathModule);
+
+// ADVISOR_WORKFLOW_QUALITY.md §13 (correction C4, Part 3): a version approved from C4 on freezes `clientProposal:
+// "executive-v2"`. Its client PDF is an executive proposal: objectives, allocation now / recommended / target, what
+// changes and why, liquidity, material risks and trade-offs, and implementation, followed by the supporting pages,
+// without the repeated Executive Summary and Proposed Portfolio pages, the unestablished implementation plan, or firm
+// facts the advisor never recorded. A version approved with "executive-v1", or with no marker, reprints byte for byte.
+// Fictional Okafor household; the setup is tests/advisorWorkflow/clientProposal.test.ts's, with a $90,000 reserve.
+
+vi.mock("zustand", async (orig) => ({ ...(await orig<typeof import("zustand")>()), create: (await import("../support/liveStore")).liveCreate }));
+vi.hoisted(() => {
+  const data = new Map<string, string>();
+  const s = {
+    getItem: (k: string) => (data.has(k) ? data.get(k)! : null),
+    setItem: (k: string, v: string) => void data.set(k, String(v)),
+    removeItem: (k: string) => void data.delete(k),
+    clear: () => data.clear(),
+    key: (i: number) => [...data.keys()][i] ?? null,
+    get length() {
+      return data.size;
+    },
+  };
+  (globalThis as { window?: unknown }).window = { localStorage: s, location: { search: "" } };
+});
+
+const NOW = new Date("2026-12-16T12:00:00Z");
+const AGG = "h_okafor_agg";
+
+beforeEach(() => {
+  vi.resetModules();
+  (globalThis as { window: { localStorage: Storage } }).window.localStorage.clear();
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(NOW);
+  // IDs come from Math.random: seeded, so the byte-for-byte hashes below are reproducible.
+  let seed = 23;
+  vi.spyOn(Math, "random").mockImplementation(() => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648));
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+async function load() {
+  return { ...(await loadFixture()), ...(await import("@/engines/snapshotRecord")) };
+}
+type L = Awaited<ReturnType<typeof load>>;
+
+const READ = { tools: [{ name: "get_portfolio_overview", input: {} }, { name: "get_scope_overview", input: {} }, { name: "get_client_evidence", input: {} }] };
+const weights = [
+  { asset_class: "equity", pct: 71 },
+  { asset_class: "fixed_income", pct: 26 },
+  { asset_class: "cash", pct: 3 },
+];
+
+// Claude's wording as it reached the client PDF in the 23 Dec genuine run: attribution labels, a revision clause, a
+// sentence about Stratovell itself and evidence references, around the reasons the advisor approved.
+const V1 = {
+  outcome: "propose_changes",
+  headline: "Move part of the equity into bonds already held",
+  rationale: "Stratovell calculated: equity is 87.2% of the scope, fixed income 10.0% and cash 2.8%. Claude suggests: the reviewed brief (client.objectives, client.time_horizon@1a2b3c4d) supports moving part of the equity into bonds already held.",
+  client_basis: [{ ref: "client.objectives", supports: "Growing wealth over 15 years supports keeping most of the portfolio in equity." }],
+  proposed_weights: weights,
+  alternative: { summary: "Keep today's mix." },
+  uncertainties: ["Tax treatment is not recorded for the account."],
+};
+const V2 = {
+  ...V1,
+  headline: "Revised: reach a steadier mix without selling Microsoft",
+  rationale:
+    "Revised after the advisor shared update 2: the planned withdrawal is now recorded. Stratovell calculated: equity is 87.2% of the scope, fixed income 10.0% and cash 2.8%. Claude suggests: the reviewed brief (client.objectives, client.liquidity@9f8e7d6c) supports moving part of the equity into bonds already held. Stratovell's evaluator decides what the approved actions achieve.",
+};
+const G1_WHY = "Reduce Apple Inc., the largest position, and add to the bond fund in the same account.";
+const G2_WHY = "Trim NVIDIA Corporation next, as in the version approved earlier.";
+const G3_WHY = "Trim the total market fund to rebuild cash.";
+const groups = [
+  { title: "Apple into the bond fund", rationale: "Reduce Apple Inc., the largest position (holding.H1), and add to the bond fund in the same account.", legs: [{ holding_id: AAPL, change: "reduce", amount: 300_000 }, { holding_id: AGG, change: "increase", amount: 300_000 }], evidence: ["holding.H1"], objective: "client.objectives", assumptions: [] },
+  { title: "NVIDIA into the bond fund", rationale: "Claude suggests: trim NVIDIA Corporation next, as in the version approved earlier. Stratovell's evaluator decides what this achieves.", legs: [{ holding_id: NVDA, change: "reduce", amount: 250_000 }, { holding_id: AGG, change: "increase", amount: 250_000 }], evidence: ["holding.H2"], objective: "client.objectives", assumptions: [] },
+  // One trade on its own: the only kind whose entry prints its cash (a linked leg's effect is the group's).
+  { title: "Rebuild cash", rationale: "Trim the total market fund (holding.H4) to rebuild cash.", legs: [{ holding_id: VTI, change: "reduce", amount: 25_000 }], evidence: ["holding.H4"], objective: "client.objectives", assumptions: [] },
+];
+
+/** Claude's decision through the real agent loop and tools, accepted, approved and shown in the client proposal. */
+async function decide(m: L, decision: typeof V1) {
+  const client = scripted(m, [() => READ, () => ({ tools: [{ name: "propose_allocation", input: { ...decision, groups } }] }), () => ({ text: "Decision returned." })]);
+  const { snapshotOf } = await import("../support/allocationFixture");
+  const r = (await m.runAgent(snapshotOf(m) as never, "Prepare allocation proposal", { client: client as never, mode: "live", provider: "anthropic", now: NOW, task: "allocation_proposal" })) as import("../support/allocationFixture").Prepared;
+  expect(r.allocation?.groups.length, JSON.stringify(r.allocation ?? r.answer)).toBe(3);
+  const legs = r.allocation.groups.flatMap((g) => r.drafts.filter((d) => g.legIds.includes(d.id)));
+  const strategy = r.drafts.find((d) => d.id === r.allocation.strategyDraftId)!;
+  expect(store(m).acceptAgentDrafts([strategy, ...legs], r.context)).toMatchObject({ ok: true });
+  approveAndShow(m, [strategy.id, ...legs.map((l) => l.id)]);
+}
+
+/** Okafor version 1 from Claude's first draft, then version 2 from its revised draft after the withdrawal changed. */
+async function okaforV2(): Promise<{ m: L; v1: ApprovedSnapshot; v2: ApprovedSnapshot }> {
+  const m = await load();
+  okafor(m);
+  await decide(m, V1);
+  const a = store(m).approveVersion("Fictional approval: version 1.");
+  if (!a.ok) throw new Error(a.failing.join("; "));
+  expect(store(m).startNewProposal()).toMatchObject({ ok: true });
+  store(m).setDiscoveryAnswer("liquidity", { need: "planned", amount: 150_000, currency: "USD", timing: "within_1_year" });
+  store(m).recordDiscoveryReview();
+  // C4: a $90,000 reserve in the joint account's cash, held before and after the proposal: part of the withdrawal.
+  store(m).setAccountFunding(OKAFOR_ACC, { cashHoldingId: CASH_ID, reserve: 90_000, reserveCurrency: "USD" });
+  await decide(m, V2);
+  const b = store(m).approveVersion("Fictional approval: version 2 after the withdrawal changed.");
+  if (!b.ok) throw new Error(b.failing.join("; "));
+  expect(b.snapshot.version).toBe(2);
+  return { m, v1: a.snapshot, v2: b.snapshot };
+}
+
+const html = (m: L, s: ApprovedSnapshot, presentation: "issued" | "advisor_record") =>
+  m.renderToStaticMarkup(React.createElement(m.ProposalPdfTemplate, m.snapshotTemplateProps(s, { variant: "final", presentation, issuedAt: NOW.toISOString(), timeZone: "UTC" }) as never));
+/** One `data-section` block's text: from its opening tag to the next section's. */
+const section = (markup: string, name: string) => {
+  const at = markup.indexOf(`data-section="${name}"`);
+  if (at < 0) return "";
+  const next = markup.indexOf("data-section=", at + 10);
+  return textOf(markup.slice(at, next < 0 ? undefined : next));
+};
+/** The Advisor Recommendations page's text (Your Proposal names the page too: this is its own heading). */
+const recsPage = (markup: string) => {
+  const t = textOf(markup);
+  const at = t.indexOf("05 Advisor Recommendations");
+  const end = t.indexOf("Before / After Allocation", at);
+  return t.slice(at, end < 0 ? undefined : end);
+};
+const count = (text: string, part: string) => text.split(part).length - 1;
+const json = (v: ApprovedSnapshot) => JSON.parse(JSON.stringify(v)) as ApprovedSnapshot;
+/** The same version as one approved before PR 5: no marker, no frozen count, its fingerprint recomputed. */
+const beforePr5 = (m: L, v: ApprovedSnapshot): ApprovedSnapshot => {
+  const inputs = { ...v.inputs } as ApprovedSnapshot["inputs"] & { clientProposal?: string; requiredDiscovery?: unknown };
+  delete inputs.clientProposal;
+  delete inputs.requiredDiscovery;
+  const b = { ...v, inputs };
+  return { ...b, fingerprint: m.snapshotFingerprint(b) };
+};
+const sha = (x: string) => createHash("sha256").update(x).digest("hex");
+const FIRM = "Harbor & Pine Wealth Partners";
+// Recorded from the base build (79b8b92, before PR 5) for the same seeded version: an older version reprints byte for byte.
+const BASE_CLIENT_SHA = "bece50bec744dd2ded0f44e35284a9c98640ed2fe07fc00dc4b97e492ff6338a";
+const BASE_RECORD_SHA = "a0d0f8590030022460b0b77ab00be84fd401cac3d527de0ebee7df3127d4c8ff";
+
+/** The same version as one approved with an earlier marker (or none), its fingerprint recomputed. */
+const withMarker = (m: L, v: ApprovedSnapshot, marker: "executive-v1" | null): ApprovedSnapshot => {
+  if (marker == null) return beforePr5(m, v);
+  const b = { ...v, inputs: { ...v.inputs, clientProposal: marker } } as ApprovedSnapshot;
+  return { ...b, fingerprint: m.snapshotFingerprint(b) };
+};
+// Recorded from the C3 build (be22076 + this setup, before C4) for the same seeded version 2, re-marked: a version
+// approved with executive-v1, or with no marker, reprints byte for byte.
+const V1_MARKER = { client: "8055b2c40465cb6a491b640bd62e05fbc10da622c73bf9e3ba504f864c79784b", record: "56abd9e6e9509b8b9ef50759f5d36496dd49676d882a39a14c9194a1516626ea" };
+const NO_MARKER = { client: "fc140a79ddf2aa9d4d2ca0e3abe8220d0a7bd8a0cb61950e4e3d5e001fefeea9", record: "ff87099cebaf453ece4bc532ccbdd46572865c4d20ce692499d5319f1467c22d" };
+
+describe("C4: the executive-v2 marker", () => {
+  it("a version approved now freezes executive-v2; the fingerprint covers it; a backup restores it", async () => {
+    const { m, v2 } = await okaforV2();
+    expect((v2.inputs as { clientProposal?: string }).clientProposal).toBe("executive-v2");
+    expect(m.snapshotIntegrity(v2)).toBeNull();
+    expect(m.snapshotStatus(v2, store(m) as never, NOW)).toEqual({ kind: "matches" });
+    const parsed = m.parseBackup(m.serializeBackup(m.createBackup(store(m), NOW)), { disclosureIds: m.DISCLOSURE_LIBRARY.map((d) => d.id) });
+    if (!parsed.ok) throw new Error(parsed.errors.join("; "));
+    expect(JSON.stringify(parsed.backup.engagement.snapshots.find((x) => x.id === v2.id))).toBe(JSON.stringify(v2));
+  });
+
+  it("versions approved with executive-v1, or with no marker, reprint byte for byte (client PDF and advisor record)", async () => {
+    const { m, v2 } = await okaforV2();
+    const shas = (s: ApprovedSnapshot) => ({ client: sha(html(m, s, "issued")), record: sha(html(m, s, "advisor_record")) });
+    expect(m.snapshotIntegrity(withMarker(m, v2, "executive-v1"))).toBeNull();
+    expect(shas(withMarker(m, v2, "executive-v1"))).toEqual(V1_MARKER);
+    expect(shas(withMarker(m, v2, null))).toEqual(NO_MARKER);
+  });
+});
+
+describe("C4: version 2's executive client proposal (Your Proposal)", () => {
+  it("leads with the reviewed objectives, including the withdrawal, risk and tax answers", async () => {
+    const { m, v2 } = await okaforV2();
+    const story = section(html(m, v2, "issued"), "your-proposal");
+    expect(story.indexOf("Your objectives")).toBeGreaterThanOrEqual(0);
+    expect(story.indexOf("Your objectives")).toBeLessThan(story.indexOf("Your allocation now and recommended"));
+    expect(story).not.toContain("Your goal");
+    expect(story).toContain("Grow wealth");
+    expect(story).toContain("Time horizon: 15 years");
+    expect(story).toContain("Liquidity needs: Planned withdrawal: USD 150,000, within 1 year");
+    expect(story).toContain("Willingness to accept losses: Moderate");
+    expect(story).toContain("Tax sensitivity: High");
+  });
+
+  it("shows the allocation now, recommended and the approved strategy's target", async () => {
+    const { m, v2 } = await okaforV2();
+    const story = section(html(m, v2, "issued"), "your-proposal");
+    expect(story).toMatch(/Your allocation now and recommended Asset class Now Recommended Target/);
+    expect(story).toMatch(/Equity \d+\.\d% \d+\.\d% 71\.0%/);
+    expect(story).toMatch(/Fixed Income \d+\.\d% \d+\.\d% 26\.0%/);
+    expect(story).toMatch(/Cash & Equivalents \d+\.\d% \d+\.\d% 3\.0%/);
+  });
+
+  it("orders the core sections: objectives, allocation, changes, why, liquidity, risks, implementation", async () => {
+    const { m, v2 } = await okaforV2();
+    const story = section(html(m, v2, "issued"), "your-proposal");
+    // Each heading found after the one before it ("Liquidity needs" is an objective, so the search moves on in order).
+    let from = 0;
+    for (const h of ["Your objectives", "Your allocation now and recommended", "What changes", "Why", "Liquidity Planned withdrawal", "Risks, trade-offs and uncertainties", "Implementation"]) {
+      const at = story.indexOf(h, from);
+      expect(at, h).toBeGreaterThanOrEqual(from);
+      from = at + h.length;
+    }
+  });
+
+  it("liquidity: the reserve held after the proposal covers part of the withdrawal, and the rest is named as not set aside", async () => {
+    const { m, v2 } = await okaforV2();
+    const story = section(html(m, v2, "issued"), "your-proposal");
+    expect(story).toContain("Planned withdrawal: USD 150,000, within 1 year.");
+    expect(story).toMatch(/Okafor Joint Brokerage keeps \$90,000 in cash for it; after the proposed changes its eligible cash is \$121,400\./);
+    expect(story).toContain("$90,000 of the $150,000 withdrawal is set aside in the accounts this proposal covers; the other $60,000 isn't set aside in them, so how it is funded is still to be agreed.");
+    expect(story).not.toMatch(/withdrawal is (fully )?funded/i);
+  });
+
+  it("risks: the direction of the change, the largest holding, cost basis and tax, value dates, and the unfunded part", async () => {
+    const { m, v2 } = await okaforV2();
+    const story = section(html(m, v2, "issued"), "your-proposal");
+    expect(story).toMatch(/All investments can lose value\. Equity moves from \d+\.\d% to \d+\.\d% of the investment scope: a lower equity share generally means smaller swings in value and lower expected long-term growth; neither is guaranteed\./);
+    expect(story).toMatch(/The largest single holding, Apple Inc\., is \d+\.\d% of the investment scope now and \d+\.\d% after the proposed changes\./);
+    expect(story).toContain("Cost basis is recorded for 0 of 8 holdings, so the gains or losses on the proposed sales, and any tax on them, aren't estimated. This proposal includes no tax analysis.");
+    expect(story).toContain("Values are statement and advisor-recorded values dated Nov 30, 2026, not live prices; they may have changed since.");
+    expect(story).toContain("$60,000 of the planned withdrawal isn't set aside in cash in the accounts this proposal covers.");
+  });
+
+  it("implementation: the approved groups in order with their account, what to confirm first, and that no trade has been placed", async () => {
+    const { m, v2 } = await okaforV2();
+    const story = section(html(m, v2, "issued"), "your-proposal");
+    const impl = story.slice(story.indexOf("Implementation"));
+    expect(impl).toMatch(/1\. In Okafor Joint Brokerage: Reduce Apple Inc\. by USD 300,000 and increase iShares Core U\.S\. Aggregate Bond ETF by USD 300,000, carried out together\./);
+    expect(impl).toMatch(/2\. In Okafor Joint Brokerage: Reduce NVIDIA Corporation by USD 250,000 and increase iShares Core U\.S\. Aggregate Bond ETF by USD 250,000, carried out together\./);
+    expect(impl).toMatch(/3\. In Okafor Joint Brokerage: Reduce Vanguard Total Stock Market ETF by USD 25,000\./);
+    expect(impl).toContain("Before selling, confirm the cost basis of Apple Inc., NVIDIA Corporation and Vanguard Total Stock Market ETF: the gain or loss on these sales isn't estimated here.");
+    expect(impl).toContain("Keep $90,000 of Okafor Joint Brokerage's cash for the planned withdrawal.");
+    expect(impl).toContain("No trade has been placed: these are recommendations to discuss with your advisor.");
+  });
+});
+
+describe("C4: repetition and unestablished firm facts are left out of the v2 client PDF", () => {
+  it("no Executive Summary or Proposed Portfolio page, and no firm implementation plan", async () => {
+    const { m, v2 } = await okaforV2();
+    const t = textOf(html(m, v2, "issued"));
+    expect(t).not.toContain("Executive Summary");
+    expect(t).not.toContain("Proposed Portfolio");
+    expect(t).not.toContain("Implementation considerations");
+    expect(t).not.toMatch(/Post-implementation reconciliation|30, 60, 90 days|written client consent|Trade tickets are placed/);
+    // The supporting pages stay.
+    for (const page of ["Current Portfolio", "Advisor Recommendations", "Before / After Allocation", "Tax Considerations", "Disclosures"]) expect(t).toContain(page);
+  });
+
+  it("disclosures keep their topics in firm-neutral words: no Form ADV, Form CRS, compensation or agreement is asserted", async () => {
+    const { m, v2 } = await okaforV2();
+    const t = textOf(html(m, v2, "issued"));
+    for (const title of ["Fees and Expenses", "Conflicts of Interest", "Not an Offer or Agreement"]) expect(t).toContain(title);
+    expect(t).not.toMatch(/adviserinfo\.sec\.gov|described in its Form ADV|compensated for advisory services, which creates|begins only when both parties have signed/);
+    expect(t).toContain(`Ask ${FIRM} for a description of its fees and how they are charged`);
+    expect(t).toContain(`Where ${FIRM} or its representatives are compensated for advice, that compensation creates conflicts of interest`);
+    expect(t).toContain(`the terms of any advisory relationship with ${FIRM} are those of the agreement between you and ${FIRM}`);
+  });
+
+  it("the advisor record is not shortened and still states what the client document leaves out", async () => {
+    const { m, v2 } = await okaforV2();
+    const record = textOf(html(m, v2, "advisor_record"));
+    expect(record).toContain("Decision Trace");
+    // What the client PDF shows and withholds describes this version's own layout.
+    expect(record).toContain("opens with Your Proposal (the client's reviewed objectives, the allocation now and recommended, what changes and why, liquidity, risks, trade-offs and uncertainties, and the implementation steps for the approved actions)");
+    expect(record).toContain("It has no separate Executive Summary or Proposed Portfolio page");
+    const v1Record = textOf(html(m, withMarker(m, v2, "executive-v1"), "advisor_record"));
+    expect(v1Record).toContain("opens with Your Proposal (the goal, what changes and why)");
+    expect(v1Record).not.toContain("It has no separate Executive Summary");
+  });
+});
+
+describe("C4: clientLiquidity tells a fully funded, partly funded and short withdrawal apart", () => {
+  const reserve = (over: Partial<{ reserve: number; available: number | null; problem: string | null }> = {}) => ({
+    accountId: OKAFOR_ACC,
+    accountName: "Okafor Joint Brokerage",
+    reserve: 150_000,
+    reserveCurrency: "USD" as const,
+    currency: "USD" as const,
+    available: 156_400,
+    problem: null,
+    ...over,
+  });
+  async function plan(answer: Record<string, unknown>, reserves: ReturnType<typeof reserve>[], review = true) {
+    const m = await load();
+    okafor(m);
+    store(m).setDiscoveryAnswer("liquidity", answer as never);
+    if (review) store(m).recordDiscoveryReview();
+    const { clientLiquidity } = await import("@/engines/clientLiquidity");
+    return clientLiquidity({ client: store(m).client, desk: { reportingCurrency: "USD", reserves: reserves as never, scope: { accountIds: [OKAFOR_ACC] } as never }, fxRates: [] });
+  }
+  const W = { need: "planned", amount: 150_000, currency: "USD", timing: "within_1_year" };
+
+  it("full: a held reserve that covers the withdrawal", async () => {
+    expect(await plan(W, [reserve()])).toMatchObject({ kind: "planned", coverage: "full", setAside: 150_000, uncovered: 0, reserves: [{ state: "held", gap: 0 }] });
+  });
+  it("partial: a held reserve smaller than the withdrawal; the rest is uncovered, not called funded", async () => {
+    expect(await plan(W, [reserve({ reserve: 90_000 })])).toMatchObject({ kind: "planned", coverage: "partial", setAside: 90_000, uncovered: 60_000 });
+  });
+  it("short: the account's cash after the proposal is below its reserve; only the cash there counts", async () => {
+    expect(await plan(W, [reserve({ available: 96_400 })])).toMatchObject({ kind: "planned", coverage: "partial", setAside: 96_400, uncovered: 53_600, reserves: [{ state: "short", gap: 53_600 }] });
+  });
+  it("none: no reserve is kept in the accounts the proposal covers", async () => {
+    expect(await plan(W, [])).toMatchObject({ kind: "planned", coverage: "none", setAside: 0, uncovered: 150_000 });
+  });
+  it("unknown: a reserve whose cash can't be valued", async () => {
+    expect(await plan(W, [reserve({ available: null, problem: "its cash line was removed" })])).toMatchObject({ kind: "planned", coverage: "unknown", reserves: [{ state: "unchecked" }] });
+  });
+  it("no withdrawal planned, and an unreviewed answer, are told apart", async () => {
+    expect(await plan({ need: "none" }, [reserve()])).toMatchObject({ kind: "none", reserves: [{ state: "held" }] });
+    expect(await plan(W, [reserve()], false)).toMatchObject({ kind: "unchecked" });
+  });
+});

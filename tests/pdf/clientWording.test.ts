@@ -125,7 +125,8 @@ const section = (markup: string, name: string) => {
 /** The Advisor Recommendations page's text (Your Proposal names the page too: this is its own heading). */
 const recsPage = (markup: string) => {
   const t = textOf(markup);
-  const at = t.indexOf("05 Advisor Recommendations");
+  // C4: an executive-v2 client PDF numbers its pages consecutively, so the section is found by its title.
+  const at = t.search(/\b\d\d Advisor Recommendations/);
   const end = t.indexOf("Before / After Allocation", at);
   return t.slice(at, end < 0 ? undefined : end);
 };

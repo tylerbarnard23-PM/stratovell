@@ -1645,7 +1645,7 @@ export interface SnapshotInputs {
    * data completeness replaces the data-quality score, and the discovery count is `requiredDiscovery`'s. Absent (a
    * version approved before it): both documents reprint exactly as approved. Covered by the fingerprint.
    */
-  clientProposal?: "executive-v1";
+  clientProposal?: import("./clientProposal").ClientProposal;
   /** PR 5: the required discovery questions at approval, frozen with `clientProposal` (only with it). */
   requiredDiscovery?: { total: number; complete: number };
 }

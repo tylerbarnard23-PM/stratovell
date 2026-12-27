@@ -266,6 +266,8 @@ export function snapshotStatus(s: ApprovedSnapshot, ws: SnapshotSource, now: Dat
   if (s.inputs.clientWording === undefined) delete (b.inputs as Partial<SnapshotInputs>).clientWording;
   // And one approved before the executive layout (ADVISOR_WORKFLOW_QUALITY.md PR 5): its marker isn't a change.
   if (s.inputs.clientProposal === undefined) delete (b.inputs as Partial<SnapshotInputs>).clientProposal;
+  // C4: nor is an earlier executive layout (executive-v1 under executive-v2): the layout isn't in the workspace.
+  else (b.inputs as Partial<SnapshotInputs>).clientProposal = s.inputs.clientProposal;
   // Release review: and one that froze no classification (approved before Exposure, or before any record for its
   // securities): a record added later, by the advisor or by automatic enrichment, isn't a change to what it approved.
   if (s.inputs.classifications === undefined) delete (b.inputs as Partial<SnapshotInputs>).classifications;
