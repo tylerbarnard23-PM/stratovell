@@ -1,6 +1,7 @@
 import type { Account, ClientProfile, Recommendation, WorkingDraft } from "@/domain/types";
 import type { SecurityClassification } from "@/domain/classification";
-import { evaluateDesk, scopeAccountIds } from "./allocationDesk";
+import { deskActions, evaluateDesk, EXPLICIT_SALE, scopeAccountIds } from "./allocationDesk";
+import { SWAPS } from "./actionTaxFacts";
 import { TARGET_ALIGNMENT_TOLERANCE_PTS } from "./allocationProposal";
 import { isStaleValue, staleRateLeg, MARKET_STALE_DAYS, PRIVATE_STALE_DAYS } from "./dataTasks";
 import { CONCENTRATION_PCT, concentrationKind, isFundLike } from "./insightEngine";
@@ -55,8 +56,16 @@ export function approvalUncertainties(input: {
   const byId = new Map(holdings.map((h) => [h.id, h] as const));
   const out: ApprovalUncertainty[] = [];
 
+  // The approved actions the version would hold, less any whose unit the evaluator blocks (those don't execute).
+  const blockedIds = new Set(desk.blocked.flatMap((b) => b.recommendationIds));
+  const applied = deskActions(recommendations, draft, "approved").filter((r) => !blockedIds.has(r.id));
+
   // 1. Tax: each holding the actions sell, with the facts its gain or loss and tax turn on (as actionTaxFacts reads them).
-  const sold = desk.positions.filter((p) => !p.synthetic && p.current != null && p.proposed != null && p.proposed < p.current - EPSILON);
+  // A holding counts as sold when its value falls, and also when an action sells a lot without the value falling: a
+  // same-exposure swap (as actionTaxFacts treats it), or an explicit sale offset by a purchase of the same holding.
+  // Codex review of 88554c0.
+  const soldByAction = new Set(applied.filter((r) => r.relatedHoldingId && (SWAPS.has(r.type) || (r.proposedValue == null && EXPLICIT_SALE.has(r.type)))).map((r) => r.relatedHoldingId!));
+  const sold = desk.positions.filter((p) => !p.synthetic && p.current != null && p.proposed != null && (p.proposed < p.current - EPSILON || soldByAction.has(p.id)));
   const basisMissing: string[] = [];
   const treatmentMissing = new Map<string, string>();
   for (const p of sold) {
@@ -73,16 +82,29 @@ export function approvalUncertainties(input: {
   if (basisMissing.length || treatmentMissing.size)
     out.push({ kind: "tax", text: `Tax: ${list([...basisMissing, ...treatmentMissing.values()])}, so the gain or loss and its tax aren't known for the sales in this proposal.`, href: HOLDINGS_HREF });
 
-  // 2. Remaining concentration: a single holding (not cash, not a fund) still at or above the review level afterwards.
+  // 2. Remaining concentration: a single holding (not cash, not a fund) at or above the review level afterwards. A new
+  // investment the proposal buys is a proposed-only position, read with the advisor's reviewed classification where
+  // there is one (Claude's suggested class never counts as one). Codex review of 88554c0.
+  const destinations = new Map(applied.flatMap((r) => (r.destination ? [[r.destination.id, r.destination] as const] : [])));
+  const proposedHolding = (id: string) => {
+    const d = destinations.get(id);
+    if (!d) return undefined;
+    const reviewed = d.candidate?.review?.classification;
+    return { id: d.id, assetName: d.name, assetClass: reviewed?.assetClass ?? d.assetClass, assetType: reviewed?.securityType, subAssetClass: undefined, isLiability: false };
+  };
   const total = desk.totals.proposed;
   if (total > 0 && desk.unvalued.length === 0) {
     for (const p of desk.positions) {
-      const h = byId.get(p.id);
+      const h = byId.get(p.id) ?? (p.proposedOnly ? proposedHolding(p.id) : undefined);
       if (!h || p.synthetic || h.isLiability || p.proposed == null || p.proposed <= EPSILON) continue;
       if (!concentrationKind({ ...h, fund: isFundLike(h, recordForHolding(classifications, h)) })) continue;
       const share = (p.proposed / total) * 100;
       if (share >= CONCENTRATION_PCT)
-        out.push({ kind: "concentration", text: `Remaining concentration: ${h.assetName} is still ${pct1(share)} of the investment scope after the proposal, at or above the ${CONCENTRATION_PCT}% review level for a single holding.`, href: PROPOSAL_HREF });
+        out.push({
+          kind: "concentration",
+          text: `${p.proposedOnly ? "Concentration" : "Remaining concentration"}: ${h.assetName} ${p.proposedOnly ? "would be" : "is still"} ${pct1(share)} of the investment scope after the proposal, at or above the ${CONCENTRATION_PCT}% review level for a single holding.`,
+          href: PROPOSAL_HREF,
+        });
     }
   }
 

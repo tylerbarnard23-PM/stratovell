@@ -84,6 +84,61 @@ describe("finding 4: the uncertainties an approval carries", () => {
     expect(textOfKind(uncertainties(), "dependency")).toContain("Purchases in Fictional Taxable Account are paid for with the proceeds of its sales, so the sales must be placed first.");
   });
 
+  // Codex review of 88554c0 (P2): a same-exposure swap sells the lot while leaving the value unchanged, and a sale can
+  // be offset by a purchase of the same holding; both still realize a gain or loss on the lot sold.
+  it("names the tax facts of a sale that leaves the holding's value unchanged", () => {
+    trimmedStock();
+    const swap = rec({ id: "r_tlh", type: "tax_loss_harvest", title: "Harvest the loss", relatedHoldingId: EQUITY, actionAmount: 50_000, approvedByAdvisor: true, status: "approved" });
+    m.useAtlasStore.setState({ recommendations: [swap], workingDraft: { ...store(m).workingDraft, memberIds: [swap.id] } });
+    const u = uncertainties();
+    expect(textOfKind(u, "tax")).toContain("Fictional Industrial Co.'s cost basis isn't recorded");
+  });
+
+  it("names the tax facts of a sale offset by a purchase of the same holding", () => {
+    trimmedStock({ actionAmount: 100_000 });
+    const buy = rec({ id: "r_rebuy", type: "buy", title: "Buy it back", relatedHoldingId: EQUITY, actionAmount: 100_000, approvedByAdvisor: true, status: "approved" });
+    m.useAtlasStore.setState({ recommendations: [...store(m).recommendations, buy], workingDraft: { ...store(m).workingDraft, memberIds: [...store(m).workingDraft.memberIds, buy.id] } });
+    expect(textOfKind(uncertainties(), "tax")).toContain("Fictional Industrial Co.'s cost basis isn't recorded");
+  });
+
+  // Codex review of 88554c0 (P2): a new investment the proposal buys is a proposed-only position on the desk; its
+  // reviewed classification decides whether it is a single holding to report, as for any holding already held.
+  it("names a concentration created by a newly proposed investment, and not one in a reviewed fund", () => {
+    standaloneTrim(m, { approvedByAdvisor: true, status: "approved" });
+    // The purchase is paid from the account's eligible cash (25,000 plus the trim's 300,000).
+    store(m).setAccountFunding(ACC, { cashHoldingId: CASH, reserve: 0, reserveCurrency: "USD" });
+    const buyNew = (securityType: "stock" | "etf") =>
+      rec({
+        id: "r_new",
+        type: "buy",
+        title: "Buy a new investment",
+        actionAmount: 300_000,
+        approvedByAdvisor: true,
+        status: "approved",
+        destination: {
+          id: "dest_fictional_new",
+          name: "Fictional Harbor Works",
+          assetClass: "equity",
+          accountId: ACC,
+          currency: "USD",
+          candidate: {
+            origin: "research",
+            identifier: { type: "ticker", value: "ZZHW" },
+            suggested: { assetClass: "equity" },
+            review: { identifiedAt: T0, reviewedAt: T0, valuation: { price: 10, currency: "USD", asOf: "2026-12-20", source: "Fictional quote" }, classification: { source: "advisor", assetClass: "equity", securityType } },
+          },
+        } as never,
+      });
+    const withNew = (securityType: "stock" | "etf") => {
+      const r = buyNew(securityType);
+      m.useAtlasStore.setState({ recommendations: [...store(m).recommendations.filter((x) => x.id !== "r_new"), r], workingDraft: { ...store(m).workingDraft, memberIds: [...store(m).workingDraft.memberIds.filter((x) => x !== "r_new"), r.id] } });
+      return uncertainties();
+    };
+    // 300,000 of the 500,000 scope.
+    expect(textOfKind(withNew("stock"), "concentration")).toContain("Fictional Harbor Works would be 60.0% of the investment scope after the proposal");
+    expect(textOfKind(withNew("etf"), "concentration")).not.toContain("Fictional Harbor Works");
+  });
+
   it("names a withdrawal funded only once the approved trades are placed, and a funding note, as assumptions", () => {
     trimmedStock();
     const s = store(m);
