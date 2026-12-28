@@ -39,7 +39,7 @@ import { fromTo, proposalStory } from "@/engines/proposalStory";
 import { EVERY_TOPIC, EXEC_TOPIC_LINE, clientTopicFindings, clientTopics, exposureFolds, joinsPrevious } from "@/engines/pdfDocuments";
 import { originLabel } from "@/engines/recommendationOrigin";
 import { describeImportIssue, importIssues } from "@/engines/importCompleteness";
-import { PDF_BASE_CSS, conciseClientPrintCss } from "../styles/pdfStyles";
+import { KEEP_HEADINGS_PRINT_CSS, PDF_BASE_CSS, RECORD_FLOW_PRINT_CSS, conciseClientPrintCss } from "../styles/pdfStyles";
 import { formatCalendarDate, formatCurrency, formatCurrencyCode, formatDateTime, formatPercent, formatTimestampDate } from "@/utils/formatting";
 import { applyRecommendationsToProposed, applyWithActionRecord, cashShortfallsOf, reserveStatus, sectionLabel, type EvaluatorOptions } from "@/engines/proposalEngine";
 import { accountBasis, exposureView, feeCoverage, findRevision, label as strategyLabel, minimumStatus, sleevePlan, sleeveRefs } from "@/engines/strategyProposals";
@@ -424,6 +424,16 @@ function ClientBriefSection({ brief, frozen, client, timeZone, required }: { bri
       )}
     </div>
   );
+}
+
+/**
+ * ACCEPTANCE_CORRECTIONS.md finding 5 (executive-v3): the holdings no approved action changes, counted as the change list
+ * counts them (cash lines included), so changed and unchanged lines add up to the holdings shown.
+ */
+function unchangedText(lines: number, cash: number): string {
+  if (lines === 0) return "No other holding stays as it is.";
+  if (lines === 1) return cash === 1 ? "Your other holding, your cash, stays as it is." : "Your other holding stays as it is.";
+  return `Your other ${lines} holdings${cash > 0 ? ", cash included," : ""} stay as they are.`;
 }
 
 export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
@@ -1190,7 +1200,13 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
                 ))}
               </ul>
               <p className="pdf-text" data-testid="story-unchanged">
-                {story.unchanged.count === 0 ? "No other holding stays as it is." : story.unchanged.count === 1 ? "Your other holding stays as it is." : `Your other ${story.unchanged.count} holdings stay as they are.`}
+                {corrected
+                  ? unchangedText(story.unchanged.lines, story.unchanged.cash)
+                  : story.unchanged.count === 0
+                    ? "No other holding stays as it is."
+                    : story.unchanged.count === 1
+                      ? "Your other holding stays as it is."
+                      : `Your other ${story.unchanged.count} holdings stay as they are.`}
               </p>
               {storyWhy}
             </>
@@ -1295,7 +1311,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
             {story.outcome === "keep_current"
               ? `Keep current: ${keep.length} approved Keep current recommendation${keep.length === 1 ? "" : "s"}, and no other approved action changes a holding (checked on the version's frozen holdings).`
               : story.outcome === "change"
-                ? `Change: ${actions.length} approved action${actions.length === 1 ? "" : "s"}, changing ${lines} holding line${lines === 1 ? "" : "s"} (cash lines included)${owedLines > 0 ? ` and ${owedLines} amount${owedLines === 1 ? "" : "s"} owed` : ""}${flat > 0 ? `; ${flat} of them leave${flat === 1 ? "s" : ""} the modeled values unchanged` : ""}.`
+                ? `Change: ${actions.length} approved action${actions.length === 1 ? "" : "s"}, changing ${lines} holding line${lines === 1 ? "" : "s"}${corrected ? ` and leaving ${story.unchanged.lines} unchanged` : ""} (cash lines included)${owedLines > 0 ? ` and ${owedLines} amount${owedLines === 1 ? "" : "s"} owed` : ""}${flat > 0 ? `; ${flat} of them leave${flat === 1 ? "s" : ""} the modeled values unchanged` : ""}.`
                 : story.outcome === "no_modeled_change"
                   ? `No modeled change: ${actions.length} approved action${actions.length === 1 ? "" : "s"}, and none changes a holding's modeled value (checked on the version's frozen holdings).`
                   : "No approved action changes a holding."}
@@ -2733,6 +2749,9 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   // Controller ruling 2: a concise client document lets the named short sections share the box before them instead of
   // starting a page of their own. Order, headings and numbers are unchanged; a version without the marker and the
   // advisor record keep one section per box.
+  // ACCEPTANCE_CORRECTIONS.md finding 5: an advisor record generated under executive-v3 prints as one flow, numbered by
+  // physical page (RECORD_FLOW_PRINT_CSS); a record of an earlier marker keeps one section per box.
+  const recordFlow = isRecord && corrected;
   const joinLayout = !isRecord && !!props.clientSections;
   // C4: with pages left out, the numbered pages of an executive-v2 client PDF stay consecutive.
   if (exec2) {
@@ -2747,13 +2766,16 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   }
   const laidOut = joinLayout ? joinSections(pages) : pages;
   return (
-    <div className="pdf-document">
+    <div className={recordFlow ? "pdf-document pdf-record-flow" : "pdf-document"}>
       {/* Accent is a validated #RRGGBB, so interpolating it into CSS is safe. */}
       {accent && <style>{`:root{--gold-500:${accent};--gold-300:${accentTint(accent)}}`}</style>}
       {joinLayout && <style>{conciseClientPrintCss(`${advisor.firmName} · Prepared ${today}${snap ? ` · Approved version ${snap.version}` : ""}`)}</style>}
       {/* C4 review: in print the concise document hides the box footer, so its bottom padding reserved nothing and, at a
           page's end, broke onto an empty page of its own. executive-v2 only: older versions reprint as approved. */}
-      {joinLayout && exec2 && <style>{"@media print { .pdf-page { padding-bottom: 0; } }"}</style>}
+      {joinLayout && exec2 && !corrected && <style>{"@media print { .pdf-page { padding-bottom: 0; } }"}</style>}
+      {(joinLayout || recordFlow) && corrected && <style>{KEEP_HEADINGS_PRINT_CSS}</style>}
+      {recordFlow && <style>{`${conciseClientPrintCss(`${advisor.firmName} · Prepared ${today}${snap ? ` · Approved version ${snap.version}` : ""}`)}\n${RECORD_FLOW_PRINT_CSS}`}</style>}
+      {recordFlow && <div className="pdf-watermark pdf-watermark-page" aria-hidden="true">{isDraft ? "DRAFT" : "SAMPLE"}</div>}
       {laidOut}
     </div>
   );

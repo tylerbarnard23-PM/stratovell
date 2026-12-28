@@ -24,6 +24,7 @@ import { PdfImport } from "@/components/import/PdfImport";
 import { extractionToWorkspace, importedAssetClass, isUnclassifiedPosition } from "@/ingestion/documents/toWorkspace";
 import { useImportTarget } from "@/components/import/importTarget";
 import { COST_BASIS_INPUT_HELP, parseCostBasisInput } from "@/engines/taxFacts";
+import { enteredMarketValue, type PriceBasisChoice } from "@/engines/quantityPrice";
 import type {
   Account,
   AccountType,
@@ -384,6 +385,8 @@ function ManualEntry() {
   const [country, setCountry] = React.useState("US");
   const [assetClass, setAssetClass] = React.useState("equity");
   const [marketValue, setMarketValue] = React.useState("");
+  // ACCEPTANCE_CORRECTIONS.md finding 5: how a fixed-income price is quoted, chosen by the advisor and never defaulted.
+  const [priceBasis, setPriceBasis] = React.useState<PriceBasisChoice | "">("");
   const [costBasis, setCostBasis] = React.useState("");
   // The one cost-basis precision rule (src/engines/taxFacts.ts): a mistyped or sub-cent entry is refused, never saved.
   const basis = costBasis.trim() ? parseCostBasisInput(costBasis) : undefined;
@@ -416,17 +419,24 @@ function ManualEntry() {
     setNewAcctInst("");
   }
 
+  const qty = quantity ? Number(quantity) : undefined;
+  const px = price ? Number(price) : undefined;
+  const entered = enteredMarketValue({ quantity: qty, price: px, marketValue: marketValue ? Number(marketValue) : undefined, assetClass, priceBasis: assetClass === "fixed_income" && priceBasis ? priceBasis : undefined });
+  const needsPriceBasis = "error" in entered;
+
   function save() {
-    if (!accountId || !name || basis === null) return;
-    const qty = quantity ? Number(quantity) : undefined;
-    const px = price ? Number(price) : undefined;
-    const mv = marketValue ? Number(marketValue) : qty != null && px != null ? qty * px : 0;
+    if (!accountId || !name || basis === null || "error" in entered) return;
+    const mv = entered.value;
+    const per100 = assetClass === "fixed_income" && priceBasis === "per_100";
     const h: Holding = {
       id: safeId("h"),
       accountId,
       assetName: name,
       identifier: symbol ? { type: "ticker", value: symbol.toUpperCase() } : undefined,
       assetClass: assetClass as Holding["assetClass"],
+      // The advisor said the price is per 100 of face value: the instrument is a bond, so the quantity × price checks
+      // accept it that way (quotedPer100).
+      ...(per100 ? { assetType: "bond" as const } : {}),
       country,
       currency,
       quantity: qty,
@@ -450,6 +460,7 @@ function ManualEntry() {
     setQuantity("");
     setPrice("");
     setMarketValue("");
+    setPriceBasis("");
     setCostBasis("");
     setAdvisorNotes("");
     alert("Holding added.");
@@ -531,11 +542,30 @@ function ManualEntry() {
               {basis === null && <p className="mt-1 text-[12px] text-negative-600" role="alert">{COST_BASIS_INPUT_HELP}</p>}
             </div>
           </div>
+          {assetClass === "fixed_income" && (
+            <div>
+              <Label htmlFor="manual-price-basis">Price quoted</Label>
+              <Select id="manual-price-basis" value={priceBasis} onChange={(e) => setPriceBasis(e.target.value as PriceBasisChoice | "")} aria-invalid={needsPriceBasis ? true : undefined}>
+                <option value="">Choose how the price is quoted</option>
+                <option value="per_unit">Per unit (a fund or share)</option>
+                <option value="per_100">Per 100 of face value (a bond)</option>
+              </Select>
+              {needsPriceBasis ? (
+                <p className="mt-1 text-[12px] text-negative-600" role="alert" data-testid="manual-price-basis-required">
+                  Say how the price is quoted, or enter the market value. A bond priced per 100 of face value is worth quantity × price ÷ 100, so Stratovell doesn&apos;t assume either.
+                </p>
+              ) : (
+                priceBasis === "per_100" && qty != null && px != null && !marketValue && (
+                  <p className="mt-1 text-[12px] text-ink-500">Value: quantity × price ÷ 100 = {entered.value.toLocaleString("en-US", { maximumFractionDigits: 2 })} {currency}.</p>
+                )
+              )}
+            </div>
+          )}
           <Label>Valuation date</Label>
           <Input type="date" value={valuationDate} onChange={(e) => setValuationDate(e.target.value)} />
           <Label>Advisor notes</Label>
           <Textarea rows={2} value={advisorNotes} onChange={(e) => setAdvisorNotes(e.target.value)} />
-          <Button onClick={save} disabled={!accountId || !name || basis === null}>Add holding</Button>
+          <Button onClick={save} disabled={!accountId || !name || basis === null || needsPriceBasis}>Add holding</Button>
         </CardBody>
       </Card>
 

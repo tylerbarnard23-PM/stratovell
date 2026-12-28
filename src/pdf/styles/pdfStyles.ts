@@ -199,6 +199,24 @@ ${PDF_PRINT_PAGE_CSS}`;
  *   physical page: firm, preparation date and version at the bottom left, the physical page number at the bottom right,
  *   beside the sample notice (which keeps its centre box). The cover keeps none of them.
  */
+/**
+ * ACCEPTANCE_CORRECTIONS.md finding 5 (executive-v3 documents): a heading stays on the page of the text it introduces,
+ * and a section box doesn't reserve bottom padding for the box footer that the margin-box footer replaces.
+ */
+export const KEEP_HEADINGS_PRINT_CSS = "@media print { .pdf-page { padding-bottom: 0; } .pdf-page h3, .pdf-page h4 { break-after: avoid; page-break-after: avoid; } }";
+
+/**
+ * ACCEPTANCE_CORRECTIONS.md finding 5: an advisor record generated under executive-v3 prints as one flow after its
+ * cover. A section starts below the one before it rather than on a page of its own, so no page is left mostly blank;
+ * the page footer is the margin-box footer of conciseClientPrintCss, numbered by physical page; and one page-fixed
+ * watermark, which Chromium repeats on every printed page, replaces the per-section ones.
+ */
+export const RECORD_FLOW_PRINT_CSS = [
+  "@media print { .pdf-record-flow .pdf-page { min-height: 0; break-after: auto; page-break-after: auto; } .pdf-record-flow .pdf-page + .pdf-page { padding-top: 28pt; } .pdf-record-flow .pdf-page .pdf-watermark { display: none; } .pdf-record-flow .pdf-page .pdf-headerline { break-after: avoid; page-break-after: avoid; } }",
+  ".pdf-watermark-page { display: none; }",
+  "@media print { .pdf-watermark-page { display: block; position: fixed; } }",
+].join("\n");
+
 export function conciseClientPrintCss(footerText: string): string {
   const font = `font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, "Helvetica Neue", Arial, sans-serif; font-size: 7pt; line-height: 1.35; color: #566077; vertical-align: middle;`;
   return [

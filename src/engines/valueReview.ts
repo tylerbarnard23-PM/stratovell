@@ -1,5 +1,6 @@
 import type { Holding } from "@/domain/types";
 import type { NormalizedHolding } from "./normalizationEngine";
+import { quantityPriceBasis, quotedPer100 } from "./quantityPrice";
 
 // Value review's Undo (the re-review of ae608a8): an action here changes a few fields of a holding, so its Undo puts
 // back those fields only, as they were before the first action since the last Undo. Anything recorded since on another
@@ -64,10 +65,11 @@ export function valueFlags(h: Holding & { valuation?: NormalizedHolding["valuati
   if (h.valuationSource.kind === "mock") out.push({ label: "Placeholder price", blocksBulk: true });
   if (!h.nativeMarketValue) out.push({ label: "No value", blocksBulk: true, title: "The source gave no value for this holding." });
   if (h.quantity != null && h.price != null && h.nativeMarketValue && h.valuationSource.kind !== "advisor_override") {
-    // Bonds are priced per 100 of face value: 250,000 × 100.42 = $251,050.
-    const off = (gross: number) => Math.abs(gross - h.nativeMarketValue) / Math.abs(h.nativeMarketValue);
-    const gross = h.quantity * h.price;
-    if (off(gross) > 0.02 && off(gross / 100) > 0.02) out.push({ label: "Qty × price ≠ value", blocksBulk: true, title: "Quantity × price differs from the value by more than 2%." });
+    // Bonds are priced per 100 of face value: 250,000 × 100.42 = $251,050. The shared rule (ACCEPTANCE_CORRECTIONS.md
+    // finding 5): only an instrument quoted that way may match per 100; a share or fund that matches only after
+    // dividing by 100 is a mismatch, as the data-quality check already says.
+    const basis = quantityPriceBasis(h.quantity, h.price, h.nativeMarketValue, 0.02);
+    if (basis === "mismatch" || (basis === "per_100" && !quotedPer100(h))) out.push({ label: "Qty × price ≠ value", blocksBulk: true, title: "Quantity × price differs from the value by more than 2%." });
   }
   const mismatch = h.dataQuality.find((d) => d.code === "DOCUMENT_TOTAL_MISMATCH");
   if (mismatch) out.push({ label: "Statement total mismatch", blocksBulk: true, title: mismatch.message });

@@ -334,8 +334,15 @@ describe("C4: version 2's executive client proposal (Your Proposal)", () => {
   it("print: an executive-v2 client document reserves no box padding the hidden footer would use; the record keeps its", async () => {
     const { m, v2 } = await okaforV2();
     const rule = "@media print { .pdf-page { padding-bottom: 0; } }";
-    expect(html(m, v2, "issued")).toContain(rule);
-    expect(html(m, v2, "advisor_record")).not.toContain(rule);
+    // Approved under executive-v2, as this check was written: the record keeps its section-per-box layout.
+    const underV2 = { ...v2, inputs: { ...v2.inputs, clientProposal: "executive-v2" } } as ApprovedSnapshot;
+    expect(html(m, underV2, "issued")).toContain(rule);
+    expect(html(m, underV2, "advisor_record")).not.toContain("padding-bottom: 0");
+    // ACCEPTANCE_CORRECTIONS.md finding 5: approved now (executive-v3), both documents use the print rules that also keep
+    // headings with their text; the record prints as one flow (tests/acceptanceCorrections/recordLayout.test.ts).
+    const keep = "@media print { .pdf-page { padding-bottom: 0; } .pdf-page h3, .pdf-page h4 { break-after: avoid; page-break-after: avoid; } }";
+    expect(html(m, v2, "issued")).toContain(keep);
+    expect(html(m, v2, "advisor_record")).toContain(keep);
   });
 
   it("closes with one line naming the accounts and the figures' version, not two", async () => {
