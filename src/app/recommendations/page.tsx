@@ -122,9 +122,14 @@ function Inner() {
     () => evaluateDesk({ holdings: normalized, accounts, recommendations: recs, draft: activeDraft, fx, view: "draft" }),
     [normalized, accounts, recs, activeDraft, fx]
   );
+  // Codex review of 9cf2515: the approved-only evaluation tells an approved reserve from a simulated one.
+  const approvedDesk = React.useMemo(
+    () => evaluateDesk({ holdings: normalized, accounts, recommendations: recs, draft: activeDraft, fx, view: "approved" }),
+    [normalized, accounts, recs, activeDraft, fx]
+  );
   const liquidity = React.useMemo(
-    () => liquidityReview(liquidityPlan({ client, accounts, holdings: rawHoldings, draft: activeDraft, others: otherDrafts, fxRates, desk: draftDesk }), draftDesk, activeDraft),
-    [draftDesk, accounts, activeDraft, otherDrafts, client, rawHoldings, fxRates]
+    () => liquidityReview(liquidityPlan({ client, accounts, holdings: rawHoldings, draft: activeDraft, others: otherDrafts, fxRates, desk: draftDesk, approved: approvedDesk }), draftDesk, activeDraft),
+    [draftDesk, approvedDesk, accounts, activeDraft, otherDrafts, client, rawHoldings, fxRates]
   );
   // ACCEPTANCE_CORRECTIONS.md finding 2: the whole draft's concentration (standalone actions and trade groups together).
   const concentration = React.useMemo(() => concentrationSummary({ desk: draftDesk, holdings: normalized, classifications, recommendations: recs }), [draftDesk, normalized, classifications, recs]);

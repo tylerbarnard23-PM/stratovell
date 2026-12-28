@@ -168,6 +168,11 @@ export function liquidityPlan(input: {
   others?: Pick<WorkingDraft, "liquidity">[];
   fxRates: FxRate[];
   desk: Pick<DeskResult, "reportingCurrency" | "rows" | "totals" | "reserves" | "unvalued"> & Partial<Pick<DeskResult, "view" | "unapprovedInDraft">>;
+  /**
+   * Codex review of 9cf2515: the same evaluation with only the approved actions. When a draft desk has unapproved
+   * members, the reserve is "approved" if the approved actions alone fund it; without this, it stays "simulated".
+   */
+  approved?: Pick<DeskResult, "reserves">;
 }): LiquidityPlan {
   const { client, accounts, holdings, draft, fxRates, desk } = input;
   const others = input.others ?? [];
@@ -237,8 +242,11 @@ export function liquidityPlan(input: {
         const uncovered = (same ? need.amount : due) - covered;
         // ACCEPTANCE_CORRECTIONS.md finding 3: the account's recorded eligible cash today, against the reserve it holds.
         const recorded = reserveStatus(holdings, accounts).find((r) => r.accountId === c.accountId)?.available ?? null;
-        const basis: FundingBasis = recorded != null && recorded + 0.005 >= held.reserve ? "recorded" : simulatedDesk(desk) ? "simulated" : "approved";
-        const facts = { basis, recorded, after: held.available };
+        // Codex review of 9cf2515: whether the approved actions alone hold the reserve, not whether any member is unapproved.
+        const approvedAvailable = !simulatedDesk(desk) ? held.available : input.approved?.reserves.find((r) => r.accountId === c.accountId)?.available ?? null;
+        const basis: FundingBasis =
+          recorded != null && recorded + 0.005 >= held.reserve ? "recorded" : approvedAvailable != null && approvedAvailable + 0.005 >= held.reserve ? "approved" : "simulated";
+        const facts = { basis, recorded, after: basis === "approved" && approvedAvailable != null ? approvedAvailable : held.available };
         funding =
           uncovered > 0.005
             ? { state: "partial", accountName: name, reserve: c.reserve, reserveCurrency: c.currency, uncovered, currency: same ? need.currency : to, noted: !!c.assumptions?.trim(), ...facts }

@@ -29,8 +29,9 @@ export function LiquidityReserve() {
   const others = useAtlasStore((s) => s.alternatives);
   const fxRates = useAtlasStore((s) => s.fxRates);
   const plan = React.useMemo(() => {
-    const desk = evaluateDesk({ holdings: normalized.holdings, accounts, recommendations, draft, fx: { reportingCurrency: normalized.reportingCurrency, rates: fxRates, now }, view: "draft" });
-    return liquidityPlan({ client, accounts, holdings, draft, others, fxRates, desk });
+    const args = { holdings: normalized.holdings, accounts, recommendations, draft, fx: { reportingCurrency: normalized.reportingCurrency, rates: fxRates, now } };
+    const desk = evaluateDesk({ ...args, view: "draft" });
+    return liquidityPlan({ client, accounts, holdings, draft, others, fxRates, desk, approved: evaluateDesk({ ...args, view: "approved" }) });
   }, [normalized, accounts, holdings, recommendations, draft, others, fxRates, now, client]);
   const leftOver = plan.status === "none" || plan.status === "planned" || plan.status === "unusable" ? plan.leftOver : undefined;
   if (plan.status === "none" && !leftOver) return null;

@@ -33,13 +33,13 @@ function setup(withdrawal: number, sell?: { amount: number; approved: boolean })
   }
   expect(store(m).confirmLiquidityReserve({ accountId: IRA, reserve: withdrawal })).toEqual({ ok: true });
 }
-function desk() {
+function desk(view: "draft" | "approved" = "draft") {
   const s = store(m);
-  return m.evaluateDesk({ holdings: m.normalizeHoldings(s.holdings, s.fxRates, "USD"), accounts: s.accounts, recommendations: s.recommendations, draft: s.workingDraft, fx: { reportingCurrency: "USD", rates: s.fxRates }, view: "draft" });
+  return m.evaluateDesk({ holdings: m.normalizeHoldings(s.holdings, s.fxRates, "USD"), accounts: s.accounts, recommendations: s.recommendations, draft: s.workingDraft, fx: { reportingCurrency: "USD", rates: s.fxRates }, view });
 }
 function plan() {
   const s = store(m);
-  return m.liquidityPlan({ client: s.client, accounts: s.accounts, holdings: s.holdings, draft: s.workingDraft, others: s.alternatives, fxRates: s.fxRates, desk: desk() });
+  return m.liquidityPlan({ client: s.client, accounts: s.accounts, holdings: s.holdings, draft: s.workingDraft, others: s.alternatives, fxRates: s.fxRates, desk: desk(), approved: desk("approved") });
 }
 const review = () => m.liquidityReview(plan(), desk(), store(m).workingDraft);
 
@@ -76,5 +76,25 @@ describe("liquidity and funding language", () => {
     const msg = m.liquidityMessage(p);
     expect(msg).not.toMatch(/fully funded/);
     expect(msg).toContain("Funded in the approved proposal: Okafor Rollover IRA's eligible cash after the approved actions is $146,990, holding the $120,000 reserve. Its recorded cash today is $96,990, so the withdrawal is funded only once those trades are placed.");
+  });
+
+  // Codex review of 9cf2515 (P2): the basis follows the cash that funds the reserve, not whether some other member of
+  // the draft is unapproved. An unrelated unapproved Hold leaves the approved sale's funding approved.
+  it("an approved sale still funds it in the approved proposal when an unrelated action is unapproved", () => {
+    setup(120_000, { amount: 50_000, approved: true });
+    const hold = { id: "r_hold", type: "hold", title: "Keep the fund", rationale: "Fictional", priority: "low", relatedHoldingId: IRA_VXUS, relatedAccountId: IRA, approvedByAdvisor: false, status: "draft", includeInPdf: false, currency: "USD", createdAt: T0, updatedAt: T0 } as Recommendation;
+    m.useAtlasStore.setState({ recommendations: [...store(m).recommendations, hold], workingDraft: { ...store(m).workingDraft, memberIds: [...store(m).workingDraft.memberIds, hold.id] } });
+    const p = plan();
+    if (p.status !== "planned") throw new Error("planned");
+    expect(p.simulated).toBe(true);
+    expect(p.funding).toMatchObject({ state: "funded", basis: "approved", after: 146_990 });
+    expect(m.liquidityMessage(p)).toContain("Funded in the approved proposal: Okafor Rollover IRA's eligible cash after the approved actions is $146,990");
+  });
+
+  it("a reserve the approved actions alone don't cover stays simulated", () => {
+    setup(120_000, { amount: 50_000, approved: false });
+    const p = plan();
+    if (p.status !== "planned") throw new Error("planned");
+    expect(p.funding).toMatchObject({ state: "funded", basis: "simulated" });
   });
 });
