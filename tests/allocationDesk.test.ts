@@ -438,13 +438,17 @@ describe("legacy implicit intent", () => {
     st.approveAllRecommendations();
     expect(m.useAtlasStore.getState().recommendations.find((r) => r.id === legacy.id)!.approvedByAdvisor).toBe(false);
 
-    // Restated explicitly as 50%, the same effect can be approved.
+    // Restated explicitly as 50%, it can be approved. ACCEPTANCE_CORRECTIONS.md finding 1 (intended update): unsized, it
+    // is no longer applied at all; only a version approved under the earlier rule keeps its implicit size.
     const restated: Recommendation = { ...legacy, actionAmount: 50, actionAmountUnit: "percent" };
     const s = m.useAtlasStore.getState();
     const fx = { reportingCurrency: "USD" as const, rates: s.fxRates };
     const hs = m.normalizeHoldings(s.holdings, s.fxRates, "USD");
-    const value = (r: Recommendation) => m.applyRecommendationsToProposed(hs, [r], s.accounts, fx).holdings.find((h) => h.id === "h_aapl")!.reportingMarketValue;
-    expect(value(restated)).toBe(value(legacy));
+    const value = (r: Recommendation, o?: { implicitSize: true }) => m.applyRecommendationsToProposed(hs, [r], s.accounts, fx, o).holdings.find((h) => h.id === "h_aapl")!.reportingMarketValue;
+    const held = hs.find((h) => h.id === "h_aapl")!.reportingMarketValue!;
+    expect(value(legacy)).toBe(held);
+    expect(value(restated)).toBe(value(legacy, { implicitSize: true }));
+    expect(value(restated)).toBeCloseTo(held / 2, 6);
     st.upsertRecommendation({ ...restated, approvedByAdvisor: true, status: "approved", includeInPdf: true });
     expect(m.useAtlasStore.getState().recommendations.find((r) => r.id === legacy.id)!.approvedByAdvisor).toBe(true);
   });

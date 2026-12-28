@@ -139,6 +139,33 @@ export interface AppliedAction {
  */
 export interface EvaluatorOptions {
   allowBelowZero?: boolean;
+  /**
+   * Only for a version approved while a sale-type action saved without an amount was sized implicitly (a full exit for
+   * a sale, half for a reduction or a debt paydown): its stored results are checked, and the version shown, as approved.
+   * Every new evaluation leaves such an action out as needing an explicit amount (ACCEPTANCE_CORRECTIONS.md finding 1).
+   */
+  implicitSize?: boolean;
+}
+
+/**
+ * ACCEPTANCE_CORRECTIONS.md finding 1: whether a linked action that changes its holding's value was saved without a
+ * size (no amount, no target). Such an action is never sized by default: it isn't applied and is reported as needing an
+ * explicit amount. A paydown changes only a liability.
+ */
+export function unsizedAction(rec: Pick<Recommendation, "type" | "actionAmount" | "proposedValue">, isLiability: boolean): boolean {
+  if (rec.actionAmount != null || rec.proposedValue != null) return false;
+  if (rec.type === "pay_down_debt") return isLiability;
+  return rec.type === "sell" || rec.type === "raise_cash" || rec.type === "reduce" || rec.type === "reduce_concentration";
+}
+
+/**
+ * The size an earlier rule gave an action saved without one, stated explicitly: 100% for a sale, 50% for a reduction
+ * or a paydown. Under applyRecToValue it has exactly the earlier effect. Only for a version approved under that rule.
+ */
+export function withImplicitSizeStated<R extends Recommendation>(rec: R): R {
+  if (!rec.relatedHoldingId || !unsizedAction(rec, true)) return rec;
+  const pct = rec.type === "sell" || rec.type === "raise_cash" ? 100 : 50;
+  return { ...rec, actionAmount: pct, actionAmountUnit: "percent" };
 }
 
 export interface ProposedPortfolio {
@@ -159,8 +186,11 @@ export interface BlockedUnit {
   recommendationIds: string[];
   accountId?: string;
   reason: string;
-  /** Set when the action itself would take an investment below zero; readiness reports it as not executable. */
-  cause?: "below_zero";
+  /**
+   * Set when the action itself would take an investment below zero, or (`unsized`) changes a holding's value but was
+   * saved without an amount; readiness reports either as not executable.
+   */
+  cause?: "below_zero" | "unsized";
 }
 
 // Rate to convert 1 unit of `ccy` into the reporting currency, or null.
@@ -399,6 +429,11 @@ function applyCore(
     for (const rec of recs) {
       const before = value;
       const amounts = amountsById.get(rec.id)!;
+      if (!options.implicitSize && unsizedAction(amounts, !!h.isLiability)) {
+        refused.add(rec.id);
+        blockedCore.push({ unitId: unitIdOf(rec), recommendationIds: [rec.id], accountId: h.accountId, reason: unsizedReason(rec, h), cause: "unsized" });
+        continue;
+      }
       const next = applyRecToValue(value, amounts, !!h.isLiability);
       if (investment && next < Math.min(0, before) - 0.005) {
         refused.add(rec.id);
@@ -702,6 +737,11 @@ export function reserveStatus(holdings: Holding[], accounts: Account[]): Reserve
 const amountText = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 2 });
 
 /** Why an action that would take an investment below zero is left out: what it holds then, and what the action asks. */
+function unsizedReason(rec: Recommendation, h: Holding): string {
+  const what = rec.type === "pay_down_debt" ? "pay down" : rec.type === "sell" || rec.type === "raise_cash" ? "sell" : "reduce";
+  return `"${rec.title}" doesn't say how much of ${h.assetName} to ${what}, so it isn't applied. Enter an explicit amount or percentage (100% for a full exit), or a target value.`;
+}
+
 function belowZeroReason(rec: Recommendation, h: Holding, before: number, next: number, reportingCurrency: CurrencyCode): string {
   const entered = rec.proposedValue ?? (rec.actionAmountUnit === "percent" ? undefined : rec.actionAmount);
   const own = rec.currency && rec.currency !== reportingCurrency && entered != null ? ` (entered as ${rec.currency} ${amountText(entered)})` : "";

@@ -28,6 +28,7 @@ import type {
 import { currentDisclosure } from "@/domain/disclosureLibrary";
 import { discoveryFactsOf, evaluateWorkspaceReadiness, readinessOk } from "./complianceEngine";
 import { forReadiness } from "./importCompleteness";
+import { withImplicitSizeStated } from "./proposalEngine";
 import { normalizeHoldings } from "./normalizationEngine";
 import { recordInputBasis } from "./allocationDesk";
 import { classificationFor, classificationKey } from "./securityClassification";
@@ -35,7 +36,7 @@ import { findRevision } from "./strategyProposals";
 import { checkSnapshot, projectSnapshotInputs } from "./workspaceBackup";
 import { presentedClientBrief, presentedRiskAssessment, requiredDiscoveryCount } from "./clientDiscovery";
 import { currentWithdrawalReserve, type WithdrawalReserve } from "./clientLiquidity";
-import { approvedBeforeZeroFloor, canonicalJson, contentHash, snapshotDraft, snapshotFingerprint, snapshotResults } from "./snapshotRecord";
+import { approvedUnderRule, approvedWithImplicitSizes, canonicalJson, contentHash, snapshotDraft, snapshotFingerprint, snapshotResults } from "./snapshotRecord";
 import type { ProposalPdfTemplateProps, SnapshotPresentation } from "@/pdf/templates/ProposalPdfTemplate";
 
 // D3 — review once, present consistently (R19/R20/R21 minimum). An approved
@@ -219,7 +220,9 @@ export function snapshotReadiness(s: ApprovedSnapshot, now: Date): ComplianceChe
     advisor: i.advisor,
     accounts: i.accounts,
     holdings: i.holdings,
-    recommendations: i.recommendations,
+    // ACCEPTANCE_CORRECTIONS.md finding 1: a version approved with an action sized implicitly is judged with the size
+    // it was approved with, stated explicitly; nothing else about the version changes.
+    recommendations: approvedWithImplicitSizes(s) ? i.recommendations.map(withImplicitSizeStated) : i.recommendations,
     disclosures: i.disclosures,
     fxRates: i.fxRates,
     sourceDocuments: i.sourceDocuments,
@@ -382,7 +385,11 @@ export function snapshotTemplateProps(
     // Codex on 881aa49: and the withdrawal reserve it froze (none, for one approved before it).
     ...(i.clientProposal === "executive-v2" ? { allocationTargets: s.alternative.targets, withdrawalReserve: i.withdrawalReserve ?? null } : {}),
     // A version approved before investments were kept at zero or more is shown as it was approved.
-    ...(approvedBeforeZeroFloor(s) ? { evaluator: { allowBelowZero: true } } : {}),
+    // ACCEPTANCE_CORRECTIONS.md finding 1: so is one approved with an action sized implicitly.
+    ...(() => {
+      const rule = approvedUnderRule(s);
+      return rule ? { evaluator: rule } : {};
+    })(),
     variant: opts.variant,
     // Proposal delivery: the advisor record is its own document; every other presentation is the client's.
     document: opts.presentation === "advisor_record" ? "advisor_record" : "client",

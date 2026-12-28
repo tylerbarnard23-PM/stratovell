@@ -475,7 +475,8 @@ export function evaluateWorkspaceReadiness(ws: WorkspaceReadinessInputs): Compli
     // PR 2: the live workspace's required discovery; an approved version keeps what it was approved with.
     discovery: ws.frozenVersion ? undefined : requiredDiscovery(ws.client, ws.discoveryFacts ?? discoveryFactsOfNormalized(holdings, ws.classifications)),
     // An action that would take an investment below zero is reported by the executability check instead.
-    blockedUnits: proposed.blocked.filter((b) => b.cause !== "below_zero"),
+    // ACCEPTANCE_CORRECTIONS.md finding 1: so is one saved without an amount.
+    blockedUnits: proposed.blocked.filter((b) => b.cause !== "below_zero" && b.cause !== "unsized"),
     reserveBreaches: reserveStatus(proposed.holdings, ws.accounts).filter((r) => r.breached),
     approvedAlternatives,
     unreviewedSleeveTerms: unreviewedSleeveTerms(approved),

@@ -11,6 +11,7 @@ import { SEED_ACCOUNTS } from "@/data/seedAccounts";
 import { SEED_FX_RATES } from "@/data/seedFxRates";
 import { SEED_ADVISOR, SEED_CLIENT } from "@/data/seedClient";
 import { SEED_RECOMMENDATIONS } from "@/data/seedRecommendations";
+import { withImplicitSizeStated } from "@/engines/proposalEngine";
 import { DISCLOSURE_LIBRARY } from "@/domain/disclosureLibrary";
 import { withCompleteRequiredDiscovery } from "./support/requiredDiscovery";
 
@@ -21,7 +22,9 @@ import { withCompleteRequiredDiscovery } from "./support/requiredDiscovery";
 
 const NOW = new Date("2026-10-24T12:00:00Z");
 const issue = (code: DataQualityIssue["code"], severity: DataQualityIssue["severity"], message: string = code): DataQualityIssue => ({ code, severity, message });
-const approveAll = (recs: Recommendation[]) => recs.map((r) => ({ ...r, approvedByAdvisor: true, includeInPdf: true, status: "approved" as const }));
+// ACCEPTANCE_CORRECTIONS.md finding 1 (intended update): an action saved without an amount is no longer sized by default,
+// so the sample's unsized actions are approved here with the size they used to get, stated explicitly.
+const approveAll = (recs: Recommendation[]) => recs.map((r) => ({ ...withImplicitSizeStated(r), approvedByAdvisor: true, includeInPdf: true, status: "approved" as const }));
 const readiness = (patch: Partial<Parameters<typeof evaluateWorkspaceReadiness>[0]> = {}) =>
   evaluateWorkspaceReadiness({
     // PR 2: the required discovery reviewed, so client_discovery passes and the other results are the previous release's
