@@ -2,6 +2,7 @@
 
 import { approvalUncertainties } from "@/engines/approvalUncertainties";
 import { RecordMissingCostBasis } from "@/components/accounts/RecordMissingCostBasis";
+import { costBasisMissingIds } from "@/engines/taxFacts";
 import * as React from "react";
 import { holdingsFromIncompleteImports } from "@/engines/importCompleteness";
 import { linkTargets, linksNeedingReview, unresolvedRecommendationLinks } from "@/engines/recommendationLinks";
@@ -1041,6 +1042,9 @@ function ProposalOutline({ outline, strategies }: { outline: OutlineEntry[]; str
  * isn't shown.
  */
 function ReviewChecksPanel({ checks, funding, liquidity, concentration }: { checks: ReviewChecks; funding: string | null; liquidity: LiquidityReview; concentration: ConcentrationSummary }) {
+  const accounts = useAtlasStore((s) => s.accounts);
+  const holdings = useAtlasStore((s) => s.holdings);
+  const basisScope = React.useMemo(() => new Set(costBasisMissingIds({ accounts, holdings })), [accounts, holdings]);
   const link = (groupId: string, index: number) => (
     <a href={`#group-${groupId}`} className="text-navy-700 hover:underline">
       Trade group {index}
@@ -1127,8 +1131,9 @@ function ReviewChecksPanel({ checks, funding, liquidity, concentration }: { chec
         {taxSummary(checks) == null && <span className="text-ink-600"> Gains and losses aren&apos;t estimated until they are recorded.</span>}
       </p>
       {/* ACCEPTANCE_CORRECTIONS.md finding 6: the existing confirmed bulk action, offered where a missing cost basis is
-          reported. It names the holdings and asks first; recorded amounts and earlier Unknowns stay as they are. */}
-      {[...checks.tax, ...checks.standaloneTax].some((x) => x.facts.some((f) => f.kind === "cost_basis")) && <RecordMissingCostBasis compact />}
+          reported and the action would record it. It names the holdings and asks first; recorded amounts and earlier
+          Unknowns stay as they are. A missing basis outside its scope is recorded on the holding itself. */}
+      {[...checks.tax, ...checks.standaloneTax].some((x) => x.facts.some((f) => f.kind === "cost_basis" && f.status === "not_recorded" && !!f.holdingId && basisScope.has(f.holdingId))) && <RecordMissingCostBasis compact />}
       <p data-testid="review-checks-concentration">
         {/* ACCEPTANCE_CORRECTIONS.md finding 2: the draft as a whole first (every action in it), then each group's own part. */}
         <span className="font-medium">Concentration:</span> {concentrationSentences(concentration).join(" ") || "No investment other than cash is valued in the investment scope."}

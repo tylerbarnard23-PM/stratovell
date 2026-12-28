@@ -63,4 +63,24 @@ describe("finding 6: record missing cost basis as Unknown from Review and compar
     }
     expect(taxLine()).not.toContain('data-testid="record-missing-cost-basis-open"');
   });
+
+  // Found in the browser run: a sale in an account the action doesn't cover (no tax treatment recorded and not a
+  // brokerage account) must not be offered an action that lists other holdings and leaves this one unrecorded.
+  it("isn't offered when the sale's missing basis is one the action can't record", async () => {
+    draft();
+    const equity = store(m).holdings.find((h) => h.id === EQUITY)!;
+    const home = store(m).accounts.find((a) => a.id === equity.accountId)!;
+    // The equity fund moves to a fictional trust account with no tax treatment; the rest stay where the action covers them.
+    m.useAtlasStore.setState({
+      accounts: [...store(m).accounts, { ...home, id: "acc_fictional_trust", name: "Fictional Trust", type: "trust", taxTreatment: undefined }],
+      holdings: store(m).holdings.map((h) => (h.id === EQUITY ? { ...h, accountId: "acc_fictional_trust" } : h)),
+    });
+    const { costBasisMissingIds } = await import("@/engines/taxFacts");
+    const scope = costBasisMissingIds(store(m));
+    expect(scope.length).toBeGreaterThan(0);
+    expect(scope).not.toContain(EQUITY);
+    const line = taxLine();
+    expect(line).toContain("cost basis");
+    expect(line).not.toContain('data-testid="record-missing-cost-basis-open"');
+  });
 });
