@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ArrowRight, Bot, Check, ChevronRight, History, PenLine } from "lucide-react";
 import { ClientOnly } from "@/components/layout/ClientOnly";
+import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { Card, CardBody } from "@/components/ui/Card";
 import { Embedded } from "@/components/ui/stageContext";
@@ -163,6 +164,43 @@ export default function ProposalStage() {
   );
 }
 
+/**
+ * ACCEPTANCE_CORRECTIONS.md finding 8: where Choose how to resolve it lands. The shortfall in the evaluator's words,
+ * then its resolutions. Each opens the advisor's own edit (the recommendation editor, the reserve or the funding rule);
+ * nothing is changed here.
+ */
+function ReserveChoices({ step }: { step: NonNullable<ProposalFacts["liquidity"]> }) {
+  return (
+    <section id="reserve-choices" aria-labelledby="reserve-choices-h" tabIndex={-1} className="mt-4 scroll-mt-24 space-y-2 rounded-md bg-warning-50 px-4 py-3 ring-1 ring-inset ring-warning-500/30 outline-none" data-testid="reserve-choices">
+      <h2 id="reserve-choices-h" className="text-[14px] font-medium text-ink-900">{step.label}</h2>
+      <p className="text-[13px] text-ink-700">{step.detail}</p>
+      <div className="flex flex-wrap gap-2">
+        {step.choices!.map((c) =>
+          c.kind === "raise" ? (
+            <Button
+              key={c.kind}
+              size="sm"
+              variant="secondary"
+              className="h-11 sm:h-8"
+              data-testid="reserve-choice-raise"
+              onClick={() => {
+                focusAnchor("review");
+                window.dispatchEvent(new Event(NEW_RECOMMENDATION_EVENT));
+              }}
+            >
+              {c.label}
+            </Button>
+          ) : (
+            <Link key={c.kind} href={c.href} data-testid={`reserve-choice-${c.kind}`} className="inline-flex h-11 items-center rounded-md px-3 text-[13px] font-medium text-navy-700 ring-1 ring-inset ring-ink-200 hover:bg-white sm:h-8">
+              {c.label}
+            </Link>
+          )
+        )}
+      </div>
+    </section>
+  );
+}
+
 function Inner() {
   const params = useSearchParams();
   const share = useProposalShare();
@@ -223,6 +261,7 @@ function Inner() {
           {proposalStatusLine(status, proposal)}
         </p>
         <Strip strip={strip} />
+        {proposal.liquidity?.choices?.length ? <ReserveChoices step={proposal.liquidity} /> : null}
       </header>
 
       <section id="prepare" aria-labelledby="prepare-h" className="scroll-mt-24 outline-none" tabIndex={-1}>

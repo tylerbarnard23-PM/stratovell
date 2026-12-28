@@ -79,7 +79,7 @@ export interface ProposalFacts {
    * Correction C1: the first step a known reserve or liquidity requirement asks before approval (liquidityReview), or
    * null. The next action takes it before any "Approve ..." label and the status line names it.
    */
-  liquidity?: { label: string; button: string; href: string; detail: string } | null;
+  liquidity?: { label: string; button: string; href: string; detail: string; choices?: { kind: "raise" | "move" | "change"; label: string; href: string }[] } | null;
   /**
    * O1, one rule for every surface (Codex review of f8db097): share the update before the next version. It holds for a
    * shared engagement that changed after its last approval, unless the change is Claude's own proposal for the shared

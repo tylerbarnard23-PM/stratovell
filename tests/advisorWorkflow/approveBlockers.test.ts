@@ -79,7 +79,8 @@ describe("C1 item 1: the next action never says Approve while a known reserve re
     expect(a.label).not.toMatch(/^Approve/);
     expect(a.label).toContain("Okafor Joint Brokerage");
     expect(a.label).toContain(usd(gap));
-    expect(a.href).toMatch(/#liquidity$/);
+    // ACCEPTANCE_CORRECTIONS.md finding 8: it opens the reserve's choices; the reserve itself is one of them (#liquidity).
+    expect(a.href).toMatch(/#reserve-choices$/);
     // The status line says what blocks approval instead of asking for it.
     expect(a.line).not.toMatch(/wait for your approval\.$/);
     expect(a.line).toMatch(/Before you approve/);
@@ -104,7 +105,8 @@ describe("C1 item 1: the next action never says Approve while a known reserve re
     const a = await nextStep();
     expect(a.label).not.toMatch(/^Approve/);
     expect(a.label).toContain("Okafor Rollover IRA");
-    expect(a.href).toMatch(/funding/);
+    // Finding 8: the choices it opens lead to the account's funding rule (tests/acceptanceCorrections/reserveChoices).
+    expect(a.href).toMatch(/#reserve-choices$/);
   });
 
   it("a near withdrawal whose reserve isn't confirmed asks for the confirmation before Approve version", async () => {

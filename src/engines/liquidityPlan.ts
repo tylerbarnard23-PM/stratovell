@@ -374,13 +374,27 @@ export const LIQUIDITY_HREF = "/engagement/proposal#liquidity";
 export const FUNDING_HREF = "/engagement/proposal/allocation#funding";
 const REVIEW_HREF = "/engagement/proposal?step=review";
 
+/**
+ * ACCEPTANCE_CORRECTIONS.md finding 8: one way to resolve a reserve shortfall. raise: add or size a sale in that
+ * account (the Recommendations editor); move: keep the reserve in another account; change: change the reserve itself.
+ * Each only leads to the advisor's own edit: nothing is sold, moved or changed by choosing it.
+ */
+export interface LiquidityChoice {
+  kind: "raise" | "move" | "change";
+  label: string;
+  href: string;
+}
 export interface LiquidityStep {
   label: string;
   button: string;
   href: string;
   /** The issue and its resolution in one or two sentences. */
   detail: string;
+  /** Finding 8: the resolutions the advisor chooses from, where the step has more than one. */
+  choices?: LiquidityChoice[];
 }
+/** Finding 8: where the Proposal screen lists a step's choices. */
+export const RESERVE_CHOICES_HREF = "/engagement/proposal#reserve-choices";
 export interface LiquidityLine {
   tone: "ok" | "warn";
   text: string;
@@ -422,7 +436,12 @@ export function liquidityReview(plan: LiquidityPlan, desk: Pick<DeskResult, "res
       const gap = r.reserve - r.available;
       const fact = `${r.accountName} has ${money(r.available, cur)} of eligible cash, ${money(gap, cur)} below the ${reserve} reserve kept there.`;
       const remedy = `Raise ${money(gap, cur)} there (sales in the same trade group as its purchases), keep the reserve in an account whose cash holds it, or change the reserve.`;
-      steps.push({ label: `Raise ${money(gap, cur)} in ${r.accountName} for its ${reserve} reserve`, button: "Resolve the reserve", href, detail: `${fact} ${remedy}` });
+      const choices: LiquidityChoice[] = [
+        { kind: "raise", label: `Add a sale in ${r.accountName}`, href: "/engagement/proposal#review" },
+        { kind: "move", label: "Keep the reserve in another account", href },
+        { kind: "change", label: `Change the ${reserve} reserve`, href },
+      ];
+      steps.push({ label: `Raise ${money(gap, cur)} in ${r.accountName} for its ${reserve} reserve`, button: "Choose how to resolve it", href: RESERVE_CHOICES_HREF, detail: `${fact} ${remedy}`, choices });
       lines.push({ tone: "warn", text: `${fact} ${remedy}`, href });
     } else
       lines.push({
