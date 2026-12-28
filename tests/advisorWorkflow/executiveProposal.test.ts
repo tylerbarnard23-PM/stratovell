@@ -311,7 +311,8 @@ describe("C4: version 2's executive client proposal (Your Proposal)", () => {
     const story = section(html(m, v2, "issued"), "your-proposal");
     expect(story).toMatch(/All investments can lose value\. Equity moves from \d+\.\d% to \d+\.\d% of the investment scope: a lower equity share generally means smaller swings in value and lower expected long-term growth; neither is guaranteed\./);
     expect(story).toMatch(/The largest single holding, Apple Inc\., is \d+\.\d% of the investment scope now and \d+\.\d% after the proposed changes\./);
-    expect(story).toContain("Cost basis is recorded for 0 of 8 holdings, so the gains or losses on the proposed sales, and any tax on them, aren't estimated. This proposal includes no tax analysis.");
+    // C10: counted over the investment scope, as the other figures are.
+    expect(story).toContain("Cost basis is recorded for 0 of the 8 holdings in the investment scope, so the gains or losses on the proposed sales, and any tax on them, aren't estimated. This proposal includes no tax analysis.");
     expect(story).toContain("Values are statement and advisor-recorded values dated Nov 30, 2026, not live prices; they may have changed since.");
     expect(story).toContain("$60,000 of the planned withdrawal isn't set aside in cash in the accounts this proposal covers.");
   });
@@ -660,6 +661,7 @@ describe("Codex on c11c514: a draft's executive figures use the reviewed alterna
       .slice(at, t.indexOf("Tax Considerations Okafor Household", at))
       .replace(/\b(DRAFT|SAMPLE)\b/g, "")
       .replace(/Page \d+/g, "")
+      .replace(/ · Approved version \d+/g, "")
       .replace(/\s+/g, " ");
   };
   const HOUSEHOLD_PAGES = "Covers every holding in the household, including Fictional Okafor IRA, which is outside the investment scope: household context, not included in this proposal's figures.";

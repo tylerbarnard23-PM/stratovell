@@ -518,7 +518,22 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   // Readiness, valuation and FX warnings stay household-wide. A document with
   // no version keeps its household-wide figures.
   // PR 8: the one desk for a version, shared with Deliver's in-app exposure view.
-  const desk = snap ? snapshotDesk({ holdings, accounts, approved: proposedRecs, fx, snapshot: snap, modelPin: props.modelPin, evaluator: props.evaluator }) : null;
+  // C10: an executive-v2 workspace draft builds the same desk over the reviewed alternative's scope (from
+  // documentDraftInputs, as its executive section has since C8), so every section shares one denominator with the
+  // version approved from it. Other drafts keep their household-wide figures.
+  const desk = snap
+    ? snapshotDesk({ holdings, accounts, approved: proposedRecs, fx, snapshot: snap, modelPin: props.modelPin, evaluator: props.evaluator })
+    : exec2 && props.draftScopeAccountIds !== undefined
+      ? evaluateDesk({
+          holdings,
+          accounts,
+          recommendations: proposedRecs,
+          draft: { id: "draft_scope", name: "", scopeAccountIds: props.draftScopeAccountIds, memberIds: proposedRecs.map((r) => r.id), targets: {}, inputBasis: null, model: props.modelPin ?? null, createdAt: "", updatedAt: "" },
+          fx,
+          view: "approved",
+          evaluator: props.evaluator,
+        })
+      : null;
   const inScope = desk ? new Set(desk.scope.accountIds) : null;
   const scoped = <T extends Holding>(hs: T[]): T[] => (inScope ? hs.filter((h) => inScope.has(h.accountId) && !h.isLiability && h.assetClass !== "liability") : hs);
   const scopeTag = desk ? " (investment scope)" : "";
@@ -550,6 +565,15 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   const liabilitiesTitle = desk ? "Household liabilities" : "Liabilities";
   const scopeNote = desk ? ` Figures cover the investment scope only; assets outside it and liabilities are household context, listed under ${storyLayout && !isRecord ? "Your Proposal" : "Reviewed Package"}.` : "";
   const allocProposedClass = desk ? deskSlices("proposed") : summarize(proposedHoldings, (h) => ASSET_CLASS_LABELS[h.assetClass] ?? "Other");
+  // C10: the pages that list the whole household (data quality, value sources, the appendices) say so when an account
+  // or a liability is outside the investment scope. Executive-v2 client documents only; older versions are as approved.
+  const householdNames = exec2 && desk ? [...desk.context.accounts.map((a) => a.name), ...desk.liabilities.lines.map((l) => l.name)] : [];
+  const householdNote =
+    householdNames.length > 0 ? (
+      <p className="pdf-text" data-testid="household-pages">
+        {`Covers every holding in the household, including ${householdNames.length === 1 ? householdNames[0] : `${householdNames.slice(0, -1).join(", ")} and ${householdNames[householdNames.length - 1]}`}, which ${householdNames.length === 1 ? "is" : "are"} outside the investment scope: household context, not included in this proposal's figures.`}
+      </p>
+    ) : null;
   // D2a: proposed manager/strategy sleeves in this result, shown in their own
   // section: target (from the pinned model) against funded (the evaluator's
   // result, in the sleeve's currency), minimum, fees and look-through exposure.
@@ -976,9 +1000,11 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
         execRisks.push(`The largest single holding, ${top.name}, is ${((top.v / total) * 100).toFixed(1)}% of the investment scope now and ${(((a ? reportingValue(a) ?? 0 : 0) / totalAfter) * 100).toFixed(1)}% after the proposed changes.`);
       }
       const sells = soldHoldings.length > 0;
+      // C10: counted over the investment scope, the denominator of every other figure here.
+      const basis = desk ? dataCompleteness(holdings.filter(inExecScope)) : completeness;
       execRisks.push(
-        sells && completeness.costBasis < completeness.holdings
-          ? `Cost basis is recorded for ${completeness.costBasis} of ${completeness.holdings} holding${completeness.holdings === 1 ? "" : "s"}, so the gains or losses on the proposed sales, and any tax on them, aren't estimated. This proposal includes no tax analysis.`
+        sells && basis.costBasis < basis.holdings
+          ? `Cost basis is recorded for ${basis.costBasis} of ${desk ? "the " : ""}${basis.holdings} holding${basis.holdings === 1 ? "" : "s"}${desk ? " in the investment scope" : ""}, so the gains or losses on the proposed sales, and any tax on them, aren't estimated. This proposal includes no tax analysis.`
           : "This proposal includes no tax analysis."
       );
       // Codex on 993e3a0: the date of each value used (an approved value's or override's own), never the holding's
@@ -1042,12 +1068,15 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
           {execGroups.map((g, i) => {
             const names = [...new Set(g.map((r) => accountName(accountOfRec(r))).filter((x): x is string => !!x))];
             const titles = g.map((r, j) => {
-              const t = wording ? clientHeading(r) : r.title;
+              // C10: a title's own closing full stop is dropped (the line adds one); an abbreviation keeps its own.
+              const raw = (wording ? clientHeading(r) : r.title).trim();
+              const t = /\b(?:Inc|Corp|Co|Ltd|Plc|LLC|L\.P|N\.A|S\.A|Jr|Sr|No|etc)\.$/i.test(raw) ? raw : raw.replace(/\.+$/, "");
               return j === 0 ? t : t.charAt(0).toLowerCase() + t.slice(1);
             });
+            const line = `${i + 1}. ${names.length ? `In ${joinAnd(names)}: ` : ""}${joinAnd(titles)}${g.length > 1 ? ", carried out together" : ""}`;
             return (
               <p className="pdf-text" key={g[0].id}>
-                {`${i + 1}. ${names.length ? `In ${joinAnd(names)}: ` : ""}${joinAnd(titles)}${g.length > 1 ? ", carried out together" : ""}.`}
+                {/[.!?]$/.test(line) ? line : `${line}.`}
               </p>
             );
           })}
@@ -2397,6 +2426,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   if (enabled("data_sources")) {
     pages.push(
       <PageWrap key="data" title="Data Sources & Quality" eyebrow={laterEyebrow(11)}>
+        {householdNote}
         <div className={topics.manualValues ? "pdf-grid-3" : "pdf-grid-2"} style={{ marginBottom: 14 }}>
           {executive ? (
             <Stat label="Data completeness" value={valuedText(completeness)} hint={costBasisText(completeness)} />
@@ -2442,6 +2472,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   if (enabled("market_data_sources")) {
     pages.push(
       <PageWrap key="md" title={titleOf("market_data_sources")} eyebrow={laterEyebrow(12)}>
+        {householdNote}
         <p className="pdf-text">
           Each value is the one used in this proposal: an advisor-approved value where one was locked, otherwise an advisor override, otherwise the holding&apos;s statement, advisor-entered or manual value. Stratovell does not reprice securities from market data. A value carried over from an earlier market-data record is shown with the provider and date recorded at the time. Privately held, illiquid, or alternative investments are valued using advisor-entered or sponsor-reported figures.
         </p>
@@ -2517,6 +2548,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
     // #137: each amount with its own currency. Codes throughout, since one column can mix currencies.
     pages.push(
       <PageWrap key="apx_h" title="Appendix — Holdings" eyebrow="A1">
+        {householdNote}
         <table className="pdf-table">
           <thead>
             <tr>
@@ -2597,6 +2629,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   if (!isRecord && (enabled("appendix_accounts"))) {
     pages.push(
       <PageWrap key="apx_a" title="Appendix — Accounts" eyebrow="A2">
+        {householdNote}
         <table className="pdf-table">
           <thead>
             <tr>
