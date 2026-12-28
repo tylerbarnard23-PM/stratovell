@@ -681,6 +681,43 @@ use `actionTaxFacts`), the draft preview page and the final-PDF route (unchanged
 **Left as is (noted in the backlog).** An advisor-written title that ends with a full stop, such as "… Apple Inc.",
 prints a doubled full stop in the executive Implementation list. Cosmetic, and older than this round.
 
+### C10: release corrections before the production release of #193 (impact note)
+
+Owner's release instruction, Part 1 (28 December 2026). Three narrow corrections; no redesign.
+
+1. **One denominator in a draft.** Since C8 a draft's executive section uses the reviewed alternative's scope, but its
+   supporting pages (Current Portfolio, Before / After, currency, country, risk and income) still used the household. In
+   the fictional excluded-account case the executive section says 87.2% equity of a $3.45M scope while Current
+   Portfolio says "Investible Assets $6.53M" and 92.0% equity. An approved version already builds one desk over its
+   frozen scope for every section and labels household figures ("Household net worth", "(investment scope)", the
+   household-context line). From C10 a workspace draft builds the same desk through the shared `evaluateDesk`, from the
+   reviewed alternative's scope (`documentDraftInputs`, as C8). So the draft preview, the draft PDF and the version
+   approved from it print the same scoped figures. Two remaining mixed denominators in the executive-v2 client
+   document are corrected too. The executive cost-basis line now counts the scope's holdings ("0 of the 8 holdings in
+   the investment scope", not "0 of 10"). The four pages that intentionally stay household-wide (Data Sources &
+   Quality, Valuation Sources & Dates, Appendix Holdings and Accounts) now say so whenever an account or liability is
+   outside the scope.
+2. **No doubled full stop.** An advisor-written action title that ends with a full stop printed ".." in the
+   Implementation list (backlog 16). A title's own closing full stop is dropped before the list adds its own, and an
+   abbreviation such as "Inc." keeps its full stop and gets no second one.
+3. **Codex threads.** The two outdated threads on #193 (C8 and C9) are resolved once their fixes are confirmed still
+   present on the final head.
+
+**Contract impact.**
+- *Consumers:*
+  - the draft preview (`proposal-pdf/[id]`) and the draft variant of the final-PDF route, both through
+    `ProposalPdfTemplate` with `draftScopeAccountIds`;
+  - the executive-v2 client document of an approved version (cost-basis line and household labels only).
+- *Unchanged:* the advisor record (already scope-labelled, and `exec2` excludes it), executive-v1 and unmarked versions
+  (all gated on `exec2`; their byte-for-byte hashes are rerun), snapshots, fingerprints, the store (`STORE_VERSION` 13),
+  backups, migrations, the connector and Copilot.
+- *No new calculation path:* the draft's desk is `evaluateDesk` with the same arguments the executive section has
+  used since C8.
+- *Persisted or frozen:* nothing; executive-v2 is unreleased, so no production version's document changes.
+- *Tests:* the C8 assertion that the excluded IRA never appears in Your Proposal becomes "appears only in the
+  household-context line", the form an approved version already prints. C9's cost-basis pattern takes the scoped
+  wording.
+
 ## 15. Integrated release review (C7, 27 December 2026)
 
 **Integration.** The six correction PRs, each Codex clean on its final head with CI green (including real

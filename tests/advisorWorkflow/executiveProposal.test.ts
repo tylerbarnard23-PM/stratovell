@@ -597,7 +597,10 @@ describe("Codex on c11c514: a draft's executive figures use the reviewed alterna
     expect(story).toContain("Equity moves from 87.2% to 84.3% of the investment scope");
     expect(story).toContain("The largest single holding, Apple Inc., is 25.5% of the investment scope now");
     expect(story).not.toContain("Fictional Large-Cap Growth Fund");
-    expect(story).not.toContain("Fictional Okafor IRA");
+    // C10: the excluded account appears only in the household-context line, as in an approved version.
+    const context = "Household context, shown for reference and not included in its figures: Fictional Okafor IRA";
+    expect(story).toContain(context);
+    expect(story.split(context).join("")).not.toContain("Fictional Okafor IRA");
     expect(story).toMatch(/Okafor Joint Brokerage keeps \$90,000 in cash for it/);
   });
 
@@ -608,6 +611,111 @@ describe("Codex on c11c514: a draft's executive figures use the reviewed alterna
     const fs = await import("node:fs");
     expect(fs.readFileSync("src/app/proposal-pdf/[id]/page.tsx", "utf8")).toMatch(/draftScopeAccountIds=\{draftScopeAccountIds\}/);
     expect(fs.readFileSync("src/app/api/proposals/[id]/generate-pdf/route.ts", "utf8")).toMatch(/withdrawalReserve, draftScopeAccountIds \}/);
+  });
+
+  // C10 (release corrections, item 1): one investment scope throughout. A draft's supporting pages use the reviewed
+  // alternative's scope, as the version approved from it does; the pages that stay household-wide say so.
+  async function draftPdf(m: L) {
+    const { chromium } = await import("../support/fakeChromium");
+    chromium.reset();
+    const { POST } = await import("@/app/api/proposals/[id]/generate-pdf/route");
+    const s = store(m);
+    const state = {
+      client: s.client, advisor: s.advisor, accounts: s.accounts, holdings: s.holdings, recommendations: s.recommendations,
+      sections: s.proposal.sections, disclosures: s.disclosures.filter((d) => s.proposal.disclosureIds.includes(d.id)), proposal: s.proposal,
+      fxRates: s.fxRates, sourceDocuments: [], fxConfirmation: s.fxConfirmation, workingDraft: s.workingDraft, alternatives: s.alternatives,
+      strategies: s.strategies, models: s.models, modelPin: null,
+    };
+    const res = await POST(new Request("http://localhost/api/proposals/p1/generate-pdf?variant=draft", { method: "POST", body: JSON.stringify({ state, timeZone: "UTC" }) }), { params: Promise.resolve({ id: "p1" }) });
+    expect(res.status).toBe(200);
+    return chromium.html[chromium.html.length - 1];
+  }
+  /** The in-app draft preview: the template with the inputs proposal-pdf/[id]/page.tsx gives it. */
+  async function draftPreview(m: L) {
+    const s = store(m);
+    const holdings = m.normalizeHoldings(s.holdings, s.fxRates, s.client.proposalOutputCurrency);
+    const inputs = m.documentDraftInputs({ client: s.client, accounts: s.accounts, holdings, recommendations: s.recommendations, workingDraft: s.workingDraft, alternatives: s.alternatives } as never);
+    const d = await import("@/engines/clientDiscovery");
+    const c = await import("@/engines/complianceEngine");
+    const props = {
+      client: s.client, advisor: s.advisor, accounts: s.accounts, holdings, recommendations: s.recommendations, proposal: s.proposal,
+      sections: s.proposalSections, disclosures: s.disclosures.filter((x) => s.proposal.disclosureIds.includes(x.id) || x.required),
+      fxRates: s.fxRates, fxConfirmation: s.fxConfirmation, strategies: s.strategies, models: s.models, modelPin: null,
+      clientBrief: d.presentedClientBrief(s.client), riskAssessment: d.presentedRiskAssessment(s.client),
+      accountWording: (await import("@/domain/accountTaxonomy")).ACCOUNT_WORDING, deliveryLayout: (await import("@/domain/deliveryLayout")).DELIVERY_LAYOUT,
+      holdingCurrencyLabels: (await import("@/domain/holdingCurrencyLabels")).HOLDING_CURRENCY_LABELS, recordLayout: (await import("@/domain/recordLayout")).RECORD_LAYOUT,
+      clientSections: (await import("@/domain/clientSections")).CLIENT_SECTIONS, clientWording: (await import("@/domain/clientWording")).CLIENT_WORDING,
+      clientProposal: (await import("@/domain/clientProposal")).CLIENT_PROPOSAL,
+      requiredDiscovery: d.requiredDiscoveryCount(s.client, c.discoveryFactsOfNormalized(holdings, s.classifications)),
+      allocationTargets: inputs.allocationTargets, withdrawalReserve: inputs.withdrawalReserve, draftScopeAccountIds: inputs.scopeAccountIds,
+      classifications: s.classifications, now: NOW.toISOString(), variant: "draft",
+    };
+    return m.renderToStaticMarkup(React.createElement(m.ProposalPdfTemplate, props as never));
+  }
+  /** The supporting pages from Current Portfolio to Tax Considerations, without page furniture. */
+  const supporting = (markup: string) => {
+    const t = textOf(markup);
+    const at = t.indexOf("Current Portfolio Okafor Household");
+    return t
+      .slice(at, t.indexOf("Tax Considerations Okafor Household", at))
+      .replace(/\b(DRAFT|SAMPLE)\b/g, "")
+      .replace(/Page \d+/g, "")
+      .replace(/\s+/g, " ");
+  };
+  const HOUSEHOLD_PAGES = "Covers every holding in the household, including Fictional Okafor IRA, which is outside the investment scope: household context, not included in this proposal's figures.";
+
+  it("C10: the draft PDF's supporting pages use the reviewed scope and label what is household-wide", async () => {
+    const m = await draftWithExcludedAccount();
+    const t = textOf(await draftPdf(m));
+    expect(t).toContain("Investment scope $3.45M 8 holdings · 1 of 2 accounts");
+    expect(t).toContain("Household net worth $6.53M");
+    expect(t).not.toContain("Investible Assets");
+    expect(t).toContain("By Asset Class (investment scope) Equity 87.2% $3.01M");
+    expect(t).toContain("Current portfolio (investment scope) $3.45M");
+    expect(t).toContain("Proposed portfolio (investment scope) $3.45M Equity 84.3%");
+    expect(t).toContain("Liquidity Profile (investment scope)");
+    expect(t).toContain("Covers Okafor Joint Brokerage; figures from the current draft, in USD. Household context, shown for reference and not included in its figures: Fictional Okafor IRA");
+    // The four pages that stay household-wide say so, once each.
+    expect(count(t, HOUSEHOLD_PAGES)).toBe(4);
+  });
+
+  it("C10: the executive cost-basis line counts the investment scope's holdings, not the household's", async () => {
+    const m = await draftWithExcludedAccount();
+    const story = section(await draftPdf(m), "your-proposal");
+    expect(story).toContain("Cost basis is recorded for 0 of the 8 holdings in the investment scope, so the gains or losses on the proposed sales, and any tax on them, aren't estimated.");
+    expect(story).not.toContain("0 of 10 holdings");
+  });
+
+  it("C10: the draft preview, the draft PDF and the approved client proposal print the same scoped supporting pages", async () => {
+    const m = await draftWithExcludedAccount();
+    const preview = supporting(await draftPreview(m));
+    const pdf = supporting(await draftPdf(m));
+    const a = store(m).approveVersion("Fictional approval: excluded-account scenario.");
+    if (!a.ok) throw new Error(a.failing.join("; "));
+    const issued = html(m, a.snapshot, "issued");
+    expect(preview).toContain("Investment scope $3.45M");
+    expect(pdf).toBe(preview);
+    expect(supporting(issued)).toBe(pdf);
+    const story = section(issued, "your-proposal");
+    expect(story).toContain("Cost basis is recorded for 0 of the 8 holdings in the investment scope");
+    expect(count(textOf(issued), HOUSEHOLD_PAGES)).toBe(4);
+  });
+
+  it("C10: the advisor record keeps its scope table and household-wide checks, without the client document's notes", async () => {
+    const m = await draftWithExcludedAccount();
+    const a = store(m).approveVersion("Fictional approval: excluded-account scenario.");
+    if (!a.ok) throw new Error(a.failing.join("; "));
+    const r = textOf(html(m, a.snapshot, "advisor_record"));
+    expect(r).toContain("Investment scope and household context");
+    expect(r).toMatch(/Fictional Okafor IRA \$3\.08M Household context outside the investment scope/);
+    expect(r).toContain("Readiness, valuation and exchange-rate checks cover the whole household.");
+    expect(r).not.toContain(HOUSEHOLD_PAGES);
+  });
+
+  it("C10: a document whose scope is the whole household adds no household note", async () => {
+    const { m, v2 } = await okaforV2();
+    const t = textOf(html(m, v2, "issued"));
+    expect(t).not.toContain("Covers every holding in the household");
   });
 });
 
@@ -636,7 +744,7 @@ describe("Codex on 21327c7: the executive tax warnings recognise every kind of s
     return section(chromium.html[chromium.html.length - 1], "your-proposal");
   }
   const CONFIRM = "Before selling, confirm the cost basis of Apple Inc.: the gain or loss on this sale isn't estimated here.";
-  const BASIS = /Cost basis is recorded for 0 of \d+ holdings, so the gains or losses on the proposed sales, and any tax on them, aren't estimated\./;
+  const BASIS = /Cost basis is recorded for 0 of the \d+ holdings in the investment scope, so the gains or losses on the proposed sales, and any tax on them, aren't estimated\./;
 
   for (const [name, rec] of [
     ["raise_cash", { type: "raise_cash", title: "Raise cash from Apple Inc." }],
@@ -655,5 +763,50 @@ describe("Codex on 21327c7: the executive tax warnings recognise every kind of s
     expect(story).not.toContain("Before selling, confirm the cost basis");
     expect(story).not.toMatch(BASIS);
     expect(story).toContain("This proposal includes no tax analysis.");
+  });
+});
+
+// C10 (release corrections, item 2): an advisor-written title's own full stop isn't doubled in the Implementation list.
+describe("C10: the Implementation list doesn't double an advisor's full stop", () => {
+  async function implementation(title: string) {
+    const m = await load();
+    okafor(m);
+    const aapl = store(m).holdings.find((h) => h.id === AAPL)!;
+    const base = m.positionEditRecommendation({ holding: aapl as never, kind: "reduce", amount: 100_000, reportingCurrency: "USD", id: "rec_aapl", now: NOW.toISOString() });
+    store(m).addDraftEdit({ ...base, title } as never);
+    const added = store(m).recommendations.find((r) => r.id === "rec_aapl")!;
+    store(m).upsertRecommendation({ ...added, approvedByAdvisor: true, status: "approved", includeInPdf: true });
+    const { chromium } = await import("../support/fakeChromium");
+    chromium.reset();
+    const { POST } = await import("@/app/api/proposals/[id]/generate-pdf/route");
+    const s = store(m);
+    const state = {
+      client: s.client, advisor: s.advisor, accounts: s.accounts, holdings: s.holdings, recommendations: s.recommendations,
+      sections: s.proposal.sections, disclosures: s.disclosures.filter((d) => s.proposal.disclosureIds.includes(d.id)), proposal: s.proposal,
+      fxRates: s.fxRates, sourceDocuments: [], fxConfirmation: s.fxConfirmation, workingDraft: s.workingDraft, alternatives: s.alternatives,
+      strategies: s.strategies, models: s.models, modelPin: null,
+    };
+    const res = await POST(new Request("http://localhost/api/proposals/p1/generate-pdf?variant=draft", { method: "POST", body: JSON.stringify({ state, timeZone: "UTC" }) }), { params: Promise.resolve({ id: "p1" }) });
+    expect(res.status).toBe(200);
+    const markup = chromium.html[chromium.html.length - 1];
+    const at = markup.indexOf('data-testid="story-implementation"');
+    return textOf(markup.slice(at, markup.indexOf("No trade has been placed", at)));
+  }
+
+  it("a title ending with a sentence's full stop prints one full stop", async () => {
+    const t = await implementation("Trim the Apple position.");
+    expect(t).toContain("1. In Okafor Joint Brokerage: Trim the Apple position.");
+    expect(t).not.toContain("..");
+  });
+
+  it("a title ending with an abbreviation keeps it and gets no second full stop", async () => {
+    const t = await implementation("Reduce Apple Inc.");
+    expect(t).toContain("1. In Okafor Joint Brokerage: Reduce Apple Inc.");
+    expect(t).not.toContain("..");
+  });
+
+  it("a title with no full stop still ends with one", async () => {
+    const t = await implementation("Trim the Apple position");
+    expect(t).toContain("1. In Okafor Joint Brokerage: Trim the Apple position.");
   });
 });
