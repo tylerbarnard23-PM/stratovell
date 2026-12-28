@@ -57,6 +57,11 @@ export interface ProposalFacts {
   /** Recommendations the advisor approved for the proposal. */
   approved: number;
   /**
+   * ACCEPTANCE_CORRECTIONS.md finding 10: of `pending`, those the shared desk can't carry out as entered (a blocked unit
+   * of the draft evaluation), with the evaluator's reasons. Absent when none: the others only wait for approval.
+   */
+  infeasible?: { count: number; reasons: string[] };
+  /**
    * ADVISOR_WORKFLOW_QUALITY.md PR 4: what `pending` and `approved` hold, as the advisor reads them ("1 allocation
    * strategy and 9 trades in 4 groups"). Absent from facts built elsewhere; the plain count is then used.
    */
@@ -168,6 +173,8 @@ export interface FactsInput {
   latest: ProposalFacts["latest"];
   /** Correction C1: the first liquidity step (liquidityReview), or null. */
   liquidity?: ProposalFacts["liquidity"];
+  /** Finding 10: the draft desk's blocked units (evaluateDesk, draft view). */
+  blocked?: readonly { recommendationIds: readonly string[]; reason: string }[];
 }
 
 /**
@@ -216,7 +223,16 @@ export function proposalFactsOf(i: FactsInput): ProposalFacts {
     latest: i.latest,
     claudeWork: claudeWorkOf(s, { forCurrent, proposalBack, added, unshared }),
     ...(i.liquidity ? { liquidity: i.liquidity } : {}),
+    ...infeasibleOf(recs, i.blocked),
   };
+}
+
+/** Finding 10: the waiting recommendations the draft desk left out, and why, in the evaluator's words. */
+function infeasibleOf(recs: FactsInput["recommendations"], blocked: FactsInput["blocked"]): Pick<ProposalFacts, "infeasible"> {
+  const pending = new Set(recs.filter((r) => !r.approvedByAdvisor && r.status !== "excluded").map((r) => r.id));
+  const units = (blocked ?? []).filter((b) => b.recommendationIds.some((id) => pending.has(id)));
+  const ids = new Set(units.flatMap((b) => b.recommendationIds.filter((id) => pending.has(id))));
+  return ids.size ? { infeasible: { count: ids.size, reasons: [...new Set(units.map((b) => b.reason))] } } : {};
 }
 
 function claudeWorkOf(s: FactsInput["share"], f: { forCurrent: boolean; proposalBack: boolean; added: boolean; unshared: boolean }): ClaudeWork | null {
@@ -264,9 +280,15 @@ function line(status: ProposalStatus, f: ProposalFacts): string {
       // ADVISOR_WORKFLOW_QUALITY.md PR 1: after a version, the other way forward is named too. Which of the two the
       // advisor means can't be read from the records (a draft's dates come from the evidence it was made from).
       const kept = f.pending === 1 ? "it stays" : "they stay";
+      // ACCEPTANCE_CORRECTIONS.md finding 10: what the desk can't carry out is named apart from what only waits.
+      const bad = Math.min(f.infeasible?.count ?? 0, f.pending);
+      const ready = f.pending - bad;
+      const blocked = bad
+        ? `${ready > 0 ? bad : plural(bad, "recommendation")} can't be carried out as entered: ${f.infeasible!.reasons.join(" ")} Correct ${bad === 1 ? "it" : "them"} before approving.`
+        : "";
       const waiting =
         f.pending > 0
-          ? `${plural(f.pending, "recommendation")} ${f.pending === 1 ? "waits" : "wait"} for your approval.${
+          ? `${ready > 0 ? `${plural(ready, "recommendation")} ${ready === 1 ? "waits" : "wait"} for your approval.` : ""}${blocked ? `${ready > 0 ? " " : ""}${blocked}` : ""}${
               f.latest ? ` To start afresh from the recorded holdings instead, prepare the next proposal; ${kept} under Earlier drafts, unchanged.` : ""
             }`
           : "";
