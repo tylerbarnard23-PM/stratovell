@@ -28,6 +28,7 @@ import { hasReason, isKeepCurrent, keepCurrentDraft } from "@/engines/keepCurren
 import { compareKeepAndMove, versionFigures } from "@/engines/keepOrMove";
 import { KeepOrMovePanel } from "@/components/recommendations/KeepOrMovePanel";
 import { draftMembership, evaluateDesk, joinsOpenDraft, restatementMessage } from "@/engines/allocationDesk";
+import { concentrationSentences, concentrationSummary, type ConcentrationSummary } from "@/engines/exposureEngine";
 import { liquidityPlan, liquidityReview, type LiquidityReview } from "@/engines/liquidityPlan";
 import { strategiesNeedingReview } from "@/engines/allocationBasis";
 import { ASSET_CLASS_LABELS } from "@/domain/assetTaxonomy";
@@ -114,10 +115,16 @@ function Inner() {
     [client, accounts, rawHoldings, fxRates, recs, activeDraft, otherDrafts]
   );
   // Correction C1: the liquidity and reserve checks for Before you approve, from the shared desk (draft view) and plan.
-  const liquidity = React.useMemo(() => {
-    const desk = evaluateDesk({ holdings: normalized, accounts, recommendations: recs, draft: activeDraft, fx, view: "draft" });
-    return liquidityReview(liquidityPlan({ client, accounts, holdings: rawHoldings, draft: activeDraft, others: otherDrafts, fxRates, desk }), desk, activeDraft);
-  }, [normalized, accounts, recs, activeDraft, otherDrafts, fx, client, rawHoldings, fxRates]);
+  const draftDesk = React.useMemo(
+    () => evaluateDesk({ holdings: normalized, accounts, recommendations: recs, draft: activeDraft, fx, view: "draft" }),
+    [normalized, accounts, recs, activeDraft, fx]
+  );
+  const liquidity = React.useMemo(
+    () => liquidityReview(liquidityPlan({ client, accounts, holdings: rawHoldings, draft: activeDraft, others: otherDrafts, fxRates, desk: draftDesk }), draftDesk, activeDraft),
+    [draftDesk, accounts, activeDraft, otherDrafts, client, rawHoldings, fxRates]
+  );
+  // ACCEPTANCE_CORRECTIONS.md finding 2: the whole draft's concentration (standalone actions and trade groups together).
+  const concentration = React.useMemo(() => concentrationSummary({ desk: draftDesk, holdings: normalized, classifications }), [draftDesk, normalized, classifications]);
   const isRejected = (r: Recommendation) => r.status === "excluded";
   const rejectRec = useAtlasStore((s) => s.rejectRecommendation);
   const reopenRec = useAtlasStore((s) => s.reopenRecommendation);
@@ -795,7 +802,7 @@ function Inner() {
         (mainShown.length > 0 ? (
           <div className="space-y-3" data-testid="recs-main">
             {groups.length >= 2 && <ProposalOutline outline={proposalOutline(groups)} strategies={mainShown} />}
-            {(groups.length >= 1 || liquidity.lines.length > 0) && <ReviewChecksPanel liquidity={liquidity} checks={reviewChecks(groups, papers, standaloneSales(mainShown, groups, (r) => actionTaxFacts(r, { holdings: normalized, accounts, preview: previews[r.id] ?? null })), standaloneRestrictions(mainShown, groups, { client, holdings: rawHoldings, classifications }, (r) => previews[r.id] ?? null))} funding={keepOrMove.hasModel ? null : fundingText("move", keepOrMove.move, reportingCurrency)} />}
+            {(groups.length >= 1 || liquidity.lines.length > 0 || mainShown.some((r) => !!r.relatedHoldingId)) && <ReviewChecksPanel concentration={concentration} liquidity={liquidity} checks={reviewChecks(groups, papers, standaloneSales(mainShown, groups, (r) => actionTaxFacts(r, { holdings: normalized, accounts, preview: previews[r.id] ?? null })), standaloneRestrictions(mainShown, groups, { client, holdings: rawHoldings, classifications }, (r) => previews[r.id] ?? null))} funding={keepOrMove.hasModel ? null : fundingText("move", keepOrMove.move, reportingCurrency)} />}
             {mainShown.map(renderMain)}
           </div>
         ) : (
@@ -1026,7 +1033,7 @@ function ProposalOutline({ outline, strategies }: { outline: OutlineEntry[]; str
  * card. From the group papers the cards show; funding appears here only when the Keep or move panel (which states it)
  * isn't shown.
  */
-function ReviewChecksPanel({ checks, funding, liquidity }: { checks: ReviewChecks; funding: string | null; liquidity: LiquidityReview }) {
+function ReviewChecksPanel({ checks, funding, liquidity, concentration }: { checks: ReviewChecks; funding: string | null; liquidity: LiquidityReview; concentration: ConcentrationSummary }) {
   const link = (groupId: string, index: number) => (
     <a href={`#group-${groupId}`} className="text-navy-700 hover:underline">
       Trade group {index}
@@ -1113,15 +1120,21 @@ function ReviewChecksPanel({ checks, funding, liquidity }: { checks: ReviewCheck
         {taxSummary(checks) == null && <span className="text-ink-600"> Gains and losses aren&apos;t estimated until they are recorded.</span>}
       </p>
       <p data-testid="review-checks-concentration">
-        <span className="font-medium">Largest holding:</span>{" "}
-        {checks.concentration.length === 0
-          ? "no group changes the largest directly held position."
-          : checks.concentration.map((x, i) => (
+        {/* ACCEPTANCE_CORRECTIONS.md finding 2: the draft as a whole first (every action in it), then each group's own part. */}
+        <span className="font-medium">Concentration:</span> {concentrationSentences(concentration).join(" ") || "No investment other than cash is valued in the investment scope."}
+        {checks.concentration.length > 0 && (
+          <span className="text-ink-600">
+            {" "}
+            By trade group:{" "}
+            {checks.concentration.map((x, i) => (
               <span key={x.groupId}>
                 {i > 0 && "; "}
                 {link(x.groupId, x.index)}: {pctText(x.before)} → {pctText(x.after)}
               </span>
             ))}
+            .
+          </span>
+        )}
       </p>
     </section>
   );

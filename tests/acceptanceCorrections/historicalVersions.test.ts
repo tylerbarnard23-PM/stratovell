@@ -127,8 +127,11 @@ const EXEC_V2 = {
 
 describe("an executive-v2 version reprints byte for byte", () => {
   it("client PDF, advisor record and meeting view", async () => {
-    const { m, v } = await version();
-    expect((v.inputs as { clientProposal?: string }).clientProposal).toBeDefined();
+    const { m, v: approved } = await version();
+    // The same version as one approved with executive-v2 (before the corrections): the marker it froze, its fingerprint recomputed.
+    const b = { ...approved, inputs: { ...approved.inputs, clientProposal: "executive-v2" } } as ApprovedSnapshot;
+    const v = { ...b, fingerprint: m.snapshotFingerprint(b) };
+    expect(m.snapshotIntegrity(v)).toBeNull();
     const now = { issued: sha(html(m, v, "issued")), advisor_record: sha(html(m, v, "advisor_record")), meeting: sha(html(m, v, "meeting")) };
     expect(now).toEqual(EXEC_V2);
   });

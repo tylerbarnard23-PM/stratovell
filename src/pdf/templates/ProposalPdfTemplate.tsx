@@ -26,13 +26,13 @@ import type { HoldingCurrencyLabels } from "@/domain/holdingCurrencyLabels";
 import type { RecordLayout } from "@/domain/recordLayout";
 import type { ClientSections } from "@/domain/clientSections";
 import type { ClientWording } from "@/domain/clientWording";
-import type { ClientProposal, RequiredDiscoveryCount } from "@/domain/clientProposal";
+import { hasAcceptanceCorrections, hasExecutiveSections, type ClientProposal, type RequiredDiscoveryCount } from "@/domain/clientProposal";
 import { costBasisText, dataCompleteness, requiredDiscoveryText, valuedText } from "@/engines/dataCompleteness";
 import { typeLabel } from "@/domain/recommendationTypes";
 import { HELD_STRATEGY_HEADING, claudeWords, clientProse, clientTitle, heldAcross, heldOutcomes, joinedTitles, plannedWithdrawal, withdrawalApart } from "@/engines/clientWording";
 import type { SecurityClassification } from "@/domain/classification";
 import { recordReasoning } from "@/copilot/recordReasoning";
-import { EXPOSURE_BASIS_LABEL, evaluateExposure, type ExposureBucket, type ExposureDimension } from "@/engines/exposureEngine";
+import { EXPOSURE_BASIS_LABEL, concentrationSentences, concentrationSummary, evaluateExposure, type ExposureBucket, type ExposureDimension } from "@/engines/exposureEngine";
 import { holdingAmountLabels } from "@/engines/holdingCurrencyLabels";
 import { accountTypeAndTax, costBasisStatus, taxTreatmentStatus, TAX_TREATMENT_LABEL } from "@/engines/taxFacts";
 import { fromTo, proposalStory } from "@/engines/proposalStory";
@@ -453,7 +453,9 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   // ADVISOR_WORKFLOW_QUALITY.md PR 5: the executive layout (both documents of a version approved with the marker).
   const executive = !!props.clientProposal;
   // Correction C4 (§13): the executive proposal (client PDF of a version approved with executive-v2, and drafts).
-  const exec2 = !isRecord && props.clientProposal === "executive-v2";
+  const exec2 = !isRecord && hasExecutiveSections(props.clientProposal);
+  // ACCEPTANCE_CORRECTIONS.md findings 2, 3 and 5: a version approved with executive-v3, and every draft.
+  const corrected = hasAcceptanceCorrections(props.clientProposal);
   const required = executive ? props.requiredDiscovery : undefined;
   // UI polish PR 4 (8g): a record's title as the client reads it; a strategy title still holding a figure Stratovell
   // couldn't match prints a plain heading. Leg titles are Stratovell's own and never held.
@@ -995,7 +997,11 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
       const top = [...now].sort((a, b) => b.v - a.v)[0];
       const after = proposedHoldings.filter(inExecScope);
       const totalAfter = after.reduce((s, h) => s + (reportingValue(h) ?? 0), 0);
-      if (top && total > 0 && totalAfter > 0) {
+      if (corrected && execDesk) {
+        // ACCEPTANCE_CORRECTIONS.md finding 2: from the shared desk, cash left out, a new largest holding named, and a
+        // combined exposure to one security or issuer kept apart from a single holding.
+        execRisks.push(...concentrationSentences(concentrationSummary({ desk: execDesk, holdings, classifications: props.classifications ?? [] })));
+      } else if (top && total > 0 && totalAfter > 0) {
         const a = after.find((h) => h.id === top.id);
         execRisks.push(`The largest single holding, ${top.name}, is ${((top.v / total) * 100).toFixed(1)}% of the investment scope now and ${(((a ? reportingValue(a) ?? 0 : 0) / totalAfter) * 100).toFixed(1)}% after the proposed changes.`);
       }
@@ -1384,7 +1390,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
           {/* The client PDF this version actually issues: a version approved before the delivery layout reprints its own (earlier) layout. */}
           {storyLayout ? (
             <p className="pdf-text" data-testid="record-withheld">
-              {props.clientProposal === "executive-v2" ? (
+              {hasExecutiveSections(props.clientProposal) ? (
                 // C4: the executive proposal's own sections; the repeated summary pages and the plan list aren't printed.
                 <>
                   The client PDF issued from version {snap.version} opens with Your Proposal (the client&apos;s reviewed objectives, the allocation now and recommended, {story.outcome === "keep_current" ? "what stays the same" : story.outcome === "no_modeled_change" ? "the approved actions, which leave the modeled allocation unchanged," : "what changes"} and why, liquidity, risks, trade-offs and uncertainties, and the implementation steps for the approved actions), then the supporting portfolio, recommendation, risk, tax, data-source, assumption and disclosure pages, and prints this version&apos;s fingerprint on its cover. It has no separate Executive Summary or Proposed Portfolio page, and its disclosures state nothing about the firm&apos;s registration, compensation or agreements that the firm profile doesn&apos;t record.

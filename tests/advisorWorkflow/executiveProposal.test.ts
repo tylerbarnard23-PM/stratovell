@@ -158,11 +158,13 @@ const BASE_CLIENT_SHA = "bece50bec744dd2ded0f44e35284a9c98640ed2fe07fc00dc4b97e4
 const BASE_RECORD_SHA = "a0d0f8590030022460b0b77ab00be84fd401cac3d527de0ebee7df3127d4c8ff";
 
 /** The same version as one approved with an earlier marker (or none), its fingerprint recomputed. */
-const withMarker = (m: L, v: ApprovedSnapshot, marker: "executive-v1" | null): ApprovedSnapshot => {
-  // Codex on 881aa49: a version approved before C4 never froze the withdrawal reserve.
-  const { withdrawalReserve: _wr, ...inputs } = v.inputs;
-  void _wr;
-  v = { ...v, inputs };
+const withMarker = (m: L, v: ApprovedSnapshot, marker: "executive-v1" | "executive-v2" | null): ApprovedSnapshot => {
+  // Codex on 881aa49: a version approved before C4 never froze the withdrawal reserve (an executive-v2 one did).
+  if (marker !== "executive-v2") {
+    const { withdrawalReserve: _wr, ...inputs } = v.inputs;
+    void _wr;
+    v = { ...v, inputs };
+  }
   if (marker == null) return beforePr5(m, v);
   const b = { ...v, inputs: { ...v.inputs, clientProposal: marker } } as ApprovedSnapshot;
   return { ...b, fingerprint: m.snapshotFingerprint(b) };
@@ -175,7 +177,8 @@ const NO_MARKER = { client: "fc140a79ddf2aa9d4d2ca0e3abe8220d0a7bd8a0cb61950e4e3
 describe("C4: the executive-v2 marker", () => {
   it("a version approved now freezes executive-v2; the fingerprint covers it; a backup restores it", async () => {
     const { m, v2 } = await okaforV2();
-    expect((v2.inputs as { clientProposal?: string }).clientProposal).toBe("executive-v2");
+    // ACCEPTANCE_CORRECTIONS.md (intended update): a version approved now freezes executive-v3, which keeps executive-v2's sections.
+    expect((v2.inputs as { clientProposal?: string }).clientProposal).toBe("executive-v3");
     expect(m.snapshotIntegrity(v2)).toBeNull();
     expect(m.snapshotStatus(v2, store(m) as never, NOW)).toEqual({ kind: "matches" });
     const parsed = m.parseBackup(m.serializeBackup(m.createBackup(store(m), NOW)), { disclosureIds: m.DISCLOSURE_LIBRARY.map((d) => d.id) });
@@ -310,7 +313,9 @@ describe("C4: version 2's executive client proposal (Your Proposal)", () => {
     const { m, v2 } = await okaforV2();
     const story = section(html(m, v2, "issued"), "your-proposal");
     expect(story).toMatch(/All investments can lose value\. Equity moves from \d+\.\d% to \d+\.\d% of the investment scope: a lower equity share generally means smaller swings in value and lower expected long-term growth; neither is guaranteed\./);
-    expect(story).toMatch(/The largest single holding, Apple Inc\., is \d+\.\d% of the investment scope now and \d+\.\d% after the proposed changes\./);
+    // ACCEPTANCE_CORRECTIONS.md finding 2 (intended update): executive-v3 names the holding that becomes the largest.
+    expect(story).toContain("The largest single holding is Apple Inc. at 25.5% of the investment scope now. After the proposed changes it is 16.8%, and iShares Core U.S. Aggregate Bond ETF (Okafor Joint Brokerage) becomes the largest single holding at 20.2%.");
+    expect(section(html(m, withMarker(m, v2, "executive-v2"), "issued"), "your-proposal")).toMatch(/The largest single holding, Apple Inc\., is 25\.5% of the investment scope now and 16\.8% after the proposed changes\./);
     // C10: counted over the investment scope, as the other figures are.
     expect(story).toContain("Cost basis is recorded for 0 of the 8 holdings in the investment scope, so the gains or losses on the proposed sales, and any tax on them, aren't estimated. This proposal includes no tax analysis.");
     expect(story).toContain("Values are statement and advisor-recorded values dated Nov 30, 2026, not live prices; they may have changed since.");

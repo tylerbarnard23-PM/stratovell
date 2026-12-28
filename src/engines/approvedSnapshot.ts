@@ -1,7 +1,7 @@
 import { ACCOUNT_WORDING } from "@/domain/accountTaxonomy";
 import { CLIENT_SECTIONS } from "@/domain/clientSections";
 import { CLIENT_WORDING } from "@/domain/clientWording";
-import { CLIENT_PROPOSAL } from "@/domain/clientProposal";
+import { CLIENT_PROPOSAL, hasExecutiveSections } from "@/domain/clientProposal";
 import type { SecurityClassification } from "@/domain/classification";
 import { DELIVERY_LAYOUT } from "@/domain/deliveryLayout";
 import { HOLDING_CURRENCY_LABELS } from "@/domain/holdingCurrencyLabels";
@@ -299,7 +299,7 @@ export function snapshotStatus(s: ApprovedSnapshot, ws: SnapshotSource, now: Dat
   if (s.inputs.classifications === undefined) delete (b.inputs as Partial<SnapshotInputs>).classifications;
   // Codex on 993e3a0: a version approved before executive-v2 couldn't freeze the confirmed withdrawal reserve, so the
   // one the workspace holds now isn't a change to it. An executive-v2 version froze it whenever one was confirmed.
-  if (s.inputs.withdrawalReserve === undefined && s.inputs.clientProposal !== "executive-v2") delete (b.inputs as Partial<SnapshotInputs>).withdrawalReserve;
+  if (s.inputs.withdrawalReserve === undefined && !hasExecutiveSections(s.inputs.clientProposal)) delete (b.inputs as Partial<SnapshotInputs>).withdrawalReserve;
   // #141 review: an import frozen without its currency reason (approved under #139) isn't changed by the reason now read
   // from its saved extraction; only the explanation was added, never its status or figures.
   const frozenDocs = new Map((s.inputs.sourceDocuments ?? []).map((d) => [d.id, d]));
@@ -383,7 +383,7 @@ export function snapshotTemplateProps(
     ...(i.clientProposal ? { clientProposal: i.clientProposal, requiredDiscovery: i.requiredDiscovery } : {}),
     // C4 review: an executive-v2 version's Target column is the advisor's targets it was approved with.
     // Codex on 881aa49: and the withdrawal reserve it froze (none, for one approved before it).
-    ...(i.clientProposal === "executive-v2" ? { allocationTargets: s.alternative.targets, withdrawalReserve: i.withdrawalReserve ?? null } : {}),
+    ...(hasExecutiveSections(i.clientProposal) ? { allocationTargets: s.alternative.targets, withdrawalReserve: i.withdrawalReserve ?? null } : {}),
     // A version approved before investments were kept at zero or more is shown as it was approved.
     // ACCEPTANCE_CORRECTIONS.md finding 1: so is one approved with an action sized implicitly.
     ...(() => {

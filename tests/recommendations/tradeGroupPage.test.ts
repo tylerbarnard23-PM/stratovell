@@ -139,6 +139,9 @@ describe("PR 4: one place for what to check before approving", () => {
     const block = html.split('data-testid="review-checks"')[1].split("</section>")[0];
     expect(block).toMatch(/Restrictions/);
     expect(block).toMatch(/Tax facts not recorded/);
-    expect(block).toMatch(/Largest holding/);
+    // ACCEPTANCE_CORRECTIONS.md finding 2 (intended update): the whole draft's concentration, then each group's part.
+    expect(block).toMatch(/Concentration:/);
+    expect(block).toMatch(/The largest single holding/);
+    expect(block).toMatch(/By trade group/);
   });
 });

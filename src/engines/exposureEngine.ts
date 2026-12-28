@@ -481,3 +481,129 @@ export function evaluateExposure(input: {
     sources: sourcesOf(lines),
   };
 }
+
+// ---------------------------------------------------------------------------
+// ACCEPTANCE_CORRECTIONS.md finding 2: the proposal's concentration, in one place
+// ---------------------------------------------------------------------------
+
+/** One holding line (one position in one account), as a share of the investment scope. */
+export interface HoldingShare {
+  id: string;
+  name: string;
+  accountName: string;
+  value: number;
+  pct: number | null;
+}
+
+/** The combined exposure to one security, or to one recorded issuer, across the holdings that carry it. */
+export interface ExposureShare {
+  key: string;
+  name: string;
+  value: number;
+  pct: number | null;
+  /** Holding lines with a value on this side. */
+  lines: number;
+  /** "issuer": grouped by a recorded issuer (its CIK, else its published name); "security": the same security only. */
+  basis: "issuer" | "security";
+}
+
+export interface ConcentrationSummary {
+  reportingCurrency: CurrencyCode;
+  /** The largest single holding before and after the whole proposal; never cash. */
+  holding: { before: HoldingShare | null; after: HoldingShare | null; changed: boolean; formerAfterPct: number | null };
+  /** The largest combined exposure to one security or issuer, before and after; never a fund's own family, never cash. */
+  exposure: { before: ExposureShare | null; after: ExposureShare | null; changed: boolean; formerAfterPct: number | null };
+}
+
+/**
+ * The proposal's concentration from the shared evaluator's desk: every action in the view counted together, whether
+ * it stands alone or belongs to a linked group. A single holding is one line; the combined exposure adds the lines of
+ * one security (and, where a record names the issuer of a single-issuer security, that issuer's other securities).
+ * Through-fund holdings are never added in. Cash, synthetic lines and unvalued positions are left out.
+ */
+export function concentrationSummary(input: { desk: DeskResult; holdings: Holding[]; classifications: readonly SecurityClassification[] }): ConcentrationSummary {
+  const { desk } = input;
+  const holdings = new Map(input.holdings.map((h) => [h.id, h] as const));
+  const records = new Map(input.classifications.map((c) => [normalKey(c.key), c] as const));
+  const unvalued = new Set(desk.unvalued.map((u) => u.id));
+  type L = { p: DeskPosition; current: number; proposed: number; group: string; groupName: string; basis: "issuer" | "security" };
+  const lines: L[] = [];
+  for (const p of desk.positions) {
+    if (unvalued.has(p.id) || p.current == null || p.proposed == null || p.synthetic || p.assetClass === "cash") continue;
+    const h = holdings.get(p.id);
+    if (h?.isLiability || p.assetClass === "liability") continue;
+    const key = normalKey(classificationKey(h ?? { id: p.id }));
+    const record = records.get(key);
+    const type = record?.securityType ?? h?.assetType;
+    if (type === "cash" || type === "currency") continue;
+    const single = !!type && !canHaveFundExposure(type);
+    const issuer = single ? record?.identifiers?.cik?.trim() || record?.issuerName?.trim().toUpperCase() : undefined;
+    lines.push({
+      p,
+      current: p.current,
+      proposed: p.proposed,
+      group: issuer ? `issuer:${issuer}` : key,
+      groupName: issuer ? record?.issuerName?.trim() || p.name : p.name,
+      basis: issuer ? "issuer" : "security",
+    });
+  }
+  const share = (v: number, side: "current" | "proposed") => pct(v, desk.totals[side]);
+  const holdingOn = (side: "current" | "proposed"): HoldingShare | null => {
+    const top = lines.filter((l) => l[side] > 0.005).sort((a, b) => b[side] - a[side] || a.p.id.localeCompare(b.p.id))[0];
+    return top ? { id: top.p.id, name: top.p.name, accountName: top.p.accountName, value: top[side], pct: share(top[side], side) } : null;
+  };
+  const exposureOn = (side: "current" | "proposed"): (ExposureShare & { group: string }) | null => {
+    const groups = new Map<string, { name: string; value: number; lines: number; basis: "issuer" | "security"; top: number }>();
+    for (const l of lines) {
+      if (l[side] <= 0.005) continue;
+      const g = groups.get(l.group) ?? { name: l.groupName, value: 0, lines: 0, basis: l.basis, top: 0 };
+      g.value += l[side];
+      g.lines += 1;
+      // A security's own name is its largest line's.
+      if (l.basis === "security" && l[side] > g.top) {
+        g.name = l.p.name;
+        g.top = l[side];
+      }
+      groups.set(l.group, g);
+    }
+    const [group, g] = [...groups].sort((a, b) => b[1].value - a[1].value || a[0].localeCompare(b[0]))[0] ?? [];
+    return g && group ? { group, key: group, name: g.name, value: g.value, pct: share(g.value, side), lines: g.lines, basis: g.basis } : null;
+  };
+  const hb = holdingOn("current");
+  const ha = holdingOn("proposed");
+  const eb = exposureOn("current");
+  const ea = exposureOn("proposed");
+  const formerHolding = hb ? lines.find((l) => l.p.id === hb.id) : undefined;
+  const formerExposure = eb ? lines.filter((l) => l.group === eb.group).reduce((s, l) => s + Math.max(0, l.proposed), 0) : null;
+  const strip = (e: typeof eb): ExposureShare | null => (e ? { key: e.key, name: e.name, value: e.value, pct: e.pct, lines: e.lines, basis: e.basis } : null);
+  return {
+    reportingCurrency: desk.reportingCurrency,
+    holding: { before: hb, after: ha, changed: (hb?.id ?? null) !== (ha?.id ?? null), formerAfterPct: formerHolding ? share(Math.max(0, formerHolding.proposed), "proposed") : null },
+    exposure: { before: strip(eb), after: strip(ea), changed: (eb?.group ?? null) !== (ea?.group ?? null), formerAfterPct: formerExposure == null ? null : share(formerExposure, "proposed") },
+  };
+}
+
+const pctText = (n: number | null) => (n == null ? "not available" : `${n.toFixed(1)}%`);
+
+/**
+ * The concentration in words, for the advisor's review, the client proposal and the meeting view alike. The largest
+ * single holding first; the combined exposure only where it adds several holdings or a recorded issuer's securities.
+ */
+export function concentrationSentences(s: ConcentrationSummary): string[] {
+  const out: string[] = [];
+  const { before: hb, after: ha } = s.holding;
+  if (hb && !s.holding.changed) out.push(`The largest single holding, ${hb.name}, is ${pctText(hb.pct)} of the investment scope now and ${pctText(ha?.pct ?? null)} after the proposed changes.`);
+  else if (hb && ha)
+    out.push(`The largest single holding is ${hb.name} at ${pctText(hb.pct)} of the investment scope now. After the proposed changes it is ${pctText(s.holding.formerAfterPct)}, and ${ha.name} (${ha.accountName}) becomes the largest single holding at ${pctText(ha.pct)}.`);
+  else if (hb) out.push(`The largest single holding, ${hb.name}, is ${pctText(hb.pct)} of the investment scope now; after the proposed changes no investment other than cash remains.`);
+  else if (ha) out.push(`After the proposed changes the largest single holding is ${ha.name} at ${pctText(ha.pct)} of the investment scope.`);
+  const { before: eb, after: ea } = s.exposure;
+  const combined = (e: ExposureShare | null) => !!e && (e.lines > 1 || e.basis === "issuer");
+  if (combined(eb) || combined(ea)) {
+    const what = (e: ExposureShare) => (e.basis === "issuer" ? `Securities of ${e.name}, held in ${e.lines} holding${e.lines === 1 ? "" : "s"},` : `${e.name}, held in ${e.lines} holdings,`);
+    if (eb && !s.exposure.changed) out.push(`${what(eb)} together come to ${pctText(eb.pct)} of the investment scope now and ${pctText(ea?.pct ?? null)} after the proposed changes. This combined figure is not a single holding.`);
+    else if (eb && ea) out.push(`${what(eb)} together come to ${pctText(eb.pct)} of the investment scope now and ${pctText(s.exposure.formerAfterPct)} after the proposed changes, when ${ea.name} is the largest combined exposure at ${pctText(ea.pct)}. These combined figures are not single holdings.`);
+    else if (ea) out.push(`After the proposed changes ${ea.name} is the largest combined exposure, at ${pctText(ea.pct)} of the investment scope across ${ea.lines} holding${ea.lines === 1 ? "" : "s"}.`);
+  }
+  return out;
+}

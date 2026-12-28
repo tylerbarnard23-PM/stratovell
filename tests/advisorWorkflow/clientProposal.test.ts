@@ -158,7 +158,8 @@ describe("PR 5: the executive-proposal marker is part of the version", () => {
     const { m, v2 } = await okaforV2();
     const i = v2.inputs as { clientProposal?: string; requiredDiscovery?: { total: number; complete: number } };
     // C4: a version approved now freezes executive-v2; executive-v1 versions keep theirs (below).
-    expect(i.clientProposal).toBe("executive-v2");
+    // ACCEPTANCE_CORRECTIONS.md (intended update): a version approved now freezes executive-v3, which keeps executive-v2's sections.
+    expect(i.clientProposal).toBe("executive-v3");
     expect(i.requiredDiscovery).toEqual({ total: expect.any(Number), complete: expect.any(Number) });
     expect(i.requiredDiscovery!.total).toBeGreaterThan(10);
     expect(i.requiredDiscovery!.complete).toBe(i.requiredDiscovery!.total);
