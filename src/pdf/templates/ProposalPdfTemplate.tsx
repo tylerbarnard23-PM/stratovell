@@ -1010,7 +1010,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
       if (corrected && execDesk) {
         // ACCEPTANCE_CORRECTIONS.md finding 2: from the shared desk, cash left out, a new largest holding named, and a
         // combined exposure to one security or issuer kept apart from a single holding.
-        execRisks.push(...concentrationSentences(concentrationSummary({ desk: execDesk, holdings, classifications: props.classifications ?? [] })));
+        execRisks.push(...concentrationSentences(concentrationSummary({ desk: execDesk, holdings, classifications: props.classifications ?? [], recommendations: desk ? approvedRecs : proposedRecs })));
       } else if (top && total > 0 && totalAfter > 0) {
         const a = after.find((h) => h.id === top.id);
         execRisks.push(`The largest single holding, ${top.name}, is ${((top.v / total) * 100).toFixed(1)}% of the investment scope now and ${(((a ? reportingValue(a) ?? 0 : 0) / totalAfter) * 100).toFixed(1)}% after the proposed changes.`);

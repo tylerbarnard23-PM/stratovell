@@ -127,7 +127,7 @@ function Inner() {
     [draftDesk, accounts, activeDraft, otherDrafts, client, rawHoldings, fxRates]
   );
   // ACCEPTANCE_CORRECTIONS.md finding 2: the whole draft's concentration (standalone actions and trade groups together).
-  const concentration = React.useMemo(() => concentrationSummary({ desk: draftDesk, holdings: normalized, classifications }), [draftDesk, normalized, classifications]);
+  const concentration = React.useMemo(() => concentrationSummary({ desk: draftDesk, holdings: normalized, classifications, recommendations: recs }), [draftDesk, normalized, classifications, recs]);
   const isRejected = (r: Recommendation) => r.status === "excluded";
   const rejectRec = useAtlasStore((s) => s.rejectRecommendation);
   const reopenRec = useAtlasStore((s) => s.reopenRecommendation);

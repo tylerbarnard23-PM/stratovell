@@ -520,10 +520,27 @@ export interface ConcentrationSummary {
  * it stands alone or belongs to a linked group. A single holding is one line; the combined exposure adds the lines of
  * one security (and, where a record names the issuer of a single-issuer security, that issuer's other securities).
  * Through-fund holdings are never added in. Cash, synthetic lines and unvalued positions are left out.
+ *
+ * A new investment the proposal buys is a proposed-only line with no holding behind it. With the actions the desk
+ * evaluated, its identity comes from its destination: the candidate's identifier (the advisor's confirmed one first)
+ * and the advisor's reviewed security type. The same new security bought in two accounts is then one security, and a
+ * new purchase of a security already held adds to it. Claude's suggested class never counts. Codex review of e1b96e7.
  */
-export function concentrationSummary(input: { desk: DeskResult; holdings: Holding[]; classifications: readonly SecurityClassification[] }): ConcentrationSummary {
+export function concentrationSummary(input: {
+  desk: DeskResult;
+  holdings: Holding[];
+  classifications: readonly SecurityClassification[];
+  /** The actions the desk evaluated, for the identity of the new investments they buy. */
+  recommendations?: readonly Recommendation[];
+}): ConcentrationSummary {
   const { desk } = input;
-  const holdings = new Map(input.holdings.map((h) => [h.id, h] as const));
+  const holdings = new Map<string, Pick<Holding, "id" | "identifier" | "assetType" | "isLiability">>(input.holdings.map((h) => [h.id, h] as const));
+  for (const r of input.recommendations ?? []) {
+    const d = r.destination;
+    if (!d || holdings.has(d.id)) continue;
+    const identifier = d.candidate?.review?.identifier ?? d.candidate?.identifier;
+    holdings.set(d.id, { id: d.id, identifier: identifier ? { type: identifier.type, value: identifier.value } : undefined, assetType: d.candidate?.review?.classification.securityType, isLiability: false });
+  }
   const records = new Map(input.classifications.map((c) => [normalKey(c.key), c] as const));
   const unvalued = new Set(desk.unvalued.map((u) => u.id));
   type L = { p: DeskPosition; current: number; proposed: number; group: string; groupName: string; basis: "issuer" | "security" };

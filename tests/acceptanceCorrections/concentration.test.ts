@@ -79,3 +79,44 @@ describe("proposal concentration", () => {
     expect(concentrationSentences(s)[0]).toMatch(/^The largest single holding, Fictional Total Market Fund, is 20\.0% of the investment scope now and 20\.0% after/);
   });
 });
+
+// Codex review of e1b96e7 (P2): a new security the proposal buys is a proposed-only line with no holding behind it. Its
+// reviewed identity (the candidate's identifier and the advisor's classification) decides what it groups with, so the
+// same new security bought in two accounts is one combined exposure, as two holdings of one security already are.
+describe("proposal concentration with newly proposed investments", () => {
+  const funded = (a: Account, cashHoldingId: string): Account => ({ ...a, funding: { cashHoldingId, reserve: 0, reserveCurrency: "USD" } }) as Account;
+  const buyNew = (id: string, accountId: string, amount: number): Recommendation =>
+    rec({
+      id,
+      type: "buy",
+      title: "Buy Fictional Harbor Works",
+      actionAmount: amount,
+      destination: {
+        id: `dest_${id}`,
+        name: "Fictional Harbor Works",
+        assetClass: "equity",
+        accountId,
+        currency: "USD",
+        candidate: {
+          origin: "research",
+          identifier: { type: "ticker", value: "ZZHW" },
+          suggested: { assetClass: "equity" },
+          review: { identifiedAt: T, reviewedAt: T, valuation: { price: 10, currency: "USD", asOf: "2026-11-30", source: "Fictional quote" }, classification: { source: "advisor", assetClass: "equity", securityType: "stock" } },
+        },
+      } as never,
+    });
+
+  it("adds the same new security bought in two accounts into one combined exposure", () => {
+    const holdings = normalizeHoldings([...HOLDINGS, h("cash2", "a2", "Cash", "cash", 25_000, { assetType: "cash" })], [], "USD");
+    const accounts = [funded(ACCOUNTS[0], "cash1"), funded(ACCOUNTS[1], "cash2")];
+    const recs = [buyNew("rb1", "a1", 35_000), buyNew("rb2", "a2", 25_000)];
+    const draft = { ...newWorkingDraft(T, recs.map((r) => r.id)), scopeAccountIds: null };
+    const desk = evaluateDesk({ holdings, accounts, recommendations: recs, draft, fx, view: "draft" });
+    expect(desk.blocked).toEqual([]);
+    const s = concentrationSummary({ desk, holdings, classifications: [], recommendations: recs });
+    // 35,000 + 25,000 of the 225,000 scope: larger than Acme Corp's two holdings (55,000).
+    expect(s.exposure.after).toMatchObject({ name: "Fictional Harbor Works", value: 60_000, lines: 2, basis: "security" });
+    expect(concentrationSentences(s).join(" ")).toContain("Fictional Harbor Works is the largest combined exposure at 26.7%");
+  });
+});
+
