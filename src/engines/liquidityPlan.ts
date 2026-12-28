@@ -3,6 +3,7 @@ import { answerHash, answerValue, questionStatus, TIMING_LABEL } from "./clientD
 import { resolveFxRate } from "./currencyEngine";
 import { scopeAccountIds, type DeskResult } from "./allocationDesk";
 import { fundingProblem } from "./recommendationLinks";
+import { reserveStatus } from "./proposalEngine";
 
 // docs/roadmap/ADVISOR_WORKFLOW_QUALITY.md, PR 2: the reviewed planned withdrawal set against the working proposal's
 // cash. Every figure comes from the shared desk evaluation (target, proposed cash, reserves after the proposal's
@@ -32,10 +33,17 @@ export interface LiquidityLeftOver {
   held: number;
 }
 
+/**
+ * ACCEPTANCE_CORRECTIONS.md finding 3: what the reserve's cash rests on. "recorded": the account's recorded eligible cash
+ * already holds it; "approved": only the approved actions raise it (funded once their trades are placed); "simulated":
+ * only the draft's unapproved actions raise it, so nothing is funded yet.
+ */
+export type FundingBasis = "recorded" | "approved" | "simulated";
+
 /** Correction C2, item 6: how the confirmed reserve funds the withdrawal. Never "funded" because an amount was typed. */
 export type LiquidityFunding =
-  | { state: "funded"; accountName: string; reserve: number; currency: CurrencyCode }
-  | { state: "partial"; accountName: string; reserve: number; reserveCurrency: CurrencyCode; uncovered: number; currency: CurrencyCode; noted: boolean }
+  | { state: "funded"; accountName: string; reserve: number; currency: CurrencyCode; basis: FundingBasis; recorded: number | null; after: number }
+  | { state: "partial"; accountName: string; reserve: number; reserveCurrency: CurrencyCode; uncovered: number; currency: CurrencyCode; noted: boolean; basis: FundingBasis; recorded: number | null; after: number }
   | { state: "short"; accountName: string; reserve: number; available: number; gap: number; currency: CurrencyCode }
   /** Codex on 886994f: the eligible cash line resolves but can't be valued, so whether it holds the reserve is unknown. */
   | { state: "unchecked"; accountName: string; reserve: number; currency: CurrencyCode; reason: string | null };
@@ -53,6 +61,10 @@ export type LiquidityPlan =
       targetCash: { pct: number; amount: number; shortfall: number } | null;
       /** The proposal's cash after its actions (reporting currency). */
       proposedCash: { amount: number; shortfall: number };
+      /** ACCEPTANCE_CORRECTIONS.md finding 3: the scope's recorded cash today (reporting currency), before any action. */
+      recordedCash: number;
+      /** The figures include draft actions the advisor hasn't approved: a simulation, nothing funded by them yet. */
+      simulated: boolean;
       /** Reserves on the in-scope accounts' funding rules, in the reporting currency; null when one can't be converted. */
       reserved: { amount: number | null; shortfall: number | null };
       confirmation: LiquidityConfirmationStatus;
@@ -155,7 +167,7 @@ export function liquidityPlan(input: {
   /** The other alternatives: they share each account's reserve, so a left-over one may be recorded there (Codex on caccd3f). */
   others?: Pick<WorkingDraft, "liquidity">[];
   fxRates: FxRate[];
-  desk: Pick<DeskResult, "reportingCurrency" | "rows" | "totals" | "reserves" | "unvalued">;
+  desk: Pick<DeskResult, "reportingCurrency" | "rows" | "totals" | "reserves" | "unvalued"> & Partial<Pick<DeskResult, "view" | "unapprovedInDraft">>;
 }): LiquidityPlan {
   const { client, accounts, holdings, draft, fxRates, desk } = input;
   const others = input.others ?? [];
@@ -223,10 +235,14 @@ export function liquidityPlan(input: {
       const covered = same ? c.reserve : toReporting(c.reserve, c.currency, to, fxRates)?.value;
       if (covered != null) {
         const uncovered = (same ? need.amount : due) - covered;
+        // ACCEPTANCE_CORRECTIONS.md finding 3: the account's recorded eligible cash today, against the reserve it holds.
+        const recorded = reserveStatus(holdings, accounts).find((r) => r.accountId === c.accountId)?.available ?? null;
+        const basis: FundingBasis = recorded != null && recorded + 0.005 >= held.reserve ? "recorded" : simulatedDesk(desk) ? "simulated" : "approved";
+        const facts = { basis, recorded, after: held.available };
         funding =
           uncovered > 0.005
-            ? { state: "partial", accountName: name, reserve: c.reserve, reserveCurrency: c.currency, uncovered, currency: same ? need.currency : to, noted: !!c.assumptions?.trim() }
-            : { state: "funded", accountName: name, reserve: c.reserve, currency: c.currency };
+            ? { state: "partial", accountName: name, reserve: c.reserve, reserveCurrency: c.currency, uncovered, currency: same ? need.currency : to, noted: !!c.assumptions?.trim(), ...facts }
+            : { state: "funded", accountName: name, reserve: c.reserve, currency: c.currency, ...facts };
       }
     }
   }
@@ -237,6 +253,8 @@ export function liquidityPlan(input: {
     reportingCurrency: to,
     targetCash: targetPct == null || unvalued.length ? null : { pct: targetPct, amount: (targetPct / 100) * total, shortfall: short((targetPct / 100) * total) },
     proposedCash: { amount: proposedCash, shortfall: short(proposedCash) },
+    recordedCash: cashRow?.current ?? 0,
+    simulated: simulatedDesk(desk),
     reserved: { amount: reserved, shortfall: reserved == null ? null : short(reserved) },
     confirmation: conf,
     reserveAccount,
@@ -247,6 +265,9 @@ export function liquidityPlan(input: {
     after,
   };
 }
+
+/** The desk is the working draft with actions the advisor hasn't approved: its figures are a simulation. */
+const simulatedDesk = (desk: Partial<Pick<DeskResult, "view" | "unapprovedInDraft">>) => desk.view === "draft" && (desk.unapprovedInDraft?.length ?? 0) > 0;
 
 /** "$250,000" in US dollars, "EUR 250,000" otherwise (whole units: these are comparisons, not ledger figures). */
 export function money(n: number, currency: CurrencyCode): string {
@@ -267,6 +288,22 @@ export function targetDeparture(p: LiquidityPlan): { pct: number; held: number; 
 }
 const departureText = (d: { pct: number; held: number; above: number }, cur: CurrencyCode) =>
   `The proposal holds ${money(d.held, cur)} in cash, ${money(d.above, cur)} above the ${d.pct}% target, to cover it: approving the proposal approves that departure from your target. Or change the target.`;
+
+/** ACCEPTANCE_CORRECTIONS.md finding 3: a funded reserve, said by what its cash rests on. */
+function fundedText(f: Extract<LiquidityFunding, { state: "funded" }>): string {
+  const reserve = money(f.reserve, f.currency);
+  if (f.basis === "recorded") return `The withdrawal is fully funded: ${f.accountName}'s eligible cash holds the ${reserve} reserve.`;
+  if (f.basis === "approved")
+    return `Funded in the approved proposal: ${f.accountName}'s eligible cash after the approved actions is ${money(f.after, f.currency)}, holding the ${reserve} reserve.${f.recorded == null ? "" : ` Its recorded cash today is ${money(f.recorded, f.currency)}, so the withdrawal is funded only once those trades are placed.`}`;
+  return `Not funded yet: ${f.accountName}'s recorded eligible cash is ${f.recorded == null ? "not known" : money(f.recorded, f.currency)}, below the ${reserve} reserve. ${cashBasisText(f, f.currency)}`;
+}
+const partlyFunded = (f: { basis: FundingBasis }) => (f.basis === "simulated" ? "Not funded yet, and only partly covered if the draft is approved" : f.basis === "approved" ? "Partly funded in the approved proposal" : "Partly funded");
+function cashBasisText(f: { basis: FundingBasis; recorded: number | null; after: number }, currency: CurrencyCode): string {
+  const recorded = f.recorded == null ? "" : ` (recorded today: ${money(f.recorded, currency)})`;
+  return f.basis === "simulated"
+    ? `With the draft's unapproved actions simulated it would be ${money(f.after, currency)}${recorded}; the withdrawal is funded only once those actions are approved and their trades placed.`
+    : `After the approved actions the reserve's cash is ${money(f.after, currency)}${recorded}, funded once those trades are placed.`;
+}
 
 export function liquidityMessage(p: LiquidityPlan): string {
   if (p.status === "none") {
@@ -293,7 +330,11 @@ export function liquidityMessage(p: LiquidityPlan): string {
     parts.push(t.shortfall > 0 ? `The ${t.pct}% cash target comes to ${money(t.amount, cur)}, ${money(t.shortfall, cur)} less.` : `The ${t.pct}% cash target comes to ${money(t.amount, cur)}, enough to cover it.`);
     const d = targetDeparture(p);
     if (d) parts.push(departureText(d, cur));
-  } else parts.push(`The proposal holds ${money(p.proposedCash.amount, cur)} in cash${p.proposedCash.shortfall > 0 ? `, ${money(p.proposedCash.shortfall, cur)} less` : ""}.`);
+  } else
+    parts.push(
+      // ACCEPTANCE_CORRECTIONS.md finding 3: a draft with unapproved actions is a simulation, said as one.
+      `${p.simulated ? `Recorded cash today is ${money(p.recordedCash, cur)}. With the draft's unapproved actions simulated, the proposal would hold` : "The proposal holds"} ${money(p.proposedCash.amount, cur)} in cash${p.proposedCash.shortfall > 0 ? `, ${money(p.proposedCash.shortfall, cur)} less` : ""}.`
+    );
   if (!w.near) {
     parts.push("It is more than three years away, so no reserve is asked for.");
     const o = p.leftOver;
@@ -301,7 +342,7 @@ export function liquidityMessage(p: LiquidityPlan): string {
   } else if (p.confirmation === "confirmed") {
     const f = p.funding;
     if (!f) parts.push("You confirmed a reserve for it, but it can't be compared with the withdrawal without an exchange rate.");
-    else if (f.state === "funded") parts.push(`The withdrawal is fully funded: ${f.accountName}'s eligible cash holds the ${money(f.reserve, f.currency)} reserve.`);
+    else if (f.state === "funded") parts.push(fundedText(f));
     else if (f.state === "unchecked")
       parts.push(`Not confirmed as funded: ${f.accountName}'s eligible cash can't be valued, so whether it holds the ${money(f.reserve, f.currency)} reserve can't be checked.${f.reason ? ` ${f.reason}` : ""}`);
     else if (f.state === "short")
@@ -310,7 +351,8 @@ export function liquidityMessage(p: LiquidityPlan): string {
       );
     else {
       const rest = `the ${f.reserve > 0 ? "other " : ""}${money(f.uncovered, f.currency)} ${f.noted ? "relies on your funding note" : "has no recorded funding"}.`;
-      parts.push(f.reserve > 0 ? `Partly funded: the ${money(f.reserve, f.reserveCurrency)} reserve in ${f.accountName} covers part of the withdrawal; ${rest}` : `No reserve is kept for it in the proposal's accounts; ${rest}`);
+      parts.push(f.reserve > 0 ? `${partlyFunded(f)}: the ${money(f.reserve, f.reserveCurrency)} reserve in ${f.accountName} covers part of the withdrawal; ${rest}` : `No reserve is kept for it in the proposal's accounts; ${rest}`);
+      if (f.reserve > 0 && f.basis !== "recorded") parts.push(cashBasisText(f, f.reserveCurrency));
     }
     const s = p.split;
     if (s) parts.push(`${s.accountName}'s ${money(s.total, s.currency)} reserve is ${money(s.withdrawal, s.currency)} for the withdrawal and ${money(s.own, s.currency)} of its own.`);
@@ -356,7 +398,7 @@ export interface LiquidityReview {
   lines: LiquidityLine[];
 }
 
-export function liquidityReview(plan: LiquidityPlan, desk: Pick<DeskResult, "reserves" | "blocked" | "scope">, draft: Pick<WorkingDraft, "liquidity">): LiquidityReview {
+export function liquidityReview(plan: LiquidityPlan, desk: Pick<DeskResult, "reserves" | "blocked" | "scope"> & Partial<Pick<DeskResult, "view" | "unapprovedInDraft">>, draft: Pick<WorkingDraft, "liquidity">): LiquidityReview {
   const scope = new Set(desk.scope.accountIds);
   const confirmedIn = draft.liquidity?.accountId ?? null;
   const steps: LiquidityStep[] = [];
@@ -382,7 +424,13 @@ export function liquidityReview(plan: LiquidityPlan, desk: Pick<DeskResult, "res
       const remedy = `Raise ${money(gap, cur)} there (sales in the same trade group as its purchases), keep the reserve in an account whose cash holds it, or change the reserve.`;
       steps.push({ label: `Raise ${money(gap, cur)} in ${r.accountName} for its ${reserve} reserve`, button: "Resolve the reserve", href, detail: `${fact} ${remedy}` });
       lines.push({ tone: "warn", text: `${fact} ${remedy}`, href });
-    } else lines.push({ tone: "ok", text: `${r.accountName} keeps the ${reserve} reserve in its eligible cash (${money(r.available, cur)} after the proposal).`, href });
+    } else
+      lines.push({
+        tone: "ok",
+        // ACCEPTANCE_CORRECTIONS.md finding 3: the draft's cash is a simulation until its actions are approved.
+        text: `${r.accountName} keeps the ${reserve} reserve in its eligible cash (${money(r.available, cur)} after the ${simulatedDesk(desk) ? "draft's actions, simulated and not yet approved" : "proposal"}).`,
+        href,
+      });
   }
 
   // A trade group left out whole because it would take a held reserve below its level.
@@ -424,7 +472,18 @@ export function liquidityReview(plan: LiquidityPlan, desk: Pick<DeskResult, "res
       lines.unshift({ tone: "warn", text: detail, href: LIQUIDITY_HREF });
     } else if (plan.confirmation === "confirmed" && plan.funding) {
       const f = plan.funding;
-      if (f.state === "funded") lines.push({ tone: "ok", text: "The withdrawal is fully funded by that reserve.", href: LIQUIDITY_HREF });
+      if (f.state === "funded")
+        lines.push({
+          tone: "ok",
+          // ACCEPTANCE_CORRECTIONS.md finding 3: funded by recorded cash, by the approved proposal, or not yet (simulated).
+          text:
+            f.basis === "recorded"
+              ? "The withdrawal is fully funded by that reserve."
+              : f.basis === "approved"
+                ? `The withdrawal is funded in the approved proposal once its trades are placed (${money(f.recorded ?? 0, f.currency)} recorded today).`
+                : `Not funded yet: the reserve is held only in the simulated draft (${money(f.recorded ?? 0, f.currency)} recorded today). It is funded once the draft's actions are approved and their trades placed.`,
+          href: LIQUIDITY_HREF,
+        });
       else if (f.state === "unchecked") {
         // The account's reserve check above already names this cash line and its step; it is added here only when that
         // check didn't list the account. Either way nothing reads as funded.
@@ -437,9 +496,9 @@ export function liquidityReview(plan: LiquidityPlan, desk: Pick<DeskResult, "res
       } else if (f.state === "partial") {
         const u = money(f.uncovered, f.currency);
         const of = f.reserve > 0 ? `the other ${u} of the ${amount} withdrawal` : `the ${amount} withdrawal`;
-        if (f.noted) lines.push({ tone: "ok", text: `${f.reserve > 0 ? "Partly funded: " : ""}${f.reserve > 0 ? `the other ${u}` : `The ${amount}`} relies on your funding note.`, href: LIQUIDITY_HREF });
+        if (f.noted) lines.push({ tone: "ok", text: `${f.reserve > 0 ? `${partlyFunded(f)}: ` : ""}${f.reserve > 0 ? `the other ${u}` : `The ${amount}`} relies on your funding note.`, href: LIQUIDITY_HREF });
         else {
-          const detail = `${f.reserve > 0 ? `Partly funded: the ${money(f.reserve, f.reserveCurrency)} reserve in ${f.accountName} covers part of it, and the other ${u}` : `No reserve is kept for it, and the ${u}`} has no recorded funding. Raise the reserve, or record how the rest is funded.`;
+          const detail = `${f.reserve > 0 ? `${partlyFunded(f)}: the ${money(f.reserve, f.reserveCurrency)} reserve in ${f.accountName} covers part of it, and the other ${u}` : `No reserve is kept for it, and the ${u}`} has no recorded funding. Raise the reserve, or record how the rest is funded.`;
           steps.push({ label: `Fund ${of}`, button: "Record the funding", href: LIQUIDITY_HREF, detail });
           lines.push({ tone: "warn", text: detail, href: LIQUIDITY_HREF });
         }

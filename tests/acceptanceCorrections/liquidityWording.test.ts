@@ -1,0 +1,80 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Recommendation } from "@/domain/types";
+import { load, store, type M } from "../support/allocationFixture";
+import { household, IRA, IRA_VXUS } from "../support/okaforTwoAccounts";
+
+// ACCEPTANCE_CORRECTIONS.md finding 3: recorded cash, simulated draft cash, approved proposed cash, the reserve and the
+// unfunded part are told apart, and an unapproved simulated action never reads as funding the client's withdrawal.
+// Fictional Okafor household: the IRA holds $96,990 of recorded cash.
+
+vi.mock("zustand", async (orig) => ({ ...(await orig<typeof import("zustand")>()), create: (await import("../support/liveStore")).liveCreate }));
+const T0 = "2026-12-27T12:00:00Z";
+let m: M & Awaited<ReturnType<typeof extra>>;
+async function extra() {
+  return { ...(await import("@/engines/liquidityPlan")), ...(await import("@/engines/allocationDesk")) };
+}
+beforeEach(async () => {
+  vi.resetModules();
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(T0));
+  m = { ...(await load()), ...(await extra()) };
+  household(m);
+});
+afterEach(() => vi.useRealTimers());
+
+const cashOf = (accountId: string) => store(m).holdings.find((h) => h.accountId === accountId && h.assetClass === "cash")!;
+function setup(withdrawal: number, sell?: { amount: number; approved: boolean }) {
+  store(m).setDiscoveryAnswer("liquidity", { need: "planned", amount: withdrawal, currency: "USD", timing: "within_1_year" });
+  store(m).recordDiscoveryReview();
+  store(m).setAccountFunding(IRA, { cashHoldingId: cashOf(IRA).id, reserve: 0, reserveCurrency: "USD" });
+  if (sell) {
+    const r = { id: "r_raise", type: "raise_cash", title: "Raise cash for the withdrawal", rationale: "Fictional", priority: "high", relatedHoldingId: IRA_VXUS, relatedAccountId: IRA, actionAmount: sell.amount, approvedByAdvisor: sell.approved, status: sell.approved ? "approved" : "draft", includeInPdf: false, currency: "USD", createdAt: T0, updatedAt: T0 } as Recommendation;
+    m.useAtlasStore.setState({ recommendations: [...store(m).recommendations, r], workingDraft: { ...store(m).workingDraft, memberIds: [...store(m).workingDraft.memberIds, r.id] } });
+  }
+  expect(store(m).confirmLiquidityReserve({ accountId: IRA, reserve: withdrawal })).toEqual({ ok: true });
+}
+function desk() {
+  const s = store(m);
+  return m.evaluateDesk({ holdings: m.normalizeHoldings(s.holdings, s.fxRates, "USD"), accounts: s.accounts, recommendations: s.recommendations, draft: s.workingDraft, fx: { reportingCurrency: "USD", rates: s.fxRates }, view: "draft" });
+}
+function plan() {
+  const s = store(m);
+  return m.liquidityPlan({ client: s.client, accounts: s.accounts, holdings: s.holdings, draft: s.workingDraft, others: s.alternatives, fxRates: s.fxRates, desk: desk() });
+}
+const review = () => m.liquidityReview(plan(), desk(), store(m).workingDraft);
+
+describe("liquidity and funding language", () => {
+  it("recorded cash that already holds the reserve is funded, as before", () => {
+    setup(50_000);
+    expect(m.liquidityMessage(plan())).toContain("The withdrawal is fully funded: Okafor Rollover IRA's eligible cash holds the $50,000 reserve.");
+  });
+
+  it("an unapproved simulated sale never reads as funding the withdrawal", () => {
+    setup(120_000, { amount: 50_000, approved: false });
+    const p = plan();
+    if (p.status !== "planned") throw new Error("planned");
+    expect(p.funding).toMatchObject({ state: "funded", basis: "simulated", recorded: 96_990 });
+    // The proposal's cash: recorded today, and the draft's as a simulation.
+    expect(p.recordedCash).toBeGreaterThan(0);
+    expect(p.proposedCash.amount - p.recordedCash).toBeCloseTo(50_000, 6);
+    expect(p.simulated).toBe(true);
+    const msg = m.liquidityMessage(p);
+    expect(msg).not.toMatch(/fully funded|funded in the approved|withdrawal is funded(?! only once)/i);
+    expect(msg).toContain("Not funded yet: Okafor Rollover IRA's recorded eligible cash is $96,990, below the $120,000 reserve.");
+    expect(msg).toContain("With the draft's unapproved actions simulated it would be $146,990");
+    const lines = review().lines.map((l) => l.text).join(" ");
+    expect(lines).not.toMatch(/fully funded/);
+    expect(lines).toContain("simulated");
+    expect(lines).toContain("$96,990 recorded");
+  });
+
+  it("an approved sale funds it in the approved proposal, still not in the recorded cash", () => {
+    setup(120_000, { amount: 50_000, approved: true });
+    const p = plan();
+    if (p.status !== "planned") throw new Error("planned");
+    expect(p.funding).toMatchObject({ state: "funded", basis: "approved" });
+    const msg = m.liquidityMessage(p);
+    expect(msg).not.toMatch(/fully funded/);
+    expect(msg).toContain("Funded in the approved proposal: Okafor Rollover IRA's eligible cash after the approved actions is $146,990, holding the $120,000 reserve. Its recorded cash today is $96,990, so the withdrawal is funded only once those trades are placed.");
+  });
+});
