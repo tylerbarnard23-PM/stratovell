@@ -1,6 +1,7 @@
 "use client";
 
 import { approvalUncertainties } from "@/engines/approvalUncertainties";
+import { RecordMissingCostBasis } from "@/components/accounts/RecordMissingCostBasis";
 import * as React from "react";
 import { holdingsFromIncompleteImports } from "@/engines/importCompleteness";
 import { linkTargets, linksNeedingReview, unresolvedRecommendationLinks } from "@/engines/recommendationLinks";
@@ -1125,6 +1126,9 @@ function ReviewChecksPanel({ checks, funding, liquidity, concentration }: { chec
           ))}
         {taxSummary(checks) == null && <span className="text-ink-600"> Gains and losses aren&apos;t estimated until they are recorded.</span>}
       </p>
+      {/* ACCEPTANCE_CORRECTIONS.md finding 6: the existing confirmed bulk action, offered where a missing cost basis is
+          reported. It names the holdings and asks first; recorded amounts and earlier Unknowns stay as they are. */}
+      {[...checks.tax, ...checks.standaloneTax].some((x) => x.facts.some((f) => f.kind === "cost_basis")) && <RecordMissingCostBasis compact />}
       <p data-testid="review-checks-concentration">
         {/* ACCEPTANCE_CORRECTIONS.md finding 2: the draft as a whole first (every action in it), then each group's own part. */}
         <span className="font-medium">Concentration:</span> {concentrationSentences(concentration).join(" ") || "No investment other than cash is valued in the investment scope."}
