@@ -16,7 +16,7 @@ import { applyFix } from "@/components/connector/shareFix";
 import type { ShareCheck, ShareLevel } from "@/engines/shareChecks";
 import { SharePreview } from "@/components/connector/SharePreview";
 import { CLAUDE_NEW_CHAT_URL, CONTINUE_PROMPT, copyText } from "@/components/connector/useConnector";
-import { timelineLines, type ShareStatusView } from "@/components/connector/shareStatus";
+import { markRevised, reviseAfterSend, reviseOffer, reviseProgress, revisedPrompt, timelineLines, type ShareStatusView } from "@/components/connector/shareStatus";
 import { useShareAction } from "@/components/connector/useShareAction";
 
 // Task 5: the one share control for the engagement open here. Its status, next action and history come only from what
@@ -48,6 +48,9 @@ export function ShareStatus(p: ShareStatusProps) {
   const a = useShareAction(v, p);
   const { build, checks, status, blocked, confirmed, reconfirm, message } = a;
   const [copied, setCopied] = React.useState(false);
+  // ADVISOR_WORKFLOW_QUALITY.md PR 3: Ask Claude to revise (the same copy, shared again as the next update).
+  const [revising, setRevising] = React.useState(false);
+  const revise = reviseOffer(v, status);
   const box = React.useRef<HTMLElement>(null);
 
   React.useEffect(() => {
@@ -57,7 +60,7 @@ export function ShareStatus(p: ShareStatusProps) {
     p.onFocused();
   }, [p.focus, p]);
 
-  const prompt = (v.revision ?? 1) > 1 ? CONTINUE_PROMPT : p.firstPrompt;
+  const prompt = revisedPrompt(v.id, v.revision) ?? ((v.revision ?? 1) > 1 ? CONTINUE_PROMPT : p.firstPrompt);
   const share = () => void a.share();
   const retry = a.retry;
 
@@ -140,14 +143,110 @@ export function ShareStatus(p: ShareStatusProps) {
       )}
 
       {status.state === "returned" && (
-        <Link href={`/engagement/proposal?share=${encodeURIComponent(v.id)}`} className="inline-flex items-center justify-center gap-2 h-11 px-5 text-[15px] rounded-md font-medium bg-navy-900 text-white hover:bg-navy-800" data-testid="proposal-primary">
-          <ArrowRight className="h-4 w-4" aria-hidden />
-          {status.action?.label ?? "Review the proposal"}
-        </Link>
+        <div className="flex flex-wrap items-center gap-3">
+          <Link href={`/engagement/proposal?share=${encodeURIComponent(v.id)}`} className="inline-flex items-center justify-center gap-2 h-11 px-5 text-[15px] rounded-md font-medium bg-navy-900 text-white hover:bg-navy-800" data-testid="proposal-primary">
+            <ArrowRight className="h-4 w-4" aria-hidden />
+            {status.action?.label ?? "Review the proposal"}
+          </Link>
+          {revise && !revising && (
+            <Button variant="secondary" onClick={() => setRevising(true)} iconLeft={<RotateCcw className="h-4 w-4" />} className="min-h-11 sm:min-h-0" data-testid="share-revise-open">
+              Ask Claude to revise
+            </Button>
+          )}
+        </div>
       )}
+
+      {status.state === "returned" && revise && revising && <RevisePanel a={a} shareId={v.id} offer={revise} grantHours={p.grantHours} onDone={() => setRevising(false)} />}
 
       <Timeline view={v} />
     </section>
+  );
+}
+
+type ShareAction = ReturnType<typeof useShareAction>;
+
+/**
+ * ADVISOR_WORKFLOW_QUALITY.md PR 3: the consequence, the checks, what Claude will receive and the advisor's tick, then
+ * the same copy shared again as the next update. Used by the share control and by Proposal's review step.
+ */
+function RevisePanel({ a, shareId, offer, grantHours, onDone }: { a: ShareAction; shareId: string; offer: NonNullable<ReturnType<typeof reviseOffer>>; grantHours: number; onDone: () => void }) {
+  const { build, checks, blocked, confirmed, reconfirm } = a;
+  const send = async () => {
+    const after = reviseAfterSend(await a.share());
+    if (after.markRevised) markRevised(shareId, offer.next);
+    if (after.close) onDone();
+  };
+  return (
+    <div className="space-y-3 rounded-md bg-slatey-50 px-3 py-3" data-testid="share-revise">
+      <p className="text-[13px] text-ink-800" data-testid="share-revise-consequence">
+        {offer.consequence}
+      </p>
+      <ShareChecks checks={checks} />
+      <details className="text-[13px]">
+        <summary className="cursor-pointer font-medium text-navy-700">What Claude will receive</summary>
+        <div className="mt-3">
+          <SharePreview build={build} recipient="Claude" grantHours={grantHours} heading={false} />
+        </div>
+      </details>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+        <label className="flex items-start gap-2 text-[14px] text-ink-800">
+          <input type="checkbox" className="mt-1 h-4 w-4 accent-navy-800" checked={confirmed} onChange={(e) => a.tick(e.target.checked)} disabled={blocked} data-testid="share-revise-consent" />
+          <span>I&apos;ve checked what Claude will receive</span>
+        </label>
+        <Button onClick={() => void send()} disabled={blocked || !confirmed || build.preview.emptyScope} data-testid="share-revise-send">
+          Share again for a revision
+        </Button>
+        <Button variant="ghost" onClick={onDone} data-testid="share-revise-cancel">
+          Cancel
+        </Button>
+      </div>
+      {reconfirm && <p className="text-[13px] text-ink-700">What Claude would receive changed after you checked it, here or in another tab. Review it and confirm again.</p>}
+      {blocked && <p className="text-[13px] text-ink-600">Resolve the required items first.</p>}
+    </div>
+  );
+}
+
+/**
+ * Proposal's review step: Claude's draft is back and the share control isn't on the page, so Ask Claude to revise is
+ * offered here, beside Review proposal, with the same panel. Renders nothing unless the share offers a revision.
+ */
+export function ReviseShare(p: { view: ShareView; changed: boolean; grantHours: number; refresh: () => void; onEnded: (id: string) => void; unchecked?: boolean }) {
+  const a = useShareAction(p.view, p);
+  const offer = reviseOffer(p.view, a.status);
+  const [open, setOpen] = React.useState(false);
+  // A refusal (answered in another tab, stopped, a failed send) is said here: the share control isn't on the page.
+  const said = a.message ? (
+    <p role="alert" className="basis-full text-[13px] text-ink-800 rounded-md bg-gold-50 ring-1 ring-inset ring-gold-200 px-3 py-2" data-testid="share-message">
+      {a.message}
+    </p>
+  ) : null;
+  // Codex on d00d428: a revision update in flight, or one that failed before the server answered, is said here with
+  // Retry: the share control that would otherwise offer it isn't mounted while the returned proposal leads.
+  const progress = reviseProgress(a.status);
+  if (progress && !a.message)
+    return (
+      <div className="basis-full flex flex-wrap items-center gap-3" role="status" data-testid="share-revise-progress">
+        <p className="text-[13px] text-ink-800">{progress.text}</p>
+        {progress.retry && (
+          <Button variant="secondary" onClick={() => void a.retry()} iconLeft={<RotateCcw className="h-4 w-4" />} className="min-h-11 sm:min-h-0" data-testid="share-revise-retry">
+            Retry
+          </Button>
+        )}
+      </div>
+    );
+  if (!offer) return said;
+  return open ? (
+    <div className="basis-full space-y-2">
+      {said}
+      <RevisePanel a={a} shareId={p.view.id} offer={offer} grantHours={p.grantHours} onDone={() => setOpen(false)} />
+    </div>
+  ) : (
+    <>
+      {said}
+      <Button variant="secondary" onClick={() => setOpen(true)} iconLeft={<RotateCcw className="h-4 w-4" />} className="min-h-11 sm:min-h-0" data-testid="share-revise-open">
+        Ask Claude to revise
+      </Button>
+    </>
   );
 }
 
@@ -248,6 +347,7 @@ const FIX_LINK: Partial<Record<ShareCheck["fix"]["kind"], (id?: string) => { hre
   cost_basis: () => ({ href: "/engagement/portfolio/accounts", label: "Enter amounts" }),
   // REPEAT_PROPOSALS.md: Start a new proposal is on Recommendations, where it states what it changes before it runs.
   new_proposal: () => ({ href: "/engagement/proposal?step=review", label: "Open Recommendations" }),
+  liquidity_reserve: () => ({ href: "/engagement/proposal?step=prepare#liquidity", label: "Open Prepare" }),
 };
 
 function CheckItem({ c }: { c: ShareCheck }) {

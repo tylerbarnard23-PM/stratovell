@@ -20,6 +20,7 @@ import {
   type AuthorizedShare,
   type Consent,
   type ShareOutcome,
+  type ShareSendResult,
 } from "@/components/connector/shareStatus";
 
 // Task 6: the one way an update is shared from a page: exact-copy consent, the outbox, submit and retry with the
@@ -74,9 +75,9 @@ export function useShareAction(v: ShareView, o: ShareActionOptions) {
 
   const deps = () => ({ ...outboxDeps(), fetch: (u: string, i?: RequestInit) => window.fetch(u, i), ownerKey: ownerKey(false) });
 
-  function settle(copy: AuthorizedShare, outcome: ShareOutcome | { kind: "busy" } | { kind: "gone" }) {
+  function settle(copy: AuthorizedShare, outcome: ShareOutcome | { kind: "busy" } | { kind: "gone" }): ShareSendResult {
     setSending(null);
-    if (outcome.kind === "busy") return;
+    if (outcome.kind === "busy") return "busy";
     if (outcome.kind === "saved") {
       seen.current = Math.max(seen.current, outcome.latestRevision);
       setPending(null);
@@ -91,6 +92,7 @@ export function useShareAction(v: ShareView, o: ShareActionOptions) {
       else setMessage(outcome.message);
     }
     opts.current.refresh();
+    return outcome.kind === "saved" ? "saved" : outcome.kind === "retry" ? "retry" : outcome.kind === "ended" ? "ended" : outcome.kind === "gone" ? "gone" : "refused";
   }
 
   return {
@@ -111,13 +113,13 @@ export function useShareAction(v: ShareView, o: ShareActionOptions) {
      * Shares exactly the copy the advisor confirmed; nothing is sent when it changed after they ticked. `answers`: shared
      * from the question card, the revision of the question it answers (kept on the copy and its receipt).
      */
-    async share(answers?: number) {
+    async share(answers?: number): Promise<ShareSendResult> {
       setMessage(null);
       setFailure(null);
       const copy = authorizeConsented(consent, v.id, build.body, base, new Date(), answers);
-      if (!copy) return;
+      if (!copy) return "not_sent";
       setSending(copy);
-      settle(copy, await submitShare(copy, deps()));
+      return settle(copy, await submitShare(copy, deps()));
     },
     /** Sends again exactly the waiting copy, by its key. */
     async retry() {

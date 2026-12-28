@@ -382,7 +382,8 @@ function Desk() {
       </Card>
 
       <SectionDivider>Funding</SectionDivider>
-      <Card>
+      {/* Correction C1: the next action's reserve step links here (FUNDING_HREF). */}
+      <Card id="funding" tabIndex={-1} className="scroll-mt-4 focus:outline-hidden">
         <CardBody className="space-y-2">
           {d.scope.accountIds.map((id) => {
             const account = accounts.find((a) => a.id === id)!;

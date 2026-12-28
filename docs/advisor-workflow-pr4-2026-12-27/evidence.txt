@@ -1,0 +1,65 @@
+Advisor workflow quality, PR 4: advisor review experience (27 Dec 2026)
+Branch awq/4-review from feat/advisor-workflow-quality 79b8b92. Fictional Okafor household only; scripted
+connector (COPILOT_MODE=test); isolated *.localhost origins and fresh databases; nothing run on the owner's machine.
+
+1. Reproduction on the base (before)
+   Build: awq/3-preflight (base + PR 3, no PR 4 code). Backup: Okafor with version 1 issued, then Claude's
+   60/35/5 decision returned unapproved (1 allocation strategy, 6 trades in 2 trade groups).
+   - Each card's "This group alone" row ended at the whole proposal's result (Equity 59.8%, Fixed Income 35.4%)
+     for BOTH groups: group 1 "74.9% -> 59.8%", group 2 "69.0% -> 59.8%". The row started from the proposal
+     with the other group applied, so it was cumulative, not standalone. (before-desktop-group2.png)
+   - Listing: "the 7 recommendations in Working draft" (1 strategy + 6 trades counted as 7 recommendations).
+   - The same client evidence list was quoted on the strategy and again on every group card (2 copies).
+   - Keep or move showed two separate weight tables and no single current / target / proposed comparison.
+     (before-desktop-compare.png)
+   - No proposal-level place for restrictions, tax facts not recorded and concentration changes.
+
+2. Regression tests written first (RED), then the fix (GREEN)
+   tests/advisorWorkflow/reviewExperience.test.ts (11 tests):
+     RED: 'alone' starts from the recorded holdings, 'in this proposal' from the proposal without it;
+          one row only when no other group is in the proposal; working paper labels both rows;
+          a strategy is not counted as a trade; approvedNowText; page listing counts; nextAction pending text;
+          reviewChecks (2). All failed before the code existed, then passed.
+   tests/recommendations/tradeGroupPage.test.ts: evidence quoted once (strategy-evidence x1,
+     trade-group-evidence x0, trade-group-evidence-ref x2); outline; review-checks panel.
+     Honest note: the outline page test and the checks-panel page test were written in the same step as the
+     outline UI; the outline UI test was not run RED separately. The reviewChecks engine tests were RED first.
+   tests/nextAction.test.ts: the sticky next step names what waits ("Approve 1 allocation strategy and 6 trades
+     in 2 groups") when the facts carry it - RED (1 failed | 13 passed), then GREEN 14/14. Found from the phone
+     screenshot, where the sticky bar still said "Approve a recommendation".
+   Tests updated as intended contract changes (wording or layout, no behaviour relaxed):
+     recommendationKeepOrMove.test.ts (compact table), uiPolish/oneNextAction.test.ts (dialog parity now read
+     from the table rows), proposalFacts.test.ts (two new optional strings in the exact shape),
+     recommendations/deliverPendingRoute.test.ts (Deliver names "N trades in M groups ... waiting").
+
+3. Browser acceptance (after) - scripts/pr4.cjs, same backup, PR 4 build, desktop 1280 and phone (iPhone 13)
+   desktop 8/8 PASS, phone 8/8 PASS, no page errors:
+   - one compact table: Equity 84.1% | 60.0% | 59.8%; Fixed Income 11.1% | 35.0% | 35.4%;
+     Cash & Equivalents 4.8% | 5.0% | 4.8%
+   - standalone rows both start from the recorded holdings: group 1 Equity 84.1% -> 69.0% (-15.1 pp),
+     group 2 Equity 84.1% -> 74.9% (-9.2 pp)
+   - cumulative rows are separate and labelled "In this proposal (with the other groups)":
+     group 1 74.9% -> 59.8%, group 2 69.0% -> 59.8%
+   - client evidence quoted once (strategy 1, in groups 0, links 2)
+   - outline by strategy and account; "Before you approve" with restrictions, tax facts not recorded
+     (4 per group: tax treatment and cost basis) and largest holding
+   - counts: "1 allocation strategy and 6 trades in 2 groups" in the listing and the pending step
+   Screenshots: after-desktop-group2.png, after-desktop-compare.png, after-desktop-checks.png,
+   after-desktop-outline.png, after-phone-compare.png, after-phone-checks.png.
+   The first after run reported one FAIL from the script itself (it read only the standalone row and
+   expected the label inside it); the script was corrected to read the whole card. The page was unchanged.
+
+4. What did not change
+   No calculation path: both rows come from evaluateSelection, the table from the desk evaluation the two
+   sides already used. No stored shape, STORE_VERSION 13, no connector or tool change, no PDF change, no
+   approval, funding, tax, restriction or readiness rule relaxed. One next action: the new panels add links
+   only.
+
+5. Limitations (recorded, not fixed here)
+   - Concentration is the largest directly held position per group, not a look-through measure.
+   - The outline lists groups by account; the cards themselves keep their order.
+   - The "Current draft (N)" and "All recommendations (N)" view buttons still count records.
+   - connectorInputs sets the scripted client's name to "Client", shown as "[client]" in some scripted text
+     (pre-existing, cosmetic).
+
+6. Checks: see checks.txt in this folder (typecheck, full tests, eval, build).

@@ -24,9 +24,18 @@ export interface PaperRestriction {
   text: string;
 }
 
+export type PaperMixRow = { assetClass: AssetClass; label: string; beforePct: number; afterPct: number; deltaPts: number; deltaAmount: number };
+
 export interface GroupPaper {
-  /** The group's own effect by asset class: the active alternative without it and with it (percent of the result's scope). */
-  mix: { assetClass: AssetClass; label: string; beforePct: number; afterPct: number; deltaPts: number; deltaAmount: number }[];
+  /** The group's effect within the proposal: the active alternative without it and with it (percent of the result's scope). */
+  mix: PaperMixRow[];
+  /**
+   * ADVISOR_WORKFLOW_QUALITY.md PR 4: the group on its own, from the recorded holdings with no other action applied.
+   * Equal to `mix` when nothing else in the proposal moves the starting point.
+   */
+  alone: PaperMixRow[];
+  /** Other actions in the proposal change the starting point, so `mix` and `alone` differ. */
+  othersInProposal: boolean;
   /** The buckets the group moves in each dimension, with each side's coverage. A null side holds nothing in that bucket. */
   exposure: {
     dimension: PaperDimension;
@@ -69,17 +78,28 @@ function withoutLegs(inp: ProposalInputs, legs: Recommendation[]): ProposalInput
   return { ...inp, recommendations: inp.recommendations.filter((r) => !ids.has(r.id)), draft: { ...inp.draft, memberIds: inp.draft.memberIds.filter((x) => !ids.has(x)) } };
 }
 
-export function groupPaper(full: ProposalInputs, legs: Recommendation[], ctx: { classifications: SecurityClassification[] }): GroupPaper {
-  const inp = withoutLegs(full, legs);
-  const before = evaluateSelection(inp, [], null);
-  const after = evaluateSelection(inp, legs, null);
+function mixOf(before: ReturnType<typeof evaluateSelection>, after: ReturnType<typeof evaluateSelection>): PaperMixRow[] {
   const classes = new Set<AssetClass>([...before.rows, ...after.rows].map((r) => r.assetClass));
-  const mix = [...classes].map((c) => {
+  return [...classes].map((c) => {
     const b = before.rows.find((r) => r.assetClass === c);
     const a = after.rows.find((r) => r.assetClass === c);
     const beforePct = b?.resultPct ?? 0;
     const afterPct = a?.resultPct ?? 0;
     return { assetClass: c, label: (a ?? b)!.label, beforePct, afterPct, deltaPts: round1(afterPct - beforePct), deltaAmount: cents((a?.resultAmount ?? 0) - (b?.resultAmount ?? 0)) };
+  });
+}
+
+export function groupPaper(full: ProposalInputs, legs: Recommendation[], ctx: { classifications: SecurityClassification[] }): GroupPaper {
+  const inp = withoutLegs(full, legs);
+  const before = evaluateSelection(inp, [], null);
+  const after = evaluateSelection(inp, legs, null);
+  const mix = mixOf(before, after);
+  // PR 4: the same evaluator from the recorded holdings, with no action of the proposal applied.
+  const bare: ProposalInputs = { ...inp, draft: { ...inp.draft, memberIds: [] } };
+  const alone = mixOf(evaluateSelection(bare, [], null), evaluateSelection(bare, legs, null));
+  const othersInProposal = mix.some((r) => {
+    const a = alone.find((x) => x.assetClass === r.assetClass);
+    return !a || Math.abs(a.beforePct - r.beforePct) >= MOVED_PTS || Math.abs(a.afterPct - r.afterPct) >= MOVED_PTS;
   });
 
   const deskBefore = deskWith(inp);
@@ -136,6 +156,8 @@ export function groupPaper(full: ProposalInputs, legs: Recommendation[], ctx: { 
   const kinds = paperLegs.map((l) => l.restriction?.kind);
   return {
     mix,
+    alone,
+    othersInProposal,
     exposure,
     largest: { before: largestOf(eb), after: largestOf(ea) },
     cash,

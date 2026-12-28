@@ -1,0 +1,68 @@
+Stratovell plugin 0.1.3: release note, compatibility and rollback (built, tested, not published)
+Advisor workflow quality, correction C6 (27 Dec 2026). Fictional data only.
+
+Package
+  integrations/claude-plugin/upload/stratovell-plugin-0.1.3.zip
+  sha256 359082f17a349c7e3d2107bb4fd20d3db4c2f12772d361984efebc8885939f05
+  Files: .claude-plugin/plugin.json 436 B, .mcp.json 127 B, NOTICE.md 930 B, README.md 4260 B,
+         skills/stratovell-proposal/SKILL.md 10475 B
+  Connector URL (unchanged from 0.1.2): https://stratovell.vercel.app/api/mcp
+  Rollback package (unchanged): stratovell-plugin-0.1.2.zip
+  sha256 d8aeeecf591b07fb0e66a1eb29cb58446b0c4005971104344910018bd00d731d
+
+Changes from 0.1.2
+  1. plugin.json: version 0.1.3; author url https://github.com/tylerbarnard23-PM/stratovell (was the old repository
+     address, which redirects).
+  2. NOTICE.md: the LICENSING.md link points at the stratovell repository.
+  3. SKILL.md:
+     - lists check_allocation: Stratovell's own check of a complete decision, the same one propose_allocation runs,
+       which saves nothing and doesn't use the one decision;
+     - step 2: checks reported as not shared (passed: null: advisor profile and disclosures) are decided in Stratovell;
+       quote the tool's explanation and don't report them as failing;
+     - step 4: check the complete decision with check_allocation first, fix what it reports, check again if needed;
+       if check_allocation isn't available, go straight to propose_allocation; then return the decision once;
+     - new section "If a decision is already saved": one decision per update; don't send another after an
+       already-saved refusal; tell the advisor, who can choose Ask Claude to revise; read once, check once or twice,
+       and don't simulate every position, to stay within the share's 30 tool calls.
+  4. README.md: the 0.1.3 paragraph, one plugin at a time, install step 1 names both zips.
+  No change to .mcp.json, the connector, OAuth or the call budget.
+
+Tests
+  - tests/claudePlugin.test.ts 63/63 (version and author URL, no old repository address in any package file, the
+    preflight rules, the 0.1.2 zip and checksum pinned, and validation against a tool list without check_allocation
+    reporting exactly: "skills/stratovell-proposal/SKILL.md: names a tool the connector doesn't have:
+    check_allocation").
+  - claude plugin validate (Claude CLI 2.1.358): default profile passes for 0.1.3 and for 0.1.2.
+    --profile directory --strict fails for 0.1.3 with LICENSE_MISSING; warnings ICON_MISSING and
+    PRIVACY_URL_MISSING. These are listing requirements, not install requirements; see
+    docs/roadmap/MARKETPLACE_DISTRIBUTION.md section 2.4. A licence is an owner decision; none was added.
+    Output: plugin-0.1.3-validate.txt.
+  - Live check against a deployment with the matching tools (integrations/claude-plugin/live-check.cjs): the
+    scripted test client connected to the isolated C5 build (awq/c5-okafor-scenario 8406cf2, own PostgreSQL
+    database, http://c5.localhost:3480), consented with a fictional Okafor engagement, read tools/list (12 tools,
+    including check_allocation) and validated both zips against it: 0.1.3 compatible, 0.1.2 compatible. The token
+    was revoked afterwards. Output: plugin-0.1.3-live-check.txt.
+
+Compatibility
+  - Production (origin/main 1465c3d) has no check_allocation. 0.1.3 must not be handed out until the release
+    candidate is deployed and live-check.cjs reports it compatible there. Until then the delivered package stays
+    0.1.2. 0.1.3 still points at the production address because that is where it will be used; it is held, not
+    delivered.
+  - 0.1.2 on the release candidate: compatible. check_allocation is additive and its tools/list description
+    explains it, so a 0.1.2 session can still use it without the skill naming it.
+  - 0.1.3 on a server without check_allocation (for example after a server rollback): the skill skips the check
+    and returns the decision directly, as 0.1.2 does.
+
+Installation experience (Claude on the web; measured on our flow, not with a genuine Claude session)
+  Remove the old plugin, upload the zip, Connect, share on Stratovell's consent page: about four screens. A new
+  connection is needed after any plugin swap. One Stratovell plugin at a time avoids two entries with the same
+  tools.
+
+Rollback procedure
+  See integrations/claude-plugin/INSTALL_NOTES.md, "Moving to plugin 0.1.3, and back to 0.1.2": remove 0.1.3,
+  upload stratovell-plugin-0.1.2.zip, connect and share again. Removing a plugin doesn't end a share: Stop sharing
+  in Stratovell or let it expire (24 hours). Approved versions are unaffected.
+
+Not done
+  - Not published, not submitted to any directory, not delivered to the acceptance package. A genuine Claude.ai
+    acceptance of 0.1.3 waits for the owner's approval of the release-candidate deployment.

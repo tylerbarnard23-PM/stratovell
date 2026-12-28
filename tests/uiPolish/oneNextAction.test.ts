@@ -103,7 +103,10 @@ describe("8l: the approval dialog shows the preview's own figures", () => {
     const data = keepOrMove();
     const panel = m.renderToStaticMarkup(React.createElement(m.KeepOrMovePanel, { data, approvedNow: "", onKeepCurrent: () => {} }));
     const dialog = m.renderToStaticMarkup(React.createElement(m.VersionFigures, { data }));
-    const want = rows(panel, "kom-move");
+    // ADVISOR_WORKFLOW_QUALITY.md PR 4: the panel's weights are one table (current, target, proposed); the dialog shows
+    // the proposed weight and the target of each row, in the same rounding.
+    const cells = [...panel.matchAll(/<tr[^>]*data-testid="kom-compare-row"[^>]*>(.*?)<\/tr>/g)].map((x) => [...x[1].matchAll(/<td[^>]*>(.*?)<\/td>/g)].map((c) => text(c[1])));
+    const want = cells.map(([label, , target, proposed]) => `${label} ${proposed} ${target}`);
     // This household's preview to one decimal (repeatProposal.test.ts asserts the same 59.8 / 35.4 / 4.8). The browser
     // journey's Okafor household checks the plan's 60.0 / 35.0 / 5.0 in the dialog.
     expect(want.map((r) => r.split(" ").slice(-2, -1)[0])).toEqual(["59.8%", "35.4%", "4.8%"]);

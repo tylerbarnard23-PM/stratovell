@@ -17,12 +17,29 @@ export interface LatestVersion {
   finalIssued: boolean;
   /** When the version was approved (the snapshot's own record), for the share-first rule. */
   approvedAt?: string;
+  /**
+   * ADVISOR_WORKFLOW_QUALITY.md PR 1: the recommendation IDs the version froze. A working proposal holding none of them is
+   * a new proposal, not a change to this version. Absent for a caller that doesn't read them (today's behaviour).
+   */
+  memberIds?: string[];
 }
 
-export function latestVersionFacts<S extends { id: string; version: number; approvedAt?: string }>(snapshots: S[], history: PdfGenerationJob[], matches: (s: S) => boolean): LatestVersion | null {
+export function latestVersionFacts<S extends { id: string; version: number; approvedAt?: string; inputs?: { recommendations?: { id: string }[] } }>(
+  snapshots: S[],
+  history: PdfGenerationJob[],
+  matches: (s: S) => boolean
+): LatestVersion | null {
   const top = snapshots.reduce<S | null>((a, s) => (!a || s.version > a.version ? s : a), null);
   if (!top) return null;
-  return { id: top.id, version: top.version, current: matches(top), finalIssued: !!issuedClientProposal(history, top.id), ...(top.approvedAt ? { approvedAt: top.approvedAt } : {}) };
+  const members = top.inputs?.recommendations;
+  return {
+    id: top.id,
+    version: top.version,
+    current: matches(top),
+    finalIssued: !!issuedClientProposal(history, top.id),
+    ...(top.approvedAt ? { approvedAt: top.approvedAt } : {}),
+    ...(Array.isArray(members) ? { memberIds: members.map((r) => r.id) } : {}),
+  };
 }
 
 /** The work the working proposal holds, in the status's order, as the pill names it; null when there is none. */

@@ -55,8 +55,8 @@ export function FirmSettingsView(p: FirmSettingsProps) {
             <Input id={id("phone")} className={FIELD} type="tel" autoComplete="tel" value={advisor.phone ?? ""} onChange={(e) => p.onChange({ phone: e.target.value })} />
           </Field>
           <p className="sm:col-span-2 text-2xs text-ink-500 leading-relaxed">
-            Disclosures refer to the adviser as <code className="bg-slatey-100 rounded px-1">[Firm]</code>. Once you replace the sample firm
-            name, proposals use your firm name there instead.
+            Disclosures refer to the adviser as <code className="bg-slatey-100 rounded px-1">[Firm]</code>. New proposals print the firm name
+            recorded here in place of [Firm], the sample firm&apos;s included. A version approved earlier prints as it was approved.
           </p>
           <p className="sm:col-span-2 text-2xs text-ink-500 leading-relaxed border-t border-ink-100 pt-3">
             The advisor of record remains responsible for the suitability and implementation of every recommendation in a

@@ -35,7 +35,8 @@ describe("Deliver: recommendations waiting for approval", () => {
     store(m).includeAllEligible(m.includeAllPlan(store(m)).ids);
     expect(store(m).setTradeGroupApproval(legs[0].allocationLeg!.groupId, true).ok).toBe(true);
     const p = note(deliver());
-    expect(p).toMatch(/recommendations? (wait|waits) for your approval/);
+    // ADVISOR_WORKFLOW_QUALITY.md PR 4: it names what waits (trades by group, a strategy), not "N recommendations".
+    expect(p).toMatch(/\d+ trades? in \d+ groups?.* waiting for your approval/);
     expect(p).toContain('href="/engagement/proposal?step=approve"');
   });
 

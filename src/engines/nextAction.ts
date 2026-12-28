@@ -73,13 +73,20 @@ export function nextAction({ holdings, view, latest, proposal }: NextActionInput
   if (before) return { label: before.todo, href: stageHref(before.href), stage: before.stage, button: before.action ?? "Open it" };
   const fromShare = proposal ? proposalStep(proposal) : null;
   if (fromShare) return fromShare;
+  // Correction C1 (ADVISOR_WORKFLOW_QUALITY.md §12): a known reserve or liquidity requirement comes before every Proposal
+  // and Deliver step, so the next action never says Approve while it stands. Approval keeps its own gates.
+  const l = proposal?.liquidity;
+  if (l) return { label: l.label, href: l.href, stage: "proposal", button: l.button };
   const first = READINESS_STAGES.map((st) => view.byStage[st][0]).find(Boolean);
-  if (first) return { label: first.todo, href: stageHref(first.href), stage: first.stage, button: first.action ?? "Open it" };
+  // ADVISOR_WORKFLOW_QUALITY.md PR 4: nothing approved yet while records wait: name what waits (a strategy is not a trade).
+  const waiting = first?.code === "approved_recs" && proposal && proposal.pending > 0 && proposal.pendingText ? `Approve ${proposal.pendingText}` : null;
+  if (first) return { label: waiting ?? first.todo, href: stageHref(first.href), stage: first.stage, button: first.action ?? "Open it" };
   // Review of #150: recommendations waiting for approval come before any version step, also when an issued version
   // still matches (the status then reads Awaiting advisor approval, not Delivered).
   if (proposal && proposal.pending > 0) {
     const n = proposal.pending;
-    return { label: `Approve ${n} recommendation${n === 1 ? "" : "s"}`, href: `${PROPOSAL}#review`, stage: "proposal", button: "Review recommendations" };
+    // ADVISOR_WORKFLOW_QUALITY.md PR 4: name what waits (a strategy is not a trade) when the facts say it.
+    return { label: `Approve ${proposal.pendingText ?? `${n} recommendation${n === 1 ? "" : "s"}`}`, href: `${PROPOSAL}#review`, stage: "proposal", button: "Review recommendations" };
   }
   if (!latest || !latest.current) return { label: `Approve version ${(latest?.version ?? 0) + 1}`, href: "/engagement/deliver/review#approve-version", stage: "deliver", button: "Approve the version" };
   if (!latest.finalIssued) return { label: `Download the client proposal for version ${latest.version}`, href: "/engagement/deliver/review#latest-version", stage: "deliver", button: "Download the proposal" };

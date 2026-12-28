@@ -125,7 +125,8 @@ const section = (markup: string, name: string) => {
 /** The Advisor Recommendations page's text (Your Proposal names the page too: this is its own heading). */
 const recsPage = (markup: string) => {
   const t = textOf(markup);
-  const at = t.indexOf("05 Advisor Recommendations");
+  // C4: an executive-v2 client PDF numbers its pages consecutively, so the section is found by its title.
+  const at = t.search(/\b\d\d Advisor Recommendations/);
   const end = t.indexOf("Before / After Allocation", at);
   return t.slice(at, end < 0 ? undefined : end);
 };
@@ -135,6 +136,9 @@ const json = (v: ApprovedSnapshot) => JSON.parse(JSON.stringify(v)) as ApprovedS
 const beforePr3 = (m: L, v: ApprovedSnapshot): ApprovedSnapshot => {
   const inputs = { ...v.inputs } as ApprovedSnapshot["inputs"] & { clientWording?: string };
   delete inputs.clientWording;
+  // Nor the executive layout marker or the required count it froze (ADVISOR_WORKFLOW_QUALITY.md PR 5), which came later.
+  delete (inputs as { clientProposal?: string }).clientProposal;
+  delete (inputs as { requiredDiscovery?: unknown }).requiredDiscovery;
   const b = { ...v, inputs };
   return { ...b, fingerprint: m.snapshotFingerprint(b) };
 };
@@ -253,8 +257,9 @@ describe("PR 3: Okafor version 2's client PDF reads as a client document", () =>
       expect(count(why, reason), `Why: ${reason}`).toBe(1);
       expect(count(recs, reason), `Advisor Recommendations: ${reason}`).toBe(1);
     }
-    // One Why item per group, naming both of its trades.
-    expect(why).toMatch(/Reduce Apple Inc\.[^.]*; increase iShares Core U\.S\. Aggregate Bond ETF[^:]*: Reduce Apple Inc\., the largest position/);
+    // One Why item per group, named by its account (C4 review): its trades are listed once, under Implementation.
+    expect(why).toMatch(/Okafor Joint Brokerage ?: Reduce Apple Inc\., the largest position/);
+    expect(why).not.toMatch(/Reduce Apple Inc\.[^.]*; increase iShares Core U\.S\. Aggregate Bond ETF/);
     // Each trade keeps its own entry and figures, and says what it is carried out with.
     expect(count(recs, "Carried out together with recommendation")).toBe(4);
   });
@@ -310,7 +315,12 @@ describe("PR 3: a version approved before this PR reprints exactly as approved",
   });
 
   it("the advisor record doesn't read the marker: with and without it, the same bytes", async () => {
-    const { m, v2 } = await okaforV2();
+    const { m, v2: approved } = await okaforV2();
+    // Compared without the executive layout (ADVISOR_WORKFLOW_QUALITY.md PR 5), which beforePr3 also removes.
+    const inputs = { ...approved.inputs } as ApprovedSnapshot["inputs"] & { clientProposal?: string; requiredDiscovery?: unknown };
+    delete inputs.clientProposal;
+    delete inputs.requiredDiscovery;
+    const v2 = { ...approved, inputs, fingerprint: m.snapshotFingerprint({ ...approved, inputs }) };
     const legacy = beforePr3(m, v2);
     const strip = (s: string) => s.replace(new RegExp(v2.fingerprint, "g"), "FP").replace(new RegExp(legacy.fingerprint, "g"), "FP");
     expect(strip(html(m, v2, "advisor_record"))).toBe(strip(html(m, legacy, "advisor_record")));

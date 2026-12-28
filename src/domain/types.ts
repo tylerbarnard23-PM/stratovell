@@ -1498,8 +1498,25 @@ export interface WorkingDraft {
   inputBasis: DraftInputBasis | null;
   /** D2a: the model revision this alternative is pinned to, or null. Newer revisions are never followed automatically. */
   model?: { id: string; revision: number } | null;
+  /** ADVISOR_WORKFLOW_QUALITY.md PR 2: the advisor's confirmation of the reserve for a planned withdrawal. Absent: none. */
+  liquidity?: LiquidityConfirmation;
   createdAt: string;
   updatedAt: string;
+}
+
+/**
+ * The advisor's confirmation that a planned withdrawal is covered by a reserve: which reviewed answer it confirms, the
+ * account whose funding rule holds the reserve (the reserve itself lives on that rule, in its cash line's currency),
+ * the timing and any assumptions. A confirmation, not a calculation: the desk enforces the reserve as any other.
+ */
+export interface LiquidityConfirmation {
+  answerHash: string;
+  accountId: string;
+  reserve: number;
+  currency: CurrencyCode;
+  timing: "within_1_year" | "1_to_3_years" | "over_3_years";
+  assumptions?: string;
+  confirmedAt: string;
 }
 
 export interface Proposal {
@@ -1622,6 +1639,21 @@ export interface SnapshotInputs {
    * Read only by the client PDF. Covered by the fingerprint.
    */
   clientWording?: "plain-v1";
+  /**
+   * ADVISOR_WORKFLOW_QUALITY.md PR 5: the client proposal's executive layout, frozen at approval (domain/clientProposal).
+   * Present: the documents resolve [Firm] to the recorded firm name, Your Proposal shows the allocation before and after,
+   * data completeness replaces the data-quality score, and the discovery count is `requiredDiscovery`'s. Absent (a
+   * version approved before it): both documents reprint exactly as approved. Covered by the fingerprint.
+   */
+  clientProposal?: import("./clientProposal").ClientProposal;
+  /** PR 5: the required discovery questions at approval, frozen with `clientProposal` (only with it). */
+  requiredDiscovery?: { total: number; complete: number };
+  /**
+   * Codex on 881aa49 (ADVISOR_WORKFLOW_QUALITY.md §13): the reserve confirmed for the planned withdrawal at approval
+   * (engines/clientLiquidity `currentWithdrawalReserve`). Absent when none was current, and on every version approved
+   * before it. Read only by the executive-v2 client PDF's Liquidity section. Covered by the fingerprint.
+   */
+  withdrawalReserve?: { accountId: string; reserve: number; currency: CurrencyCode };
 }
 
 /** The client brief as a proposal presents it: what was recorded and reviewed, and what wasn't discussed. Never the private notes or the advisor's note for the analysis. */

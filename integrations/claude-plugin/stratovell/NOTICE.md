@@ -1,6 +1,6 @@
 # Notice
 
-- **Licensing.** This plugin is part of the Stratovell project. Its licensing follows the project's [LICENSING.md](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/blob/main/LICENSING.md). It sets no separate license.
+- **Licensing.** This plugin is part of the Stratovell project. Its licensing follows the project's [LICENSING.md](https://github.com/tylerbarnard23-PM/stratovell/blob/main/LICENSING.md). It sets no separate license.
 - **What was used.** The plugin's layout follows Anthropic's public plugin documentation: `.claude-plugin/plugin.json`, `.mcp.json` and `skills/<name>/SKILL.md`.
   - The skill and README were written independently for Stratovell.
   - No text, skill, command or code was copied from Anthropic's Claude for Financial Advisors plugin, which is Apache-2.0, or from any other plugin.

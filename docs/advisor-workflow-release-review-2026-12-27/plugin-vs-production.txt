@@ -1,0 +1,12 @@
+Offline check against production 1465c3d's tool list (CONNECTOR_TOOLS exported from the 1465c3d source, 11 tools; no request to production)
+
+stratovell-plugin-0.1.3.zip (version 0.1.3, sha256 359082f17a349c7e3d2107bb4fd20d3db4c2f12772d361984efebc8885939f05)
+  connector URL in the package: https://stratovell.vercel.app/api/mcp
+  INCOMPATIBLE with this deployment
+  - skills/stratovell-proposal/SKILL.md: names a tool the connector doesn't have: check_allocation
+
+stratovell-plugin-0.1.2.zip (version 0.1.2, sha256 d8aeeecf591b07fb0e66a1eb29cb58446b0c4005971104344910018bd00d731d)
+  connector URL in the package: https://stratovell.vercel.app/api/mcp
+  compatible with this deployment
+
+incompatible: 1

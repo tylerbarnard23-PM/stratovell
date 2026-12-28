@@ -380,7 +380,8 @@ function PendingApprovals() {
   if (proposal.pending === 0) return null;
   return (
     <p role="note" className="rounded-md bg-warning-50 px-3 py-2 text-[13px] text-ink-800 ring-1 ring-inset ring-warning-500/40" data-testid="deliver-pending-approvals">
-      {proposal.pending} {proposal.pending === 1 ? "recommendation waits" : "recommendations wait"} for your approval. A version holds only approved recommendations.{" "}
+      {proposal.pendingText ?? `${proposal.pending} ${proposal.pending === 1 ? "recommendation" : "recommendations"}`} waiting for your approval. A version holds only approved
+      recommendations.{" "}
       <Link href={`${sectionHref("proposal")}?step=approve`} className="font-medium text-navy-700 hover:underline">
         Approve them in Proposal
       </Link>

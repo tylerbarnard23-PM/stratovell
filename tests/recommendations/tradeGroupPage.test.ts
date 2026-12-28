@@ -35,7 +35,10 @@ describe("trade groups on Recommendations", () => {
     const html = page();
     expect(count(html, 'data-testid="trade-group"')).toBe(2);
     expect(count(html, 'data-testid="trade-group-why"')).toBe(2);
-    expect(html).toContain('data-testid="trade-group-evidence"');
+    // ADVISOR_WORKFLOW_QUALITY.md PR 4: the strategy's client evidence is listed once, with the strategy; each group points to it.
+    expect(count(html, 'data-testid="strategy-evidence"')).toBe(1);
+    expect(count(html, 'data-testid="trade-group-evidence"')).toBe(0);
+    expect(count(html, 'data-testid="trade-group-evidence-ref"')).toBe(2);
     expect(count(html, 'data-testid="group-before-after"')).toBe(2);
     expect(html).toContain('data-testid="group-tax"');
     // The six trade records are behind "Edit trade details", not six approval rows.
@@ -101,5 +104,41 @@ describe("trade groups on Recommendations", () => {
     } finally {
       (globalThis as { window: { location: { search: string } } }).window.location.search = "";
     }
+  });
+});
+
+describe("PR 4: supporting evidence without repetition", () => {
+  it("each reviewed answer the strategy relies on is quoted once on the page, and the groups keep their own explanation", async () => {
+    await addedToProposal(m);
+    const html = page();
+    const strategy = store(m).recommendations.find((r) => r.allocationStrategy)!;
+    const basis = strategy.allocationStrategy!.clientBasis ?? [];
+    expect(basis.length).toBeGreaterThan(0);
+    for (const b of basis) expect(count(html, `\u201c${b.said}\u201d`)).toBe(1);
+    expect(html).toContain("Client evidence it relies on");
+    expect(html).toMatch(/href="#rec-[^"]+"[^>]*>listed once with the allocation strategy/);
+    expect(count(html, 'data-testid="trade-group-why"')).toBe(2);
+  });
+});
+
+describe("PR 4: the page outlines the proposal by strategy and account", () => {
+  it("with two groups, one outline lists the account and links each group's card", async () => {
+    await addedToProposal(m);
+    const html = page();
+    expect(count(html, 'data-testid="proposal-outline"')).toBe(1);
+    expect(count(html, 'data-testid="outline-group"')).toBe(2);
+    expect(html).toMatch(/data-testid="outline-group"[^>]*><a[^>]*href="#group-/);
+  });
+});
+
+describe("PR 4: one place for what to check before approving", () => {
+  it("the page shows the proposal's checks once, each linked to its group", async () => {
+    await addedToProposal(m);
+    const html = page();
+    expect(count(html, 'data-testid="review-checks"')).toBe(1);
+    const block = html.split('data-testid="review-checks"')[1].split("</section>")[0];
+    expect(block).toMatch(/Restrictions/);
+    expect(block).toMatch(/Tax facts not recorded/);
+    expect(block).toMatch(/Largest holding/);
   });
 });

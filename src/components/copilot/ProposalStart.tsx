@@ -11,7 +11,7 @@ import { CLAUDE_CONNECTORS_URL, CLAUDE_NEW_CHAT_URL, claudePrompt, copyText, typ
 import { StopSharingButton } from "@/components/connector/StopSharingDialog";
 import { engagementShares } from "@/components/connector/shareState";
 import { ClaudeConnection, addressCopyText, openClaudeConnectors, type AddressCopy } from "@/components/connector/ClaudeConnection";
-import { Headline, ShareStatus } from "@/components/connector/ShareStatus";
+import { Headline, ReviseShare, ShareStatus } from "@/components/connector/ShareStatus";
 import { shareStatus } from "@/components/connector/shareStatus";
 import type { ShareView } from "@/server/connector/connector";
 import { savePendingQuestion } from "./pendingQuestion";
@@ -173,9 +173,13 @@ export function ProposalStart(p: ProposalStartProps) {
         {step.label}
       </Button>
     ) : step.key === "review" ? (
-      <Button size="lg" onClick={p.after.review?.onReview} iconLeft={<ArrowRight className="h-4 w-4" />} data-testid="proposal-primary">
-        {step.label}
-      </Button>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button size="lg" onClick={p.after.review?.onReview} iconLeft={<ArrowRight className="h-4 w-4" />} data-testid="proposal-primary">
+          {step.label}
+        </Button>
+        {/* ADVISOR_WORKFLOW_QUALITY.md PR 3: the share control isn't shown at this step, so Ask Claude to revise is here. */}
+        {view && <ReviseShare view={view} changed={!!p.claude.current?.changed} grantHours={connector?.grantHours ?? 24} refresh={p.claude.refresh} onEnded={() => p.claude.refresh()} unchecked={failed} />}
+      </div>
     ) : step.key === "answer" || step.key === "approve" || step.key === "issue" ? (
       <Link
         href={(step.key === "answer" ? p.after.question?.href : step.key === "approve" ? (p.after.added?.href ?? step.href) : step.href) ?? "/engagement/proposal?step=review"}

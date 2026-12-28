@@ -1,0 +1,32 @@
+PR 2 liquidity and advisor objectives: evidence (27 Dec 2026, cloud container, fictional Okafor household, scripted test mode)
+
+RED (before the change): tests/advisorWorkflow/liquidityPlan.test.ts 9 failed (module missing). The privacy test was checked separately: it fails with the snapshot filter removed and passes with it.
+
+Final checks on this head:
+typecheck: exit 0
+tests:       Tests  4 failed | 3079 passed | 44 skipped (3127)
+  the 4 failures are tests/pdfPageNotice.test.ts (real Chromium); they fail identically at the untouched base 79b8b92 in this container; unrelated
+eval:       Tests  2 passed (2)
+build: exit 0
+
+Browser (production build, isolated *.localhost origin and database, backup restored through /clients). First run found the reserve prefill defect (blank after confirming eligible cash); fixed and rerun:
+[desktop] PASS Prepare names the withdrawal and the shortfall against the 5% cash target "A $250,000 withdrawal is planned within 1 year. The 5% cash target comes to $200,957, $49,043 less. Confirm the reserve, the account it comes from and the timing. Withdrawal, within 1 year $250,000 Cash target (5%) $200,"
+[desktop] PASS the figures show withdrawal, target, proposed cash and reserve ""
+[desktop] PASS it says the allocation after the withdrawal can't be shown while cash is short, and sells nothing ""
+[desktop] PASS the reserve is prefilled with the withdrawal, in the cash line's currency "250000"
+[desktop] PASS the confirmation says what was saved "Confirmed: $250,000 kept as a reserve in Okafor Joint Brokerage's eligible cash, for a withdrawal within 1 year. Assumptions: Paid from the joint account in March (fictional). Change"
+[desktop] PASS the reserve now covers the withdrawal "A $250,000 withdrawal is planned within 1 year. The 5% cash target comes to $200,957, $49,043 less. You confirmed the reserve for it. Withdrawal, within 1 year $250,000 Cash target (5%) $200,957 $49,043 short Proposed cash $193,390 $56,610 short Reserved on funding rules $250,000 The proposed cash 
+[desktop] PASS the allocation desk reads the confirmed reserve "990.00 FUNDING Okafor Joint Brokerage Saved rule: Cash & Money Market; reserve $250,000.00. Cash & Money Market (USD) Reserve (USD) Save funding ru"
+[desktop] PASS nothing was proposed and the targets are unchanged {"recs":0,"targets":{"equity":60,"fixed_income":35,"cash":5}}
+[desktop] PASS no page errors []
+[desktop] clicks from the open household to a confirmed reserve: 2
+[phone] PASS Prepare names the withdrawal and the shortfall against the 5% cash target "A $250,000 withdrawal is planned within 1 year. The 5% cash target comes to $200,957, $49,043 less. Confirm the reserve, the account it comes from and the timing. Withdrawal, within 1 year $250,000 Cash target (5%) $200,"
+[phone] PASS the figures show withdrawal, target, proposed cash and reserve ""
+[phone] PASS it says the allocation after the withdrawal can't be shown while cash is short, and sells nothing ""
+[phone] PASS the reserve is prefilled with the withdrawal, in the cash line's currency "250000"
+[phone] PASS the confirmation says what was saved "Confirmed: $250,000 kept as a reserve in Okafor Joint Brokerage's eligible cash, for a withdrawal within 1 year. Assumptions: Paid from the joint account in March (fictional). Change"
+[phone] PASS the reserve now covers the withdrawal "A $250,000 withdrawal is planned within 1 year. The 5% cash target comes to $200,957, $49,043 less. You confirmed the reserve for it. Withdrawal, within 1 year $250,000 Cash target (5%) $200,957 $49,043 short Proposed cash $193,390 $56,610 short Reserved on funding rules $250,000 The proposed cash 
+[phone] PASS the allocation desk reads the confirmed reserve "990.00 FUNDING Okafor Joint Brokerage Saved rule: Cash & Money Market; reserve $250,000.00. Cash & Money Market (USD) Reserve (USD) Save funding ru"
+[phone] PASS nothing was proposed and the targets are unchanged {"recs":0,"targets":{"equity":60,"fixed_income":35,"cash":5}}
+[phone] PASS no page errors []
+[phone] clicks from the open household to a confirmed reserve: 2

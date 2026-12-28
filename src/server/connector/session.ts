@@ -3,7 +3,7 @@ import type { AgentContext } from "@/copilot/context";
 import { checkFigures, draftClaimTexts, tradeEvidence, withHeldSentences } from "@/copilot/evidence";
 import type { CopilotSnapshot } from "@/copilot/snapshot";
 import { TEST_PROVIDER_MODEL } from "@/copilot/testProvider";
-import { citationTexts, CopilotContext, copilotToolsFor, executeTool } from "@/copilot/tools";
+import { citationTexts, CopilotContext, copilotToolsFor, executeTool, SHARE_WITHHELD_CHECKS } from "@/copilot/tools";
 import { candidateKey, type CandidateResolution } from "@/securityData/candidates";
 import { USE_IN_CLAUDE_MARK } from "@/engines/recommendationOrigin";
 import type { RecommendationOrigin } from "@/domain/types";
@@ -41,6 +41,7 @@ export type Inputs = CopilotSnapshot & { workingDraft: WorkingDraft };
 export function replay(inputs: Inputs, calls: RecordedCall[], now: Date): CopilotContext {
   const ctx = new CopilotContext(inputs, now);
   ctx.task = "allocation_proposal";
+  ctx.withheldChecks = SHARE_WITHHELD_CHECKS;
   calls.forEach((c, i) => {
     ctx.turn = i;
     ctx.citationRules = c.v === 2 ? 2 : 1;

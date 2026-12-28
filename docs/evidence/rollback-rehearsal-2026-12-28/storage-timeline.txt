@@ -1,0 +1,94 @@
+== A-prod before: 0 keys; indexedDB []; page errors 0
+== A-prod after: 4 keys; indexedDB []; page errors 0
+   stratovell-engagement-opened                                 67a555b36cab      51
+   stratovell-engagement:eng_jx9oqt1y9blh9w5b                   5b2e0287fae3   70950  store v13 recs 14 versions v1:bfbbea9e1edd8558:None:ec35b52c158a
+   stratovell-engagements                                       6aaeaf6cb89f     279
+   stratovell-last-engagement                                   0f08d704b3b0      20
+   vs previous: keys changed ['stratovell-engagement-opened', 'stratovell-engagement:eng_jx9oqt1y9blh9w5b', 'stratovell-engagements', 'stratovell-last-engagement']; keys lost []; approved versions lost or changed []
+== B-rc before: 0 keys; indexedDB []; page errors 0
+== B-rc after: 4 keys; indexedDB []; page errors 0
+   stratovell-engagement-opened                                 892713d48116      51
+   stratovell-engagement:eng_jx9oqt1y9blh9w5b                   5b2e0287fae3   70950  store v13 recs 14 versions v1:bfbbea9e1edd8558:None:ec35b52c158a
+   stratovell-engagements                                       6aaeaf6cb89f     279
+   stratovell-last-engagement                                   0f08d704b3b0      20
+   vs previous: keys changed ['stratovell-engagement-opened', 'stratovell-engagement:eng_jx9oqt1y9blh9w5b', 'stratovell-engagements', 'stratovell-last-engagement']; keys lost []; approved versions lost or changed []
+== C-rc before: 6 keys; indexedDB []; page errors 0
+   stratovell-connector-owner                                   8e5f507d5639      43
+   stratovell-engagement-opened                                 a72c50557a64      51
+   stratovell-engagement:eng_jx9oqt1y9blh9w5b                   30f461affaa2  116695  store v13 recs 21 versions v1:bfbbea9e1edd8558:None:ec35b52c158a, v2:884f2f9230cbd480:executive-v2:f7936f6e82c5
+   stratovell-engagements                                       6aaeaf6cb89f     279
+   stratovell-last-engagement                                   0f08d704b3b0      20
+   stratovell-share-ended:grant_tGJTAB-1A8b5OebeRSeflJ3T        5a4d734e4501      24
+   vs previous: keys changed ['stratovell-connector-owner', 'stratovell-engagement-opened', 'stratovell-engagement:eng_jx9oqt1y9blh9w5b', 'stratovell-share-ended:grant_tGJTAB-1A8b5OebeRSeflJ3T']; keys lost []; approved versions lost or changed []
+== C-rc after: 6 keys; indexedDB []; page errors 0
+   stratovell-connector-owner                                   8e5f507d5639      43
+   stratovell-engagement-opened                                 1c53e63c7c04      51
+   stratovell-engagement:eng_jx9oqt1y9blh9w5b                   30f461affaa2  116695  store v13 recs 21 versions v1:bfbbea9e1edd8558:None:ec35b52c158a, v2:884f2f9230cbd480:executive-v2:f7936f6e82c5
+   stratovell-engagements                                       6aaeaf6cb89f     279
+   stratovell-last-engagement                                   0f08d704b3b0      20
+   stratovell-share-ended:grant_tGJTAB-1A8b5OebeRSeflJ3T        5a4d734e4501      24
+   vs previous: keys changed ['stratovell-engagement-opened']; keys lost []; approved versions lost or changed []
+== D-prod before: 6 keys; indexedDB []; page errors 0
+   stratovell-connector-owner                                   8e5f507d5639      43
+   stratovell-engagement-opened                                 1c53e63c7c04      51
+   stratovell-engagement:eng_jx9oqt1y9blh9w5b                   30f461affaa2  116695  store v13 recs 21 versions v1:bfbbea9e1edd8558:None:ec35b52c158a, v2:884f2f9230cbd480:executive-v2:f7936f6e82c5
+   stratovell-engagements                                       6aaeaf6cb89f     279
+   stratovell-last-engagement                                   0f08d704b3b0      20
+   stratovell-share-ended:grant_tGJTAB-1A8b5OebeRSeflJ3T        5a4d734e4501      24
+   vs previous: keys changed []; keys lost []; approved versions lost or changed []
+== D-prod after: 6 keys; indexedDB []; page errors 0
+   stratovell-connector-owner                                   8e5f507d5639      43
+   stratovell-engagement-opened                                 acc9b24cf40c      51
+   stratovell-engagement:eng_jx9oqt1y9blh9w5b                   30f461affaa2  116695  store v13 recs 21 versions v1:bfbbea9e1edd8558:None:ec35b52c158a, v2:884f2f9230cbd480:executive-v2:f7936f6e82c5
+   stratovell-engagements                                       6aaeaf6cb89f     279
+   stratovell-last-engagement                                   0f08d704b3b0      20
+   stratovell-share-ended:grant_tGJTAB-1A8b5OebeRSeflJ3T        5a4d734e4501      24
+   vs previous: keys changed ['stratovell-engagement-opened']; keys lost []; approved versions lost or changed []
+== D3-prod before: 6 keys; indexedDB []; page errors 0
+   stratovell-connector-owner                                   8e5f507d5639      43
+   stratovell-engagement-opened                                 81c1a229afb5      51
+   stratovell-engagement:eng_jx9oqt1y9blh9w5b                   a80319713a82  118277  store v13 recs 21 versions v1:bfbbea9e1edd8558:None:ec35b52c158a, v2:884f2f9230cbd480:executive-v2:f7936f6e82c5
+   stratovell-engagements                                       6aaeaf6cb89f     279
+   stratovell-last-engagement                                   0f08d704b3b0      20
+   stratovell-share-ended:grant_tGJTAB-1A8b5OebeRSeflJ3T        5a4d734e4501      24
+   vs previous: keys changed ['stratovell-engagement-opened', 'stratovell-engagement:eng_jx9oqt1y9blh9w5b']; keys lost []; approved versions lost or changed []
+== D3-prod after: 6 keys; indexedDB []; page errors 0
+   stratovell-connector-owner                                   8e5f507d5639      43
+   stratovell-engagement-opened                                 babe4928c228      51
+   stratovell-engagement:eng_jx9oqt1y9blh9w5b                   a80319713a82  118277  store v13 recs 21 versions v1:bfbbea9e1edd8558:None:ec35b52c158a, v2:884f2f9230cbd480:executive-v2:f7936f6e82c5
+   stratovell-engagements                                       6aaeaf6cb89f     279
+   stratovell-last-engagement                                   0f08d704b3b0      20
+   stratovell-share-ended:grant_tGJTAB-1A8b5OebeRSeflJ3T        5a4d734e4501      24
+   vs previous: keys changed ['stratovell-engagement-opened']; keys lost []; approved versions lost or changed []
+== D4-prod before: 6 keys; indexedDB []; page errors 0
+   stratovell-connector-owner                                   8e5f507d5639      43
+   stratovell-engagement-opened                                 d9fb93009ac4      51
+   stratovell-engagement:eng_jx9oqt1y9blh9w5b                   c7acc6c15a1d  152367  store v13 recs 21 versions v1:bfbbea9e1edd8558:None:ec35b52c158a, v2:884f2f9230cbd480:executive-v2:f7936f6e82c5, v3:a8b2b596386c003c:None:20168052f655
+   stratovell-engagements                                       6aaeaf6cb89f     279
+   stratovell-last-engagement                                   0f08d704b3b0      20
+   stratovell-share-ended:grant_tGJTAB-1A8b5OebeRSeflJ3T        5a4d734e4501      24
+   vs previous: keys changed ['stratovell-engagement-opened', 'stratovell-engagement:eng_jx9oqt1y9blh9w5b']; keys lost []; approved versions lost or changed []
+== D4-prod after: 6 keys; indexedDB []; page errors 0
+   stratovell-connector-owner                                   8e5f507d5639      43
+   stratovell-engagement-opened                                 80a1538e3ff8      51
+   stratovell-engagement:eng_jx9oqt1y9blh9w5b                   c7acc6c15a1d  152367  store v13 recs 21 versions v1:bfbbea9e1edd8558:None:ec35b52c158a, v2:884f2f9230cbd480:executive-v2:f7936f6e82c5, v3:a8b2b596386c003c:None:20168052f655
+   stratovell-engagements                                       6aaeaf6cb89f     279
+   stratovell-last-engagement                                   0f08d704b3b0      20
+   stratovell-share-ended:grant_tGJTAB-1A8b5OebeRSeflJ3T        5a4d734e4501      24
+   vs previous: keys changed ['stratovell-engagement-opened']; keys lost []; approved versions lost or changed []
+== E-rc before: 6 keys; indexedDB []; page errors 0
+   stratovell-connector-owner                                   8e5f507d5639      43
+   stratovell-engagement-opened                                 80a1538e3ff8      51
+   stratovell-engagement:eng_jx9oqt1y9blh9w5b                   c7acc6c15a1d  152367  store v13 recs 21 versions v1:bfbbea9e1edd8558:None:ec35b52c158a, v2:884f2f9230cbd480:executive-v2:f7936f6e82c5, v3:a8b2b596386c003c:None:20168052f655
+   stratovell-engagements                                       6aaeaf6cb89f     279
+   stratovell-last-engagement                                   0f08d704b3b0      20
+   stratovell-share-ended:grant_tGJTAB-1A8b5OebeRSeflJ3T        5a4d734e4501      24
+   vs previous: keys changed []; keys lost []; approved versions lost or changed []
+== E-rc after: 6 keys; indexedDB []; page errors 0
+   stratovell-connector-owner                                   8e5f507d5639      43
+   stratovell-engagement-opened                                 7d0f47beaa27      51
+   stratovell-engagement:eng_jx9oqt1y9blh9w5b                   c7acc6c15a1d  152367  store v13 recs 21 versions v1:bfbbea9e1edd8558:None:ec35b52c158a, v2:884f2f9230cbd480:executive-v2:f7936f6e82c5, v3:a8b2b596386c003c:None:20168052f655
+   stratovell-engagements                                       6aaeaf6cb89f     279
+   stratovell-last-engagement                                   0f08d704b3b0      20
+   stratovell-share-ended:grant_tGJTAB-1A8b5OebeRSeflJ3T        5a4d734e4501      24
+   vs previous: keys changed ['stratovell-engagement-opened']; keys lost []; approved versions lost or changed []

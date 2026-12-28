@@ -1,0 +1,36 @@
+Documents on each build (rollback rehearsal, 28 December 2026). Each Download/Reprint button on Deliver was pressed;
+every PDF request's HTTP status and the resulting file or on-screen message are listed. Fictional Okafor household.
+
+D. Rolled back to production 1465c3d (versions 1 and 2 on record; version 2 approved on the candidate)
+  request 422 /api/proposals/prop_nr7x7cnz/generate-pdf?variant=final
+  request 422 /api/proposals/prop_nr7x7cnz/generate-pdf?variant=final&document=advisor_record
+  request 422 /api/proposals/prop_nr7x7cnz/generate-pdf?variant=final
+  request 422 /api/proposals/prop_nr7x7cnz/generate-pdf?variant=final&document=advisor_record
+  Download the client proposal: no file. The client proposal of version 2 wasn't produced. Not a valid approved version: inputs: Unrecognized keys: "clientProposal", "requiredDiscovery", "withdrawalReserve". |
+  Download the advisor record: no file. The advisor record of version 2 wasn't produced. Not a valid approved version: inputs: Unrecognized keys: "clientProposal", "requiredDiscovery", "withdrawalReserve". |
+  page errors: 0
+
+E. Rolled forward to the candidate 65af992 (versions 1, 2 and 3; version 3 approved on production during the rollback)
+  request 200 /api/proposals/prop_nr7x7cnz/generate-pdf?variant=final
+  request 200 /api/proposals/prop_nr7x7cnz/generate-pdf?variant=final&document=advisor_record
+  request 200 /api/proposals/prop_nr7x7cnz/generate-pdf?variant=final
+  request 200 /api/proposals/prop_nr7x7cnz/generate-pdf?variant=final&document=advisor_record
+  request 200 /api/proposals/prop_nr7x7cnz/generate-pdf?variant=final
+  request 200 /api/proposals/prop_nr7x7cnz/generate-pdf?variant=final&document=advisor_record
+  request 200 /api/proposals/prop_nr7x7cnz/generate-pdf?variant=final
+  request 200 /api/proposals/prop_nr7x7cnz/generate-pdf?variant=final&document=advisor_record
+  request 200 /api/proposals/prop_nr7x7cnz/generate-pdf?variant=final
+  request 200 /api/proposals/prop_nr7x7cnz/generate-pdf?variant=final&document=advisor_record
+  request 200 /api/proposals/prop_nr7x7cnz/generate-pdf?variant=final
+  request 200 /api/proposals/prop_nr7x7cnz/generate-pdf?variant=final&document=advisor_record
+  Download the client proposal: approved version 3, 470954 bytes
+  Download the advisor record: approved version 3, 348924 bytes
+  Reprint the client proposal: approved version 2, 462640 bytes
+  Reprint the advisor record: approved version 2, 349550 bytes
+  Reprint the client proposal: approved version 1, 437286 bytes
+  Reprint the advisor record: approved version 1, 337511 bytes
+  page errors: 0
+
+Version 2 issued on the candidate (Phase C) against version 2 reprinted after the round trip (Phase E):
+  client proposal 16 pages vs 16, advisor record 14 vs 14; pdftotext differs only in the issue time
+  (12:54 AM vs 1:10 AM). Fingerprint 884f2f9230cbd480 printed in both.

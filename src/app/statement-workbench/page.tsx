@@ -9,8 +9,9 @@ import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
-import type { ExtractedHolding, SourceDocument } from "@/domain/types";
+import type { ExtractedHolding, Holding, SourceDocument } from "@/domain/types";
 import { formatDateTime } from "@/utils/formatting";
+import { evidenceText, statementEvidence, verificationText } from "@/engines/statementEvidence";
 
 export default function StatementWorkbenchPage() {
   return (
@@ -25,6 +26,7 @@ function Inner() {
   const [activeId, setActiveId] = React.useState<string | null>(docs[0]?.id ?? null);
   const update = useAtlasStore((s) => s.updateSourceDocument);
   const active = docs.find((d) => d.id === activeId) ?? null;
+  const holdings = useAtlasStore((s) => s.holdings);
 
   return (
     <>
@@ -76,7 +78,7 @@ function Inner() {
           </Card>
 
           <div>
-            {active ? <SourcePanel doc={active} onUpdate={(p) => update(active.id, p)} /> : null}
+            {active ? <SourcePanel doc={active} holdings={holdings} onUpdate={(p) => update(active.id, p)} /> : null}
           </div>
         </div>
       )}
@@ -84,9 +86,11 @@ function Inner() {
   );
 }
 
-function SourcePanel({ doc, onUpdate }: { doc: SourceDocument; onUpdate: (p: Partial<SourceDocument>) => void }) {
+function SourcePanel({ doc, holdings, onUpdate }: { doc: SourceDocument; holdings: Holding[]; onUpdate: (p: Partial<SourceDocument>) => void }) {
   const ex = doc.extraction;
   const allHoldings: ExtractedHolding[] = ex?.accounts.flatMap((a) => a.holdings) ?? [];
+  // PR 6: a restored statement's rows are archived (a backup never keeps them); its holdings are still traced to it.
+  const evidence = statementEvidence(doc, holdings);
   return (
     <Card>
       <CardHeader>
@@ -110,7 +114,18 @@ function SourcePanel({ doc, onUpdate }: { doc: SourceDocument; onUpdate: (p: Par
           <Field label="Pages" value={doc.pageCount ? String(doc.pageCount) : "—"} />
         </div>
 
-        {ex && (
+        <div className="rounded-md bg-slatey-50 px-3 py-2 text-[13px] text-ink-800 space-y-0.5" data-testid="statement-evidence">
+          <p>
+            <span className="font-medium">{evidence.rows === "archived" ? "Archived evidence: " : "Evidence: "}</span>
+            {evidenceText(evidence)}
+          </p>
+          <p data-testid="statement-verification">
+            <span className="font-medium">Verification: </span>
+            {verificationText(evidence)}
+          </p>
+        </div>
+
+        {ex && evidence.rows === "kept" && (
           <div>
             <div className="text-2xs uppercase tracking-widest text-ink-500 mb-2">Extracted Holdings ({allHoldings.length})</div>
             <div className="overflow-x-auto rounded-md border border-ink-100">

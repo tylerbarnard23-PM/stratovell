@@ -28,6 +28,14 @@ function markup(logo?: string) {
 
 const attr = (tag: string, name: string) => new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1] ?? null;
 
+describe("ADVISOR_WORKFLOW_QUALITY.md PR 5: the Firm page says what a new document prints for [Firm]", () => {
+  it("the recorded firm name, the sample's included; versions approved earlier print as approved", () => {
+    const text = markup().replace(/<[^>]+>/g, "").replace(/&#x27;/g, "'").replace(/\s+/g, " ");
+    expect(text).not.toContain("Once you replace the sample firm name");
+    expect(text).toContain("New proposals print the firm name recorded here in place of [Firm], the sample firm's included. A version approved earlier prints as it was approved.");
+  });
+});
+
 describe("the Firm page's inputs", () => {
   for (const logo of [undefined, PNG_1x1]) {
     it(`each has an accessible name${logo ? " (with a logo)" : ""}`, () => {

@@ -12,6 +12,8 @@ import { CONNECTOR_TOOLS } from "@/server/connector/session";
 import * as pkg from "../integrations/claude-plugin/package.mjs";
 // @ts-expect-error: a plain .cjs module with no type declarations
 import * as privacy from "../docs/evidence/claude-plugin-poc-2026-12-21/privacy.cjs";
+// @ts-expect-error: a plain .cjs module with no type declarations
+import * as liveCheck from "../integrations/claude-plugin/live-check.cjs";
 
 const P = pkg as {
   PACKAGE_DIR: string;
@@ -90,21 +92,45 @@ describe("Stratovell plugin package", () => {
     ]) expect(skill).toMatch(rule);
   });
 
-  it("is version 0.1.2 on the primary address, and the README points at its zip", () => {
-    // Dual-domain migration: 0.1.2 changes only the connector address. Its skill is 0.1.1's, word for word.
+  it("is version 0.1.3 on the primary address, with the renamed repository's links, and the README points at its zip", () => {
     const manifest = JSON.parse(readFileSync(join(P.PACKAGE_DIR, ".claude-plugin/plugin.json"), "utf8"));
-    expect(manifest.version).toBe("0.1.2");
+    expect(manifest.version).toBe("0.1.3");
+    expect(manifest.author.url).toBe("https://github.com/tylerbarnard23-PM/stratovell");
     expect(P.DEFAULT_URL).toBe("https://stratovell.vercel.app/api/mcp");
     const readme = readFileSync(join(P.PACKAGE_DIR, "README.md"), "utf8");
-    expect(readme).toContain("stratovell-plugin-0.1.2.zip");
+    expect(readme).toContain("stratovell-plugin-0.1.3.zip");
+    expect(readme).toContain("keep 0.1.2");
     expect(readme).toContain("https://stratovell.vercel.app/api/mcp");
+    for (const f of P.listFiles()) expect(readFileSync(join(P.PACKAGE_DIR, f), "utf8"), f).not.toContain("atlas-proposal-engine");
   });
 
-  it("keeps the 0.1.0 and 0.1.1 zips exactly as released, on the original address", () => {
+  // Correction C6 (27 Dec): the preflight, the one-decision recovery, the call limit and withheld readiness checks.
+  it("0.1.3 checks the complete decision with check_allocation before returning it, and falls back when the tool is absent", () => {
+    expect(CONNECTOR_TOOLS.map((t) => t.name)).toContain("check_allocation");
+    for (const rule of [
+      /Check the complete decision with `check_allocation` first/,
+      /If `check_allocation` isn't available, go straight to `propose_allocation`/,
+      /If Stratovell says a decision for this update is already saved, don't send another/,
+      /\*\*Ask Claude to revise\*\* in Stratovell/,
+      /don't simulate every position before checking the whole decision/,
+      /Checks reported as not shared \(`passed: null`/,
+    ])
+      expect(skill).toMatch(rule);
+  });
+
+  it("0.1.3 is not for a connector without check_allocation: validated against such a tool list, only that tool is missing", () => {
+    // Why 0.1.3 waits for the release that lists check_allocation (production at 1465c3d doesn't): 0.1.2 stays installed.
+    const older = tools.filter((t) => t.name !== "check_allocation");
+    expect(P.validatePackage({ tools: older })).toEqual(["skills/stratovell-proposal/SKILL.md: names a tool the connector doesn't have: check_allocation"]);
+  });
+
+  it("keeps the 0.1.0, 0.1.1 and 0.1.2 zips exactly as released (0.1.2 is the rollback package)", () => {
     const upload = join(P.PACKAGE_DIR, "..", "upload");
     const sha = (f: string) => createHash("sha256").update(readFileSync(join(upload, f))).digest("hex");
     expect(sha("stratovell-plugin-0.1.0.zip")).toBe("4c1c95f594bbac261ec62ce79f5498cf8b2192c2889a89202807a355b27049f6");
     expect(sha("stratovell-plugin-0.1.1.zip")).toBe("ea0b882aae98e2a6556dc9b60ddf9750c96b813111970e998330349b98a296e9");
+    expect(sha("stratovell-plugin-0.1.2.zip")).toBe("d8aeeecf591b07fb0e66a1eb29cb58446b0c4005971104344910018bd00d731d");
+    expect(JSON.parse(execFileSync("unzip", ["-p", join(upload, "stratovell-plugin-0.1.2.zip"), ".mcp.json"]).toString()).mcpServers.stratovell.url).toBe("https://stratovell.vercel.app/api/mcp");
     for (const f of ["stratovell-plugin-0.1.0.zip", "stratovell-plugin-0.1.1.zip"]) {
       const mcp = JSON.parse(execFileSync("unzip", ["-p", join(upload, f), ".mcp.json"]).toString());
       expect(mcp.mcpServers.stratovell.url, f).toBe("https://atlas-proposal-engine.vercel.app/api/mcp");
@@ -198,5 +224,54 @@ describe("the proof of concept's privacy check", () => {
     const recorded = JSON.parse(readFileSync(join(__dirname, "../docs/evidence/claude-plugin-poc-2026-12-21/run/mcp-texts.json"), "utf8"));
     expect(recorded.length).toBeGreaterThan(10);
     expect(PRIV.privateHits(recorded)).toEqual([]);
+  });
+});
+
+describe("Codex on e013605: the live check calls the deployment it was given", () => {
+  const apiBase = (liveCheck as { apiBase?: (o: string) => string }).apiBase;
+  it("a hosted origin is used as configured, so registration, token, tools and revocation reach that deployment", () => {
+    expect(apiBase?.("https://stratovell.vercel.app")).toBe("https://stratovell.vercel.app");
+    expect(apiBase?.("https://atlas-proposal-engine.vercel.app/")).toBe("https://atlas-proposal-engine.vercel.app");
+  });
+  it("only an isolated *.localhost origin is called on the loopback address, keeping its port", () => {
+    expect(apiBase?.("http://c5.localhost:3480")).toBe("http://127.0.0.1:3480");
+    expect(apiBase?.("http://localhost:3000")).toBe("http://127.0.0.1:3000");
+  });
+});
+
+describe("Codex on 997f9b6: an incompatible package fails the live check", () => {
+  type Checked = { incompatible: number; lines: string[] };
+  const checkPackages = (liveCheck as { checkPackages?: (zips: string[], tools: unknown[], validate: unknown) => Checked }).checkPackages;
+  const zips = ["0.1.3", "0.1.2"].map((v) => join(P.PACKAGE_DIR, "..", "upload", `stratovell-plugin-${v}.zip`));
+  it("counts each package the deployment can't serve, so the script exits nonzero", () => {
+    const older = tools.filter((t) => t.name !== "check_allocation");
+    const r = checkPackages?.(zips, older, P.validatePackage);
+    expect(r?.incompatible).toBe(1);
+    expect(r?.lines.join("\n")).toMatch(/stratovell-plugin-0\.1\.3\.zip[\s\S]*INCOMPATIBLE[\s\S]*check_allocation[\s\S]*stratovell-plugin-0\.1\.2\.zip[\s\S]*compatible with this deployment/);
+  });
+  it("both packages against the matching connector: nothing incompatible", () => {
+    expect(checkPackages?.(zips, tools, P.validatePackage)?.incompatible).toBe(0);
+  });
+  it("the script sets a failing exit status after revoking the token and closing the browser", async () => {
+    const src = (await import("node:fs")).readFileSync("integrations/claude-plugin/live-check.cjs", "utf8");
+    expect(src).toMatch(/token revoked[\s\S]*browser\.close\(\)[\s\S]*process\.exitCode = 1/);
+  });
+});
+
+describe("Codex on dc89492: one canonical origin for the browser and the resource parameter", () => {
+  const { canonicalOrigin, apiBase } = liveCheck as { canonicalOrigin?: (o: string) => string; apiBase?: (o: string) => string };
+  it("a trailing slash or path is dropped, so the resource is <origin>/api/mcp that the connector accepts", () => {
+    expect(canonicalOrigin?.("https://atlas-proposal-engine.vercel.app/")).toBe("https://atlas-proposal-engine.vercel.app");
+    expect(`${canonicalOrigin?.("https://stratovell.vercel.app//")}/api/mcp`).toBe("https://stratovell.vercel.app/api/mcp");
+    expect(canonicalOrigin?.("http://c5.localhost:3480/")).toBe("http://c5.localhost:3480");
+  });
+  it("the loopback override stays separate: the browser keeps the *.localhost name", () => {
+    expect(canonicalOrigin?.("http://c5.localhost:3480")).toBe("http://c5.localhost:3480");
+    expect(apiBase?.("http://c5.localhost:3480/")).toBe("http://127.0.0.1:3480");
+  });
+  it("the script builds browser URLs and resources only from the canonical origin", async () => {
+    const src = (await import("node:fs")).readFileSync("integrations/claude-plugin/live-check.cjs", "utf8");
+    expect(src).not.toMatch(/\$\{process\.env\.ORIGIN\}|const O = process\.env\.ORIGIN;/);
+    expect(src).toMatch(/canonicalOrigin\(process\.env\.ORIGIN\)/);
   });
 });

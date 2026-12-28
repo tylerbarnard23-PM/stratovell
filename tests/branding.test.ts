@@ -9,6 +9,7 @@ import {
   checkLogoDataUrl,
   isCustomFirm,
   isValidAccentColor,
+  resolveFirmName,
   resolveFirmPlaceholder,
 } from "@/domain/branding";
 import { ProposalPdfTemplate } from "@/pdf/templates/ProposalPdfTemplate";
@@ -38,6 +39,17 @@ describe("firm identity", () => {
     expect(resolveFirmPlaceholder(text, { firmName: "Cedar Ridge Advisors" })).toBe(
       "Cedar Ridge Advisors's fees are in Cedar Ridge Advisors's Form ADV."
     );
+  });
+});
+
+describe("ADVISOR_WORKFLOW_QUALITY.md PR 5: a new version's documents name the recorded firm", () => {
+  it("puts in any recorded name, the sample firm's included; only a blank name keeps the placeholder", () => {
+    const text = "[Firm] and its representatives are compensated; see [Firm]'s Form ADV.";
+    expect(resolveFirmName(text, { firmName: SAMPLE_FIRM_NAME })).toBe(`${SAMPLE_FIRM_NAME} and its representatives are compensated; see ${SAMPLE_FIRM_NAME}'s Form ADV.`);
+    expect(resolveFirmName(text, { firmName: "  Cedar Ridge Advisors " })).toBe("Cedar Ridge Advisors and its representatives are compensated; see Cedar Ridge Advisors's Form ADV.");
+    expect(resolveFirmName(text, { firmName: "   " })).toBe(text);
+    // An older version keeps the rule it was approved under.
+    expect(resolveFirmPlaceholder(text, { firmName: SAMPLE_FIRM_NAME })).toBe(text);
   });
 });
 

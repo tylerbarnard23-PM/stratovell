@@ -51,6 +51,16 @@ These items are deferred until the branding migration is complete, as instructed
 3. Then `feat/final-ui-ux-polish` is created from the latest main, with one consolidated implementation plan covering items 1–8q. It contains no wider redesign, no new paid services and no Gateway changes.
 4. Video 2 is re-recorded (8i, 9) only after that release and on your instruction.
 
+## Added 27 Dec 2026 (advisor workflow quality release review)
+Details in [ADVISOR_WORKFLOW_QUALITY.md section 15](ADVISOR_WORKFLOW_QUALITY.md#remaining-limitations-honestly-sorted). None is a confirmed defect.
+10. **Say why the recommended mix departs from the target** on the client proposal's allocation line (for example, the extra cash is the withdrawal reserve).
+11. **A shorter client meeting pack** (the three executive pages plus disclosures), if the owner decides what a client must receive.
+12. **The 30-call budget option** (keep 30 and rely on the skill, or reserve the last calls for checking and submitting). The owner's decision; the limit is unchanged.
+13. **Fewer steps to move between plugin versions** (today: remove, upload, connect, share again).
+14. **Move a misplaced doc comment** in `src/store/useStore.ts` (cosmetic).
+15. ~~**A draft's supporting pages on the investment scope.**~~ Fixed in C10 (28 December 2026): a draft's supporting pages use the reviewed alternative's scope, as an approved version does, and the pages that stay household-wide say so. See [ADVISOR_WORKFLOW_QUALITY.md, C10](ADVISOR_WORKFLOW_QUALITY.md#c10-release-corrections-before-the-production-release-of-193-impact-note).
+16. ~~**A doubled full stop in the executive Implementation list.**~~ Fixed in C10 (28 December 2026).
+
 ## Not in this backlog
 - **Versions approved under older readiness rules can't be issued** (HTTP 422, "approve a new version"). This is an intended safeguard. Issued versions still reprint.
 - **Developer-facing names stay as they are:** `ATLAS_*` local variables, `useAtlasStore` and similar code identifiers. They are optional later refactors, not product quality.

@@ -140,6 +140,9 @@ function approvedBeforeDiscovery(m: M, note: string): ApprovedSnapshot {
   delete inputs.recordLayout;
   delete inputs.clientSections;
   delete inputs.clientWording;
+  // Nor the executive layout marker or the required count it froze (ADVISOR_WORKFLOW_QUALITY.md PR 5), which came later.
+  delete (inputs as { clientProposal?: string }).clientProposal;
+  delete (inputs as { requiredDiscovery?: unknown }).requiredDiscovery;
   // as approval stores them (the allowlist projection)
   const base = { ...v, inputs: m.projectSnapshotInputs(inputs) };
   const old = { ...base, fingerprint: m.snapshotFingerprint(base) };
@@ -151,6 +154,11 @@ const render = async (m: M, s: ApprovedSnapshot, presentation: "meeting" | "issu
   const React = await import("react");
   const { renderToStaticMarkup } = await import("react-dom/server");
   return renderToStaticMarkup(React.createElement(m.ProposalPdfTemplate, m.snapshotTemplateProps(s, { variant: presentation === "draft_copy" ? "draft" : "final", presentation, issuedAt, timeZone: "UTC" })));
+};
+/** C4: the same version as if approved with executive-v1 (its Proposed Portfolio page), the fingerprint recomputed. */
+const asV1 = (m: M, s: ApprovedSnapshot): ApprovedSnapshot => {
+  const b = { ...s, inputs: { ...s.inputs, clientProposal: "executive-v1" as const } };
+  return { ...b, fingerprint: m.snapshotFingerprint(b) };
 };
 const text = (html: string) =>
   html.replace(/<style[\s\S]*?<\/style>/g, " ").replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, " ");
@@ -354,7 +362,8 @@ describe("one template: meeting view, issued PDF and draft copy agree", () => {
   it("shows the D2a package: pinned model, target versus funded, minimums and reviews, supplied fees, exposure with coverage", async () => {
     const m = await load();
     approvedStory(m);
-    const t = text(await render(m, approve(m)));
+    const v = approve(m);
+    const t = text(await render(m, v));
     expect(t).toMatch(/Manager and Strategy Sleeves/);
     expect(t).toMatch(/Pinned model: Core managed allocation \(synthetic\) \(rev 1\)/);
     expect(t).toMatch(/Equity Manager A — Core Equity \(rev 1\) Managed Account Story \(synthetic\) \$40,000(\.00)? \(40\.0%\) \$40,000(\.00)? Met \(\$25,000(\.00)?\) manager 0\.45% of assets in the sleeve/);
@@ -362,7 +371,9 @@ describe("one template: meeting view, issued PDF and draft copy agree", () => {
     expect(t).toMatch(/platform 0\.10% of assets in the sleeve; instrument 0\.08% of underlying ETF assets/);
     expect(t).toMatch(/Look-through exposure of the proposed assets \(investment scope\)/);
     expect(t).toMatch(/Coverage: 100\.0% of the proposed investment-scope value has a known asset class/);
-    expect(t).toMatch(/look-through exposure, where a mix was supplied, and its target, funding, minimum and fees are under Manager and Strategy Sleeves/);
+    // The pointer to the sleeves page sits on Proposed Portfolio, which an executive-v2 client proposal leaves out (C4).
+    expect(t).not.toMatch(/look-through exposure, where a mix was supplied/);
+    expect(text(await render(m, asV1(m, v)))).toMatch(/look-through exposure, where a mix was supplied, and its target, funding, minimum and fees are under Manager and Strategy Sleeves/);
   });
 
   it("a sleeve with no supplied mix is Unknown, not spread over the known classes", async () => {
@@ -421,14 +432,18 @@ describe("scope: the desk, the version, the meeting view and the PDF agree", () 
     const res = await post({ snapshot: v1, timeZone: "UTC" });
     expect(res).toMatchObject({ status: 200, error: "" });
     const pdf = text(m.fake.html[0]);
+    // The Proposed Portfolio charts of the same version approved with executive-v1 use the scope too.
+    const v1Charts = text(await render(m, asV1(m, v1)));
+    expect(v1Charts).toMatch(/Allocation by Asset Class \(investment scope\) Cash & Equivalents 100\.0% \$100(\.0)?K/);
+    expect(v1Charts).toMatch(/Allocation by Currency \(investment scope\) USD 100\.0% \$100(\.0)?K/);
+    expect(v1Charts).not.toMatch(/EUR 9\.9%/);
     for (const t of [meeting, pdf]) {
       // Before and after: the scope's 100,000, not the household's 111,000.
       expect(t).toMatch(/Before Current portfolio \(investment scope\) \$100(\.0)?K/);
       expect(t).toMatch(/After Proposed portfolio \(investment scope\) \$100(\.0)?K/);
       expect(t).not.toMatch(/\$111(\.0)?K/);
-      // Weights over the scope: all cash today; 95% sleeves and 5% cash after.
-      expect(t).toMatch(/Allocation by Asset Class \(investment scope\) Cash & Equivalents 100\.0% \$100(\.0)?K/);
-      expect(t).toMatch(/Allocation by Currency \(investment scope\) USD 100\.0% \$100(\.0)?K/);
+      // Weights over the scope: all cash today; 95% sleeves and 5% cash after (Your Proposal, C4).
+      expect(t).toMatch(/Your allocation now and recommended Asset class Now Recommended (Target )?.*Cash & Equivalents 100\.0% 5\.0%/);
       expect(t).not.toMatch(/EUR 9\.9%/);
       // Look-through exposure is the desk's, over the scope.
       const e = m.exposureView({ positions: desk.positions, recommendations: store(m).recommendations.filter((r) => r.approvedByAdvisor), strategies: store(m).strategies });
@@ -460,7 +475,8 @@ describe("scope: the desk, the version, the meeting view and the PDF agree", () 
     // A version with the wider scope counts the EUR fund in its weights.
     const v2 = approve(m);
     expect(v2.results.current.total).toBeCloseTo(111_000);
-    expect(text(await render(m, v2))).toMatch(/Allocation by Currency \(investment scope\) USD 90\.1% \$100(\.0)?K EUR 9\.9% \$11(\.0)?K/);
+    expect(text(await render(m, asV1(m, v2)))).toMatch(/Allocation by Currency \(investment scope\) USD 90\.1% \$100(\.0)?K EUR 9\.9% \$11(\.0)?K/);
+    expect(text(await render(m, v2))).toMatch(/Before Current portfolio \(investment scope\) \$111(\.0)?K/);
   });
 
   it("an approved action on an account outside the scope is labelled as household context, and the scoped figures don't move", async () => {
@@ -772,6 +788,9 @@ describe("PR #110 review: new versions present the frozen client brief; historic
     delete inputs.clientSections;
     // Nor the client PDF's wording (UI polish PR 3), so its client PDF prints every word as approved.
     delete inputs.clientWording;
+    // Nor the executive layout marker or the required count it froze (ADVISOR_WORKFLOW_QUALITY.md PR 5), which came later.
+    delete (inputs as { clientProposal?: string }).clientProposal;
+    delete (inputs as { requiredDiscovery?: unknown }).requiredDiscovery;
     // Nor the required discovery (PR 2) or the overall risk assessment it froze: it was approved without them, so its
     // client is the one before the answers this test records to approve it now.
     if (client) inputs.client = client;
@@ -825,7 +844,10 @@ describe("PR #110 review: new versions present the frozen client brief; historic
     const markups = [await render(m, v, "meeting"), await render(m, v, "issued", "2026-10-26T13:00:00Z"), await render(m, v, "draft_copy")];
     const renders = markups.map(text);
     for (const t of renders) {
-      expect(t).toMatch(/Client Brief As recorded and reviewed by the advisor when this version was approved: 9 of 10 questions answered, 9 reviewed/);
+      // ADVISOR_WORKFLOW_QUALITY.md PR 5: a new version counts the required discovery questions it froze, not the ten core ones.
+      const req = (v.inputs as { requiredDiscovery?: { total: number; complete: number } }).requiredDiscovery!;
+      expect(t).toContain(`Client Brief As recorded and reviewed by the advisor when this version was approved: ${req.complete} of ${req.total} required discovery questions answered and reviewed.`);
+      expect(t).not.toMatch(/9 of 10 questions answered/);
       expect(t).toMatch(/Liquidity needs Planned withdrawal: USD 50,000, within 1 year — Roof repairs next spring\. Reviewed Oct 26, 2026/);
       expect(t).toMatch(/Not discussed \(unknown\): Other constraints\./);
       expect(t).not.toMatch(/Risk tolerance|Liquidity needs \(level\)|Income needs Modest/);

@@ -41,6 +41,13 @@ import { accountFact, holdingFact } from "./questionFacts";
 // concentrated positions, each with its kind and band (8% or 12% or more), never a percentage: a holding in scope by its
 // label, any other as "Position N". The consent preview lists them.
 
+/**
+ * Correction C3: why Claude can't check two readiness items through a share, in the words both Claude's readiness tool
+ * and Stratovell's share preview use, so the two never read as contradictory. Names no advisor or disclosure detail.
+ */
+export const WITHHELD_READINESS_REASON =
+  "The advisor profile and the required disclosures identify the advisor and the firm, so they stay in Stratovell; drafting an allocation doesn't need them.";
+
 export const CONNECTOR_NEVER_SHARED = [
   "your private discovery notes",
   "original statements, file names and source documents",

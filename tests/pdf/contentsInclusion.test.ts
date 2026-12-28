@@ -52,12 +52,14 @@ const findings = (p: { holdings?: Holding[]; records?: SecurityClassification[] 
     classifications: p.records === "all" ? holdings.map(evidence) : (p.records ?? []),
   });
 };
+// C4: these pin the rules and wording as an executive-v1 version prints them; executive-v2's are checked at the end.
+const v1Contents = (s: Parameters<typeof contentsInclusion>[0], f: Parameters<typeof contentsInclusion>[1]) => contentsInclusion(s, f, "executive-v1");
 const row = (r: ReturnType<typeof contentsInclusion>, key: string) => r.sections.find((s) => s.key === key)!;
 const topic = (r: ReturnType<typeof contentsInclusion>, key: string) => r.topics.find((s) => s.key === key)!;
 
 describe("contentsInclusion: the sections", () => {
   it("the exposure pages, left out when every holding is shown to be in USD and the US", () => {
-    const r = contentsInclusion(sections(), findings({ records: "all" }));
+    const r = v1Contents(sections(), findings({ records: "all" }));
     for (const key of ["currency_exposure", "country_exposure"]) {
       expect(row(r, key)).toEqual({ key, included: false, reason: "Not included: no holdings outside USD and US (each confirmed); its note prints on Current Portfolio" });
     }
@@ -66,18 +68,18 @@ describe("contentsInclusion: the sections", () => {
   });
 
   it("kept, with the reason: a default isn't evidence, a value outside the base, or no Current Portfolio to carry the note", () => {
-    expect(row(contentsInclusion(sections(), findings()), "currency_exposure")).toEqual({
+    expect(row(v1Contents(sections(), findings()), "currency_exposure")).toEqual({
       key: "currency_exposure",
       included: true,
       reason: "Kept: some holdings' currency or country isn't confirmed on a security record",
     });
     const gb = [hold({ country: "GB" })];
-    expect(row(contentsInclusion(sections(), findings({ holdings: gb, records: "all" })), "country_exposure").reason).toBe("Kept: some holdings are outside USD or US");
-    expect(row(contentsInclusion(sections(), findings({ client: client({ taxResidency: "GB" }), records: "all" })), "country_exposure").reason).toBe("Kept: the client's residence or tax residency is outside US");
-    expect(row(contentsInclusion(sections(), findings({ accounts: [acct({ baseCurrency: "CAD" })], records: "all" })), "country_exposure").reason).toBe("Kept: an account is outside USD or US");
-    expect(row(contentsInclusion(sections(), findings({ holdings: [], records: [] })), "country_exposure").reason).toBe("Kept: no holdings are recorded");
+    expect(row(v1Contents(sections(), findings({ holdings: gb, records: "all" })), "country_exposure").reason).toBe("Kept: some holdings are outside USD or US");
+    expect(row(v1Contents(sections(), findings({ client: client({ taxResidency: "GB" }), records: "all" })), "country_exposure").reason).toBe("Kept: the client's residence or tax residency is outside US");
+    expect(row(v1Contents(sections(), findings({ accounts: [acct({ baseCurrency: "CAD" })], records: "all" })), "country_exposure").reason).toBe("Kept: an account is outside USD or US");
+    expect(row(v1Contents(sections(), findings({ holdings: [], records: [] })), "country_exposure").reason).toBe("Kept: no holdings are recorded");
     const noCurrent = sections().map((s) => (s.key === "current_portfolio" ? { ...s, enabled: false } : s));
-    expect(row(contentsInclusion(noCurrent, findings({ records: "all" })), "currency_exposure")).toEqual({
+    expect(row(v1Contents(noCurrent, findings({ records: "all" })), "currency_exposure")).toEqual({
       key: "currency_exposure",
       included: true,
       reason: "Kept: Current Portfolio, where its note would print, isn't included",
@@ -86,7 +88,7 @@ describe("contentsInclusion: the sections", () => {
 
   it("a section the advisor turned off is not included, with no reason; every other section is included", () => {
     const off = sections().map((s) => (s.key === "country_exposure" || s.key === "fee_analysis" ? { ...s, enabled: false } : s));
-    const r = contentsInclusion(off, findings());
+    const r = v1Contents(off, findings());
     expect(row(r, "country_exposure")).toEqual({ key: "country_exposure", included: false, reason: null });
     expect(row(r, "fee_analysis")).toEqual({ key: "fee_analysis", included: false, reason: null });
     expect(r.sections.map((s) => s.key)).toEqual(off.map((s) => s.key));
@@ -99,7 +101,7 @@ describe("contentsInclusion: the sections", () => {
 
 describe("contentsInclusion: the three topics printed inside sections", () => {
   it("each says whether its lines print, and why", () => {
-    const concise = contentsInclusion(sections(), findings({ records: "all" }));
+    const concise = v1Contents(sections(), findings({ records: "all" }));
     expect(topic(concise, "crossBorder")).toMatchObject({ included: false, reason: "Not included: no holdings outside USD and US (each confirmed)" });
     expect(topic(concise, "manualValues")).toMatchObject({ included: false, reason: "Not included: every value has a recorded source and none is a manual valuation" });
     expect(topic(concise, "taxLossHarvest")).toMatchObject({ included: false, reason: "Not included: no taxable holding is below its cost basis and no action harvests a loss" });
@@ -118,26 +120,26 @@ describe("contentsInclusion: the three topics printed inside sections", () => {
 
   it("manual values: a manual valuation, or a value with no recorded source", () => {
     const manual = findings({ holdings: [hold({ valuationSource: { kind: "manual_valuation", confidence: "medium" } })] });
-    expect(topic(contentsInclusion(sections(), manual), "manualValues")).toMatchObject({ included: true, reason: "Kept: some values are manual valuations" });
+    expect(topic(v1Contents(sections(), manual), "manualValues")).toMatchObject({ included: true, reason: "Kept: some values are manual valuations" });
     const mock = findings({ holdings: [hold({ valuationSource: { kind: "mock", confidence: "low" } })] });
-    expect(topic(contentsInclusion(sections(), mock), "manualValues")).toMatchObject({ included: true, reason: "Kept: some values have no recorded source" });
+    expect(topic(v1Contents(sections(), mock), "manualValues")).toMatchObject({ included: true, reason: "Kept: some values have no recorded source" });
   });
 
   it("harvesting: an approved harvest, a loss, a gain or loss not known, or a tax treatment not recorded", () => {
     const harvest = findings({ approved: [{ id: "r", type: "tax_loss_harvest", approvedByAdvisor: true } as Recommendation] });
-    expect(topic(contentsInclusion(sections(), harvest), "taxLossHarvest").reason).toBe("Kept: an approved action is a tax-loss harvest");
-    expect(topic(contentsInclusion(sections(), findings({ holdings: [hold({ costBasis: 150_000 })] })), "taxLossHarvest").reason).toBe("Kept: a holding in a taxable account is below its cost basis");
-    expect(topic(contentsInclusion(sections(), findings({ holdings: [hold({ costBasis: undefined })] })), "taxLossHarvest").reason).toBe("Kept: some taxable holdings' gain or loss isn't known");
-    expect(topic(contentsInclusion(sections(), findings({ accounts: [acct({ taxTreatment: undefined })] })), "taxLossHarvest").reason).toBe("Kept: some accounts' tax treatment isn't recorded");
+    expect(topic(v1Contents(sections(), harvest), "taxLossHarvest").reason).toBe("Kept: an approved action is a tax-loss harvest");
+    expect(topic(v1Contents(sections(), findings({ holdings: [hold({ costBasis: 150_000 })] })), "taxLossHarvest").reason).toBe("Kept: a holding in a taxable account is below its cost basis");
+    expect(topic(v1Contents(sections(), findings({ holdings: [hold({ costBasis: undefined })] })), "taxLossHarvest").reason).toBe("Kept: some taxable holdings' gain or loss isn't known");
+    expect(topic(v1Contents(sections(), findings({ accounts: [acct({ taxTreatment: undefined })] })), "taxLossHarvest").reason).toBe("Kept: some accounts' tax treatment isn't recorded");
     // A known loss outranks an unknown elsewhere.
     const mixed = findings({ holdings: [hold({ id: "x", costBasis: undefined }), hold({ costBasis: 150_000 })] });
-    expect(topic(contentsInclusion(sections(), mixed), "taxLossHarvest").reason).toBe("Kept: a holding in a taxable account is below its cost basis");
+    expect(topic(v1Contents(sections(), mixed), "taxLossHarvest").reason).toBe("Kept: a holding in a taxable account is below its cost basis");
   });
 
   it("final review F3: no holdings recorded is unknown, so harvesting is kept (as cross-border and manual values are)", () => {
     const none = findings({ holdings: [], records: [] });
     expect(none.taxLossHarvest).toEqual({ evidence: "unknown", applies: true, reason: "Kept: no holdings are recorded" });
-    expect(topic(contentsInclusion(sections(), none), "taxLossHarvest")).toMatchObject({ included: true, reason: "Kept: no holdings are recorded" });
+    expect(topic(v1Contents(sections(), none), "taxLossHarvest")).toMatchObject({ included: true, reason: "Kept: no holdings are recorded" });
     // The three topics agree on it.
     expect([none.crossBorder.evidence, none.manualValues.evidence, none.taxLossHarvest.evidence]).toEqual(["unknown", "unknown", "unknown"]);
     // An approved harvest still reads as present, holdings or none.
@@ -157,5 +159,26 @@ describe("Deliver › Contents shows it", () => {
     expect(src).toMatch(/\.stillPrints/);
     // And the in-browser preview reads the store's records too.
     expect(readFileSync("src/app/proposal-pdf/[id]/page.tsx", "utf8")).toMatch(/classifications=\{classifications\}/);
+  });
+});
+
+describe("C4: Contents for an executive-v2 version", () => {
+  it("is the default; it leaves out the summary, proposed portfolio and implementation plan with a reason, and names its own topic lines", () => {
+    const r = contentsInclusion(sections(), findings({ records: "all" }));
+    expect(r).toEqual(contentsInclusion(sections(), findings({ records: "all" }), "executive-v2"));
+    expect(row(r, "executive_summary")).toEqual({ key: "executive_summary", included: false, reason: "Not included: Your Proposal covers the summary" });
+    expect(row(r, "proposed_portfolio")).toEqual({ key: "proposed_portfolio", included: false, reason: "Not included: Your Proposal and Before / After Allocation cover the proposed portfolio" });
+    expect(row(r, "implementation")).toEqual({ key: "implementation", included: false, reason: "Not included: Implementation on Your Proposal lists the steps" });
+    // A section the advisor turned off still reads as off, with no reason.
+    const off = sections().map((s) => (s.key === "executive_summary" ? { ...s, enabled: false } : s));
+    expect(row(contentsInclusion(off, findings()), "executive_summary")).toEqual({ key: "executive_summary", included: false, reason: null });
+    expect(r.topics.map((t) => t.label)).toEqual([
+      "The cross-border line in Risks, trade-offs and uncertainties",
+      "The manually valued count (Risk and Data Sources pages) and the manual-value line in Risks, trade-offs and uncertainties",
+      "The tax-loss timing step in Implementation",
+    ]);
+    // The findings, and so whether each topic prints, are the same rules for both layouts.
+    const v1 = v1Contents(sections(), findings({ records: "all" }));
+    expect(r.topics.map((t) => [t.included, t.reason])).toEqual(v1.topics.map((t) => [t.included, t.reason]));
   });
 });

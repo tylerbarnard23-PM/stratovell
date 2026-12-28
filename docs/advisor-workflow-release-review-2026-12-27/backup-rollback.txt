@@ -1,0 +1,30 @@
+C7 backup and rollback checks, 27 December 2026 (fictional Okafor household; scratch tests, not committed)
+
+Run on: 5ea1f9a (stack #200-#205 on 5f2e2cc). Production: 1465c3d.
+Still valid for the final runtime 355636e: git diff 5ea1f9a..355636e touches no store, backup, migration or
+domain-type file (only the PDF template, the draft-PDF page and route, approvedSnapshot's documentDraftInputs return
+value, which is not persisted, tests and docs). Not rerun on 355636e.
+
+1. Forward (production backup restored by the RC)
+   - Backup made by production's own code at 1465c3d (exportBackup) with versions 1 and 2 approved; no layout marker.
+   - RC parseBackup: accepted. Both versions identical to the file (deep equal); each stored fingerprint equals the
+     fingerprint recomputed from the restored version: [true, true].
+
+2. Backward (RC backup restored by production's code, the rollback case)
+   - Backup made by the RC with versions 1 and 2 approved (both executive-v2; version 2 froze a USD 90,000 withdrawal
+     reserve). The RC restores its own backup.
+   - Production parseBackup at 1465c3d: refused, nothing restored (no backup object returned):
+       {
+         "ok": false,
+         "errors": [
+           "engagement.workingDraft: Unrecognized key: \"liquidity\"",
+           "engagement.snapshots.0.inputs: Unrecognized keys: \"clientProposal\", \"requiredDiscovery\"",
+           "engagement.snapshots.1.inputs: Unrecognized keys: \"clientProposal\", \"requiredDiscovery\", \"withdrawalReserve\""
+         ],
+         "hasBackup": false
+       }
+   - This is the rollback cost recorded in ADVISOR_WORKFLOW_QUALITY.md (PR 5 and C4 impact notes): a backup holding a
+     version approved on the release candidate can't be restored by older code; the file is unchanged and can be
+     restored again once the release is back. The same is already true of #193's executive-v1 marker.
+
+3. Persisted browser workspace: STORE_VERSION stays 13, no migration; the new fields are optional.

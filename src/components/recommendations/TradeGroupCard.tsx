@@ -29,6 +29,11 @@ export function TradeGroupCard(props: {
   trades: () => React.ReactNode;
   /** UI polish PR 4 (8g): a sentence of the group's reason held out of the client proposal, with its Edit action. */
   note?: React.ReactNode;
+  /**
+   * ADVISOR_WORKFLOW_QUALITY.md PR 4: where the strategy's client evidence is already listed on the page (an element id),
+   * so this card points to it instead of quoting it again. Null lists it here.
+   */
+  evidenceAt?: { id: string; where: string } | null;
 }) {
   const { group, paper, money, blocked } = props;
   const approved = group.legs.every((l) => l.approvedByAdvisor);
@@ -96,18 +101,18 @@ export function TradeGroupCard(props: {
                 <span className="font-medium">Claude&apos;s judgment:</span> {cites.judgement}
               </p>
             )}
-            {basis.length > 0 && (
-              <div className="mt-2 text-[13px] text-ink-700" data-testid="trade-group-evidence">
-                <span className="font-medium text-ink-800">Client evidence it relies on</span> (as recorded and reviewed in Stratovell)
-                <ul className="mt-0.5 list-disc pl-5">
-                  {basis.map((b) => (
-                    <li key={b.question}>
-                      {questionLabel(b.question)}: “{b.said}”
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
+            {basis.length > 0 &&
+              (props.evidenceAt ? (
+                <p className="mt-2 text-[13px] text-ink-700" data-testid="trade-group-evidence-ref">
+                  <span className="font-medium text-ink-800">Client evidence:</span> {basis.length} reviewed answer{basis.length === 1 ? "" : "s"},{" "}
+                  <a className="text-navy-700 underline-offset-2 hover:underline" href={`#${props.evidenceAt.id}`}>
+                    listed once with {props.evidenceAt.where}
+                  </a>
+                  .
+                </p>
+              ) : (
+                <ClientEvidence basis={basis} testId="trade-group-evidence" />
+              ))}
             {paper && <WorkingPaper paper={paper} money={money} tradeOff={cites?.tradeOffs ?? null} open={null} judgment="Claude's judgment" />}
             <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
               <label className="flex min-h-11 items-center gap-2 text-[13px] text-ink-800 sm:min-h-0">
@@ -130,5 +135,22 @@ export function TradeGroupCard(props: {
         </div>
       </CardBody>
     </Card>
+  );
+}
+
+/** The reviewed client answers an allocation strategy relies on, quoted as recorded (PR 4: listed once per page). */
+export function ClientEvidence({ basis, testId }: { basis: { question: string; said: string }[]; testId: string }) {
+  if (basis.length === 0) return null;
+  return (
+    <div className="mt-2 text-[13px] text-ink-700" data-testid={testId}>
+      <span className="font-medium text-ink-800">Client evidence it relies on</span> (as recorded and reviewed in Stratovell)
+      <ul className="mt-0.5 list-disc pl-5">
+        {basis.map((b) => (
+          <li key={b.question}>
+            {questionLabel(b.question as Parameters<typeof questionLabel>[0])}: “{b.said}”
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

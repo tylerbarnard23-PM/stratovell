@@ -341,7 +341,7 @@ export function AllocationProposal(props: {
                               )}
                               {g.problem && (
                                 <p role="alert" className="text-[13px] text-negative-600 mt-1" data-testid="allocation-group-problem">
-                                  Not available: {g.problem}
+                                  Not available: its reason is on the group&apos;s line in the summary above.
                                 </p>
                               )}
                             </div>
@@ -460,13 +460,16 @@ function TargetsSummary({ check, hold }: { check: FollowsTargetsResult; hold: bo
       </div>
     );
   const heading = check.exploratory ? "Exploratory: not yet a complete proposal" : check.allClassesWithinTolerance ? `Within ${check.tolerancePts} point${check.tolerancePts === 1 ? "" : "s"} of your targets, but not ready` : "Doesn't reach your targets";
+  // Correction C1: a refused group's reason is stated once, on its line below; here it is referred to, not repeated.
+  const refused = new Map(check.refusedGroups.map((g) => [`"${g.title}" couldn't be used: ${g.problem}`, `"${g.title}" couldn't be used (its reason is on the group's line below).`]));
+  const referred = (r: string) => [...refused.entries()].find(([full]) => r.startsWith(full))?.[1] ?? r;
   const reasons = [
     ...(check.exploratory ? [check.exploratory] : []),
     ...check.pendingCandidates.map((n) => `${n} is a new candidate you still need to review.`),
-    ...check.refusedGroups.map((g) => `Group ${g.index}, "${g.title}", couldn't be used: ${g.problem}`),
+    ...check.refusedGroups.map((g) => `Group ${g.index}, "${g.title}", can't be used: its reason is on the group's line below.`),
     ...check.restrictedPurchases,
     ...check.combinedProblems,
-    ...check.deviations.flatMap((d) => d.reasons.map((r) => `${label(d.assetClass)}: ${r}`)),
+    ...check.deviations.flatMap((d) => d.reasons.map((r) => `${label(d.assetClass)}: ${referred(r)}`)),
     ...(check.unexplainedDeparture ? ["Claude's weights differ from your targets and it gave no client basis to explain why."] : []),
   ];
   return (

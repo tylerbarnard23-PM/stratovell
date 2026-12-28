@@ -416,7 +416,9 @@ describe("#119 the advisor's screen", () => {
     const m = await load();
     portfolio(m, "cash_and_caution", (s) => s.setDiscoveryAnswer("restrictedInvestments", { securities: ["Fictional Core Bond Fund"] }));
     const text = await render(m, await prepare(m));
-    expect(text).toMatch(/Not available: Fictional Core Bond Fund is a restricted investment/);
+    // Correction C1: the reason is stated once, on the group's summary line; Show working refers to it.
+    expect(text).toMatch(/: not available\. Fictional Core Bond Fund is a restricted investment/);
+    expect(text).toMatch(/Not available: its reason is on the group's line in the summary above\./);
     expect(text).toMatch(/Fixed Income 25\.0% 30\.0% 25\.0% \+5\.0 pp \(\$25,000\) No eligible candidate/);
   });
 

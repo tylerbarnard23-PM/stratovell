@@ -88,6 +88,13 @@ describe("nextAction with the proposal's facts (Task 7)", () => {
     expect(nextAction({ holdings: 8, view: approvalLeft, latest: null, proposal: facts({ shared: true, unsharedChanges: true }) }).label).toBe("Share the update with Claude");
   });
 
+  it("ADVISOR_WORKFLOW_QUALITY.md PR 4: with nothing approved yet, the approval step names what waits when the facts say it", () => {
+    const p = facts({ pending: 7, pendingText: "1 allocation strategy and 6 trades in 2 groups" });
+    expect(nextAction({ holdings: 8, view: approvalLeft, latest: null, proposal: p })).toEqual({ label: "Approve 1 allocation strategy and 6 trades in 2 groups", href: "/engagement/proposal?step=review", stage: "proposal", button: "Review recommendations" });
+    // Nothing waiting: the readiness wording stays.
+    expect(nextAction({ holdings: 8, view: approvalLeft, latest: null, proposal: facts({ pending: 0, pendingText: "nothing" }) }).label).toBe("Approve a recommendation and include it in the PDF");
+  });
+
   it("recommendations waiting for the advisor are approved on the Proposal screen, Claude or not", () => {
     for (const p of [facts({ shared: true, pending: 2 }), facts({ pending: 1 }), facts({})]) {
       expect(nextAction({ holdings: 8, view: approvalLeft, latest: null, proposal: p })).toEqual({ label: "Approve a recommendation and include it in the PDF", href: "/engagement/proposal?step=review", stage: "proposal", button: "Review recommendations" });

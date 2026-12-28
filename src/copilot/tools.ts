@@ -1,7 +1,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { proposalBaseline } from "@/engines/proposalScope";
 import { z } from "zod";
-import type { Recommendation, RecommendationType, WorkingDraft } from "@/domain/types";
+import type { ComplianceCheck, Recommendation, RecommendationType, WorkingDraft } from "@/domain/types";
 import { normalizeHoldings, type NormalizedHolding } from "@/engines/normalizationEngine";
 import { generateInsights, summarizeAllocation } from "@/engines/insightEngine";
 import { previewRecommendation } from "@/engines/recommendationPreview";
@@ -14,7 +14,7 @@ import { evaluateWorkspaceReadiness, readinessOk } from "@/engines/complianceEng
 import { todayIso } from "@/utils/formatting";
 import { describeImportIssue, importIssues, type ImportIssue } from "@/engines/importCompleteness";
 import { agentContextOf, type AgentContext } from "./context";
-import { connectorInputs, sharedDiscoveryFacts, type ConnectorSource } from "./connectorInputs";
+import { connectorInputs, sharedDiscoveryFacts, WITHHELD_READINESS_REASON, type ConnectorSource } from "./connectorInputs";
 import { capacityEvidence, citableOf, clientEvidenceResult, EVIDENCE_SCHEMA, evidenceRegister, exposureResult, questionRef, type Citable, type EvidenceRegister } from "./evidenceRegister";
 import { figuresIn, type EvidenceValue } from "./evidence";
 import type { CopilotSnapshot } from "./snapshot";
@@ -165,6 +165,11 @@ export class CopilotContext {
   oneOffDrafts = 0;
   /** #119: the run's task; the allocation task has its own tool set. */
   task: "allocation_proposal" | null = null;
+  /**
+   * ADVISOR_WORKFLOW_QUALITY.md PR 3: readiness checks this snapshot can't judge because their facts were withheld from it
+   * (a "Use in Claude" share blanks the advisor's identity and sends no disclosure text). Reported as not shared.
+   */
+  withheldChecks: ReadonlySet<string> | null = null;
   /**
    * PR 5c (R3, R18): the citation rules a decision is checked under. 2 for every new call; a share's replay sets 1 for a
    * call recorded before them (no `v`), so an existing share's replay never starts failing.
@@ -678,12 +683,29 @@ function checkReadiness(ctx: CopilotContext) {
     classifications: s.classifications,
     // Final usability task 1: a connector share's own household-wide facts (absent in-app and from older shares).
     discoveryFacts: sharedDiscoveryFacts(s),
+    // PR 3: version membership, in-app only; a share holds only the proposal's own records, so it needs none.
+    versions: s.versions?.map((v) => ({ version: v.version, inputs: { recommendations: v.recommendationIds.map((id) => ({ id })) } })),
   });
+  // PR 3: a check whose facts were withheld from this snapshot isn't judged here; Stratovell judges it, as always.
+  const withheld = (c: ComplianceCheck) => !!ctx.withheldChecks?.has(c.code);
+  const judged = checks.filter((c) => !withheld(c));
   return {
-    ready: readinessOk(checks),
-    checks: checks.map((c) => ({ check: c.label, passed: c.passed, detail: c.detail ?? null })),
+    ready: readinessOk(judged),
+    checks: checks.map((c) => (withheld(c) ? { check: c.label, passed: null, detail: NOT_SHARED_CHECK } : { check: c.label, passed: c.passed, detail: c.detail ?? null })),
+    ...(judged.length < checks.length
+      ? {
+          not_shared: "The advisor profile and the required disclosures stay in Stratovell and aren't shared with you; Stratovell checks them before it produces any document. Don't report them as failing.",
+          // Correction C3: which checks Stratovell decides, and why, so "ready" here never reads as Stratovell's verdict.
+          stratovell_decides: checks.filter(withheld).map((c) => c.label),
+          explanation: `${WITHHELD_READINESS_REASON} "ready" covers only the checks shared with you. Stratovell decides whether the proposal is ready: it checks those two before it approves a version or produces any document. Tell the advisor that Stratovell shows the overall readiness, and don't report the two as passing or failing.`,
+        }
+      : {}),
   };
 }
+
+export const NOT_SHARED_CHECK = "Kept in Stratovell and not shared with Claude. Stratovell checks it before any document.";
+/** PR 3: what a "Use in Claude" share withholds from readiness (connectorInputs blanks the advisor and the disclosures). */
+export const SHARE_WITHHELD_CHECKS: ReadonlySet<string> = new Set(["advisor_profile", "disclosures_included"]);
 
 // ---------------------------------------------------------------------------
 // D4: the active alternative through the shared desk evaluator
@@ -1244,6 +1266,36 @@ function proposeAllocation(ctx: CopilotContext, input: z.infer<typeof ProposeAll
   return result;
 }
 
+/**
+ * ADVISOR_WORKFLOW_QUALITY.md PR 3: the decision's own validation (decideAllocation), run and then undone: the drafts
+ * it would add and the run's decision are restored, so nothing is saved and a share's decision isn't used. A refusal is
+ * the submission's own reason.
+ */
+function checkAllocation(ctx: CopilotContext, input: z.infer<typeof ProposeAllocationInput>) {
+  const kept = { allocation: ctx.allocation, call: ctx.allocationCall, drafts: ctx.drafts.length };
+  ctx.allocation = null;
+  try {
+    const r = decideAllocation(ctx, input) as Record<string, unknown>;
+    const groups = (r.groups as { feasible: boolean }[] | undefined) ?? [];
+    const problems = groups.some((g) => !g.feasible) || ((r.combined_problems as unknown[] | undefined)?.length ?? 0) > 0 || !!r.exploratory;
+    const { note: _note, ...figures } = r;
+    void _note;
+    return {
+      check: problems ? "passed_with_problems" : "passed",
+      saved: false,
+      ...figures,
+      note: "Nothing was saved and the decision is still unused: this is Stratovell's own check of it, the same one propose_allocation runs. claude_proposed_pct is your judgment; current_* and result_* are engine results. Correct any group that isn't feasible, then return the decision once with propose_allocation.",
+    };
+  } catch (err) {
+    if (err instanceof ToolInputError) throw new ToolInputError(`Preflight: ${err.message} Nothing was saved; the decision is still unused.`);
+    throw err;
+  } finally {
+    ctx.allocation = kept.allocation;
+    ctx.allocationCall = kept.call;
+    ctx.drafts.splice(kept.drafts);
+  }
+}
+
 function decideAllocation(ctx: CopilotContext, input: z.infer<typeof ProposeAllocationInput>) {
   // The decision must be made on inputs the model has actually received: tool results delivered on an earlier turn.
   const unseen = DECISION_INPUTS.filter((t) => !(ctx.deliveredTurn(t) < ctx.turn));
@@ -1739,6 +1791,22 @@ const TOOLS: Record<string, ToolSpec> = {
     },
     run: (ctx, input) => proposeAllocation(ctx, ProposeAllocationInput.parse(input)),
   },
+  // ADVISOR_WORKFLOW_QUALITY.md PR 3: the same input and the same checks as propose_allocation, defined below it so the
+  // schema is the decision's own. Read-only: nothing is drafted and the request's one decision isn't used.
+  check_allocation: {
+    get definition() {
+      return {
+        name: "check_allocation",
+        description: [
+          "Check a complete decision before returning it: send exactly what you would send to propose_allocation. Stratovell runs the same checks (the reviewed brief, citations, weights, the limits, each trade group's funding, integrity, restrictions and retained holdings, and the advisor's targets) and returns the same figures, but saves nothing and doesn't use the request's one decision.",
+          "check is passed when every group is feasible and nothing is exploratory, passed_with_problems when a group isn't feasible, the selection has combined problems or the decision would be exploratory; a refusal says what propose_allocation would refuse.",
+          "Correct the decision and check again if needed, then return it once with propose_allocation. The check is a preview, not an approval.",
+        ].join(" "),
+        input_schema: TOOLS.propose_allocation.definition.input_schema,
+      };
+    },
+    run: (ctx, input) => checkAllocation(ctx, ProposeAllocationInput.parse(input)),
+  },
   resolve_security: {
     definition: {
       name: "resolve_security",
@@ -1768,7 +1836,7 @@ const TOOLS: Record<string, ToolSpec> = {
  * allocation decision; Prepare allocation proposal gets the read and simulation tools and the decision,
  * never the generic draft tool, so only a validated decision can supply its records.
  */
-const ALLOCATION_ONLY = new Set(["propose_allocation", "resolve_security"]);
+const ALLOCATION_ONLY = new Set(["propose_allocation", "check_allocation", "resolve_security"]);
 const NOT_IN_ALLOCATION = new Set(["draft_recommendation"]);
 export function copilotToolsFor(task: "allocation_proposal" | null | undefined): Anthropic.Beta.BetaTool[] {
   return Object.entries(TOOLS)

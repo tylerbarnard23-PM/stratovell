@@ -159,12 +159,21 @@ const IDLE: EnrichmentOutcome = { kind: "idle" };
 export function enrichmentHub(deps: Omit<RunnerDeps, "show" | "busy">) {
   const listeners = new Set<() => void>();
   const last = new Map<string, EnrichmentOutcome>();
+  // Codex on a7126e7: the keys public sources returned nothing for, per client, across runs (a later run asks only for
+  // keys not yet tried, so its outcome alone would forget them). A key later recorded leaves; forget clears it all.
+  const empty = new Map<string, Set<string>>();
+  const NONE: ReadonlySet<string> = new Set();
   let running = false;
   const notify = () => listeners.forEach((l) => l());
   const runner = enrichmentRunner({
     ...deps,
     show: (id, outcome) => {
       last.set(id, outcome);
+      if (outcome.kind === "done") {
+        const keys = empty.get(id) ?? empty.set(id, new Set()).get(id)!;
+        for (const x of outcome.notAvailable) keys.add(x.key);
+        for (const x of outcome.recorded) keys.delete(x.key);
+      }
       notify();
     },
     busy: (r) => {
@@ -177,8 +186,11 @@ export function enrichmentHub(deps: Omit<RunnerDeps, "show" | "busy">) {
     idle: runner.idle,
     running: () => running,
     outcome: (clientId: string): EnrichmentOutcome => last.get(clientId) ?? IDLE,
+    /** Keys public sources have returned nothing for, for this client, since the last Look up again. */
+    notFound: (clientId: string): ReadonlySet<string> => empty.get(clientId) ?? NONE,
     forget: (clientId: string) => {
       last.delete(clientId);
+      empty.delete(clientId);
       notify();
     },
     subscribe: (listener: () => void) => {

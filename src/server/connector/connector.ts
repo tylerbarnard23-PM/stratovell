@@ -782,6 +782,8 @@ async function answer(c: Ctx, grantId: string, m: Rpc, now: Date): Promise<unkno
         const r = callTool(inputs, calls, name, args, new Date(g.created_at), { resolution });
         const content: { type: "text"; text: string }[] = [{ type: "text", text: r.text }];
         if (r.record) await tx.query("update stratovell_connector_grants set calls = $1 where id = $2", [JSON.stringify(sealJson(c.ring, [...calls, { name, arguments: args, revision, v: 2 as const, ...(r.resolution ? { resolution: r.resolution } : {}) }], grantId, "calls")), grantId]);
+        // ADVISOR_WORKFLOW_QUALITY.md PR 3: a preflight after the share's decision says what happens to the next one.
+        if (name === "check_allocation" && g.draft != null) content.push({ type: "text", text: decidedPreflight(revision) });
         if (!r.isError && (NOTED as readonly string[]).includes(name)) {
           content.push({ type: "text", text: revisionNote(revision) });
           if (name === "get_portfolio_overview")
@@ -806,6 +808,9 @@ async function answer(c: Ctx, grantId: string, m: Rpc, now: Date): Promise<unkno
       return rpcError(m.id, -32601, `Method not found: ${m.method ?? "(none)"}`);
   }
 }
+
+const decidedPreflight = (n: number) =>
+  `A decision for update ${n} is already saved for the advisor's review, so propose_allocation will be refused until the advisor shares an update. Tell the advisor what you would change; they can choose Ask Claude to revise in Stratovell, which shares the same facts again as a new update, without changing any of them.`;
 
 /** What a share's tool context looks like now (tests and diagnostics). */
 export { replay as replayShare };

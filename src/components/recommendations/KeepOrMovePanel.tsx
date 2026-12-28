@@ -7,6 +7,41 @@ import { Button } from "@/components/ui/Button";
 // Keep current or Move toward my model, side by side, from the Allocation desk's one evaluator with the same scope,
 // targets and account funding rules (docs/roadmap/RECOMMENDATION_KEEP_OR_MOVE.md). Nothing is saved or approved here.
 
+/**
+ * ADVISOR_WORKFLOW_QUALITY.md PR 4: one compact table, current weights against the advisor's target and the weights
+ * Stratovell calculates for the working draft's actions. Both columns come from the same evaluator as the two sides.
+ */
+function Compare({ keep, move }: { keep: KeepOrMoveSide; move: KeepOrMoveSide }) {
+  const classes = [...keep.rows.map((r) => r.assetClass), ...move.rows.map((r) => r.assetClass).filter((c) => !keep.rows.some((r) => r.assetClass === c))];
+  return (
+    <table className="w-full max-w-xl text-[13px] tabular" data-testid="kom-compare">
+      <thead>
+        <tr className="text-[12px] text-ink-600">
+          <th className="py-1 text-left font-medium">Asset class</th>
+          <th className="py-1 text-right font-medium">Current</th>
+          <th className="py-1 text-right font-medium">Target</th>
+          <th className="py-1 text-right font-medium">Proposed (calculated)</th>
+        </tr>
+      </thead>
+      <tbody>
+        {classes.map((c) => {
+          const k = keep.rows.find((r) => r.assetClass === c);
+          const m = move.rows.find((r) => r.assetClass === c);
+          const row = (k ?? m)!;
+          return (
+            <tr key={c} className="border-t border-ink-100" data-testid="kom-compare-row">
+              <td className="py-1">{row.label}</td>
+              <td className="py-1 text-right">{k ? pct(k.pct) : pct(0)}</td>
+              <td className="py-1 text-right text-ink-600">{targetText(m ?? row)}</td>
+              <td className="py-1 text-right font-medium text-ink-900">{m ? pct(m.pct) : pct(0)}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}
+
 function Side({ id, title, side, cur, kind }: { id: "keep" | "move"; title: string; side: KeepOrMoveSide; cur: string; kind: ModelKind }) {
   return (
     <div className="rounded-md ring-1 ring-inset ring-ink-200 bg-white p-3 space-y-2" data-testid={`kom-${id}`} data-funded={side.funded ? "yes" : "no"} data-funding-status={side.fundingStatus}>
@@ -14,24 +49,6 @@ function Side({ id, title, side, cur, kind }: { id: "keep" | "move"; title: stri
       <div className="text-[12px] text-ink-600" data-testid={`kom-${id}-actions`}>
         {side.actions.length === 0 ? "No actions." : `${side.actions.length} action${side.actions.length === 1 ? "" : "s"}: ${side.actions.map((a) => a.title).join("; ")}`}
       </div>
-      <table className="w-full text-[12px] tabular">
-        <thead>
-          <tr className="text-2xs uppercase tracking-wider text-ink-500">
-            <th className="text-left font-medium">Asset class</th>
-            <th className="text-right font-medium">Weight</th>
-            <th className="text-right font-medium">Model</th>
-          </tr>
-        </thead>
-        <tbody>
-          {side.rows.map((r) => (
-            <tr key={r.assetClass} data-testid={`kom-${id}-row`}>
-              <td>{r.label}</td>
-              <td className="text-right">{pct(r.pct)}</td>
-              <td className="text-right text-ink-500">{targetText(r)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
       <div className="text-[12px] font-medium text-ink-900" data-testid={`kom-${id}-off-model`}>
         Off your model: {offModelText(side, kind)}
       </div>
@@ -64,6 +81,7 @@ export function KeepOrMovePanel({ data, approvedNow, onKeepCurrent }: { data: Ke
             : `Targets total ${data.model.targetSum.toFixed(1)}%, more than the whole scope, so the overall distance isn't shown.`}
         </p>
       )}
+      <Compare keep={data.keep} move={data.move} />
       <div className="grid gap-3 md:grid-cols-2">
         <Side id="keep" title="Keep current" side={data.keep} cur={cur} kind={data.model.kind} />
         <Side id="move" title="Move toward my model" side={data.move} cur={cur} kind={data.model.kind} />

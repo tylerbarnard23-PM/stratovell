@@ -1,6 +1,7 @@
 import { ACCOUNT_WORDING } from "@/domain/accountTaxonomy";
 import { CLIENT_SECTIONS } from "@/domain/clientSections";
 import { CLIENT_WORDING } from "@/domain/clientWording";
+import { CLIENT_PROPOSAL } from "@/domain/clientProposal";
 import type { SecurityClassification } from "@/domain/classification";
 import { DELIVERY_LAYOUT } from "@/domain/deliveryLayout";
 import { HOLDING_CURRENCY_LABELS } from "@/domain/holdingCurrencyLabels";
@@ -25,14 +26,15 @@ import type {
   WorkingDraft,
 } from "@/domain/types";
 import { currentDisclosure } from "@/domain/disclosureLibrary";
-import { evaluateWorkspaceReadiness, readinessOk } from "./complianceEngine";
+import { discoveryFactsOf, evaluateWorkspaceReadiness, readinessOk } from "./complianceEngine";
 import { forReadiness } from "./importCompleteness";
 import { normalizeHoldings } from "./normalizationEngine";
 import { recordInputBasis } from "./allocationDesk";
 import { classificationFor, classificationKey } from "./securityClassification";
 import { findRevision } from "./strategyProposals";
 import { checkSnapshot, projectSnapshotInputs } from "./workspaceBackup";
-import { presentedClientBrief, presentedRiskAssessment } from "./clientDiscovery";
+import { presentedClientBrief, presentedRiskAssessment, requiredDiscoveryCount } from "./clientDiscovery";
+import { currentWithdrawalReserve, type WithdrawalReserve } from "./clientLiquidity";
 import { approvedBeforeZeroFloor, canonicalJson, contentHash, snapshotDraft, snapshotFingerprint, snapshotResults } from "./snapshotRecord";
 import type { ProposalPdfTemplateProps, SnapshotPresentation } from "@/pdf/templates/ProposalPdfTemplate";
 
@@ -106,6 +108,25 @@ function usedClassifications(ws: SnapshotSource, approved: Recommendation[]): { 
   return used.length ? { classifications: structuredClone(used) } : {};
 }
 
+type DraftDocumentSource = Pick<SnapshotSource, "client" | "accounts" | "holdings" | "recommendations" | "workingDraft" | "alternatives">;
+
+/**
+ * Codex on c1d105f: the allocation targets and the confirmed withdrawal reserve a document prints, read from the
+ * reviewed alternative (the one whose approved actions it shows), never the active draft. The draft preview, the
+ * final-PDF route and snapshot capture all use this one rule.
+ */
+export function documentDraftInputs(ws: DraftDocumentSource): { allocationTargets: WorkingDraft["targets"]; withdrawalReserve: WithdrawalReserve | null; scopeAccountIds: WorkingDraft["scopeAccountIds"] } {
+  const draft = reviewedAlternative(ws);
+  const others = [ws.workingDraft, ...ws.alternatives].filter((d) => d.id !== draft.id);
+  // Codex on c11c514: and its scope, for a draft's executive figures (never persisted: snapshot capture reads the reserve only).
+  return { allocationTargets: draft.targets, withdrawalReserve: currentWithdrawalReserve({ client: ws.client, accounts: ws.accounts, holdings: ws.holdings, draft, others }), scopeAccountIds: draft.scopeAccountIds };
+}
+
+function withdrawalReserveOf(ws: SnapshotSource): Pick<SnapshotInputs, "withdrawalReserve"> {
+  const wr = documentDraftInputs(ws).withdrawalReserve;
+  return wr ? { withdrawalReserve: wr } : {};
+}
+
 /** What a version made now would hold (no gate, no identity). */
 function capture(ws: SnapshotSource, now: Date): Captured {
   const reportingCurrency = ws.client.proposalOutputCurrency;
@@ -148,6 +169,12 @@ function capture(ws: SnapshotSource, now: Date): Captured {
     clientSections: CLIENT_SECTIONS,
     // UI polish PR 3: this version's client PDF prints the client's words, not the workflow's.
     clientWording: CLIENT_WORDING,
+    // ADVISOR_WORKFLOW_QUALITY.md PR 5: the executive layout, and the required discovery count it prints.
+    clientProposal: CLIENT_PROPOSAL,
+    requiredDiscovery: requiredDiscoveryCount(ws.client, discoveryFactsOf(ws.holdings, ws.fxRates, reportingCurrency, ws.classifications ?? [])),
+    // Codex on 881aa49: the reserve confirmed for the planned withdrawal, so Liquidity never counts the account's own.
+    // Only when one is current: confirming it also changes the account's frozen reserve, so none needs no field.
+    ...withdrawalReserveOf(ws),
     // PR 4: the classifications its exposure reads, only when it uses any (a version without them is unchanged).
     ...usedClassifications(ws, approved),
   });
@@ -232,10 +259,14 @@ export type SnapshotStatus = { kind: "matches" } | { kind: "changed"; parts: str
 export function snapshotStatus(s: ApprovedSnapshot, ws: SnapshotSource, now: Date): SnapshotStatus {
   const live = capture(ws, now);
   // The input basis is derived from the holdings and rates compared below, so it isn't compared twice.
+  // ADVISOR_WORKFLOW_QUALITY.md PR 5: nor is the required discovery count, which is derived from the client, holdings and
+  // classifications: a classification recorded later must not make a version that froze none look changed.
   const comparable = (c: Captured) => {
     const { inputBasis: _derived, ...alternative } = c.alternative;
     void _derived;
-    return { inputs: c.inputs, alternative };
+    const { requiredDiscovery: _count, ...inputs } = c.inputs;
+    void _count;
+    return { inputs: inputs as SnapshotInputs, alternative };
   };
   const a = comparable(s);
   const b = comparable(live);
@@ -256,9 +287,16 @@ export function snapshotStatus(s: ApprovedSnapshot, ws: SnapshotSource, now: Dat
   if (s.inputs.clientSections === undefined) delete (b.inputs as Partial<SnapshotInputs>).clientSections;
   // And one approved before the client PDF's wording marker (UI polish PR 3).
   if (s.inputs.clientWording === undefined) delete (b.inputs as Partial<SnapshotInputs>).clientWording;
+  // And one approved before the executive layout (ADVISOR_WORKFLOW_QUALITY.md PR 5): its marker isn't a change.
+  if (s.inputs.clientProposal === undefined) delete (b.inputs as Partial<SnapshotInputs>).clientProposal;
+  // C4: nor is an earlier executive layout (executive-v1 under executive-v2): the layout isn't in the workspace.
+  else (b.inputs as Partial<SnapshotInputs>).clientProposal = s.inputs.clientProposal;
   // Release review: and one that froze no classification (approved before Exposure, or before any record for its
   // securities): a record added later, by the advisor or by automatic enrichment, isn't a change to what it approved.
   if (s.inputs.classifications === undefined) delete (b.inputs as Partial<SnapshotInputs>).classifications;
+  // Codex on 993e3a0: a version approved before executive-v2 couldn't freeze the confirmed withdrawal reserve, so the
+  // one the workspace holds now isn't a change to it. An executive-v2 version froze it whenever one was confirmed.
+  if (s.inputs.withdrawalReserve === undefined && s.inputs.clientProposal !== "executive-v2") delete (b.inputs as Partial<SnapshotInputs>).withdrawalReserve;
   // #141 review: an import frozen without its currency reason (approved under #139) isn't changed by the reason now read
   // from its saved extraction; only the explanation was added, never its status or figures.
   const frozenDocs = new Map((s.inputs.sourceDocuments ?? []).map((d) => [d.id, d]));
@@ -337,6 +375,12 @@ export function snapshotTemplateProps(
     // UI polish PR 3: only a version approved with the marker gets the client wording; an older one reprints its words as
     // approved.
     ...(i.clientWording ? { clientWording: i.clientWording } : {}),
+    // ADVISOR_WORKFLOW_QUALITY.md PR 5: only a version approved with the marker gets the executive layout, with the
+    // required count it froze; an older one reprints as approved.
+    ...(i.clientProposal ? { clientProposal: i.clientProposal, requiredDiscovery: i.requiredDiscovery } : {}),
+    // C4 review: an executive-v2 version's Target column is the advisor's targets it was approved with.
+    // Codex on 881aa49: and the withdrawal reserve it froze (none, for one approved before it).
+    ...(i.clientProposal === "executive-v2" ? { allocationTargets: s.alternative.targets, withdrawalReserve: i.withdrawalReserve ?? null } : {}),
     // A version approved before investments were kept at zero or more is shown as it was approved.
     ...(approvedBeforeZeroFloor(s) ? { evaluator: { allowBelowZero: true } } : {}),
     variant: opts.variant,

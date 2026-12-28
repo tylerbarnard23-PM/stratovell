@@ -2,6 +2,9 @@
 // the share's confirmed state on the server, this browser's waiting update, the recommendations' approval and the
 // approved versions. Every surface (the Proposal header, the stage rail, Home and the next step) reads it from here.
 
+import type { Recommendation } from "@/domain/types";
+import { countsText, proposalCounts } from "./recommendationGroups";
+
 export const PROPOSAL_STATUSES = [
   "Not started",
   "Awaiting Claude",
@@ -53,6 +56,12 @@ export interface ProposalFacts {
   pending: number;
   /** Recommendations the advisor approved for the proposal. */
   approved: number;
+  /**
+   * ADVISOR_WORKFLOW_QUALITY.md PR 4: what `pending` and `approved` hold, as the advisor reads them ("1 allocation
+   * strategy and 9 trades in 4 groups"). Absent from facts built elsewhere; the plain count is then used.
+   */
+  pendingText?: string;
+  approvedText?: string;
   /** Final polish P2: approved, but not shown in the client proposal (never counted as approved for the PDF). */
   approvedHidden: number;
   /** Final polish P2: the server confirmed Claude retrieved the update it has now (never assumed from sharing). */
@@ -65,7 +74,12 @@ export interface ProposalFacts {
    */
   claudeDrafted?: boolean;
   /** The latest approved version: whether the workspace still matches it, and whether its final PDF was issued. */
-  latest: { id: string; version: number; current: boolean; finalIssued: boolean; approvedAt?: string } | null;
+  latest: { id: string; version: number; current: boolean; finalIssued: boolean; approvedAt?: string; memberIds?: string[] } | null;
+  /**
+   * Correction C1: the first step a known reserve or liquidity requirement asks before approval (liquidityReview), or
+   * null. The next action takes it before any "Approve ..." label and the status line names it.
+   */
+  liquidity?: { label: string; button: string; href: string; detail: string } | null;
   /**
    * O1, one rule for every surface (Codex review of f8db097): share the update before the next version. It holds for a
    * shared engagement that changed after its last approval, unless the change is Claude's own proposal for the shared
@@ -152,7 +166,15 @@ export interface FactsInput {
   /** Readiness asks for approved advice to be re-reviewed (its facts changed). */
   approvedNeedsReview: boolean;
   latest: ProposalFacts["latest"];
+  /** Correction C1: the first liquidity step (liquidityReview), or null. */
+  liquidity?: ProposalFacts["liquidity"];
 }
+
+/**
+ * The records as the counts read them. Callers pass the store's recommendations; the counts read only a record's
+ * allocation strategy and trade-group fields and its Keep current shape, each absent on a record without them.
+ */
+const asRecords = (recs: FactsInput["recommendations"]) => recs as unknown as Recommendation[];
 
 /** The proposal's facts from what the workspace and the share already hold. Nothing new is stored. */
 export function proposalFactsOf(i: FactsInput): ProposalFacts {
@@ -164,7 +186,11 @@ export function proposalFactsOf(i: FactsInput): ProposalFacts {
   const added = !!i.returnedIds?.some((id) => members.has(id));
   const proposalBack = !!s?.hasDraft && (s.draftProvenance === "historical" || (forCurrent && s.decision?.kind !== "question"));
   const unshared = !!s && s.engagement.inputRevision !== i.inputRevision;
-  const approvedStale = i.approvedNeedsReview || (!!i.latest && !i.latest.current);
+  // ADVISOR_WORKFLOW_QUALITY.md PR 1: a working proposal that holds none of the latest version's actions is a new
+  // proposal (Start a new proposal set them aside), not a change to that version.
+  const versionIds = new Set(i.latest?.memberIds ?? []);
+  const newProposal = !!i.latest?.memberIds && !i.memberIds.some((id) => versionIds.has(id));
+  const approvedStale = i.approvedNeedsReview || (!!i.latest && !i.latest.current && !newProposal);
   // Claude's latest proposal for the shared revision, and the latest approval: a proposal after the approval is still
   // being taken up. Without a version to date the approval, a proposal for this revision counts as being taken up.
   // Codex review of #188: only while every change since the share is that taking-up; another change Claude hasn't seen
@@ -180,6 +206,8 @@ export function proposalFactsOf(i: FactsInput): ProposalFacts {
     draftReturned: proposalBack && !added,
     pending: recs.filter((r) => !r.approvedByAdvisor && r.status !== "excluded").length,
     approved: recs.filter((r) => r.approvedByAdvisor && r.includeInPdf).length,
+    pendingText: countsText(proposalCounts(asRecords(recs.filter((r) => !r.approvedByAdvisor && r.status !== "excluded")))),
+    approvedText: countsText(proposalCounts(asRecords(recs.filter((r) => r.approvedByAdvisor && r.includeInPdf)))),
     approvedHidden: recs.filter((r) => r.approvedByAdvisor && !r.includeInPdf && r.status !== "excluded").length,
     retrieved: !!s && s.retrieved?.revision === s.revision,
     approvedStale,
@@ -187,6 +215,7 @@ export function proposalFactsOf(i: FactsInput): ProposalFacts {
     claudeDrafted: recs.some((r) => r.origin?.kind === "claude" || r.origin?.kind === "connector"),
     latest: i.latest,
     claudeWork: claudeWorkOf(s, { forCurrent, proposalBack, added, unshared }),
+    ...(i.liquidity ? { liquidity: i.liquidity } : {}),
   };
 }
 
@@ -219,7 +248,7 @@ export function proposalStatusLine(status: ProposalStatus, f: ProposalFacts): st
 function line(status: ProposalStatus, f: ProposalFacts): string {
   switch (status) {
     case "Not started":
-      return "Prepare it with Claude, or write the recommendations yourself.";
+      return `Prepare it with Claude, or write the recommendations yourself.${f.latest ? ` Version ${f.latest.version} stays exactly as approved${f.latest.finalIssued ? " and issued" : ""}.` : ""}`;
     case "Awaiting Claude":
       if (f.unsharedChanges) return "Your latest changes aren't shared with Claude yet. Share them, then continue in Claude.";
       return f.retrieved
@@ -232,14 +261,25 @@ function line(status: ProposalStatus, f: ProposalFacts): string {
     case "Draft ready for review":
       return "Claude's draft is back. Review it, then add what you accept.";
     case "Awaiting advisor approval": {
-      const waiting = f.pending > 0 ? `${plural(f.pending, "recommendation")} ${f.pending === 1 ? "waits" : "wait"} for your approval.` : "";
+      // ADVISOR_WORKFLOW_QUALITY.md PR 1: after a version, the other way forward is named too. Which of the two the
+      // advisor means can't be read from the records (a draft's dates come from the evidence it was made from).
+      const kept = f.pending === 1 ? "it stays" : "they stay";
+      const waiting =
+        f.pending > 0
+          ? `${plural(f.pending, "recommendation")} ${f.pending === 1 ? "waits" : "wait"} for your approval.${
+              f.latest ? ` To start afresh from the recorded holdings instead, prepare the next proposal; ${kept} under Earlier drafts, unchanged.` : ""
+            }`
+          : "";
       const hidden =
         f.approved === 0 && f.approvedHidden > 0
           ? `${plural(f.approvedHidden, "approved recommendation")} ${f.approvedHidden === 1 ? "isn't" : "aren't"} shown in the client proposal yet. Include ${f.approvedHidden === 1 ? "it" : "them"} to continue.`
           : "";
-      return [waiting, hidden].filter(Boolean).join(" ");
+      // Correction C1: a known reserve or liquidity requirement is named before approval is asked for.
+      const before = f.liquidity ? `Before you approve: ${f.liquidity.detail}` : "";
+      return [waiting, hidden, before].filter(Boolean).join(" ");
     }
     case "Approved":
+      if (f.liquidity) return `${plural(f.approved, "recommendation")} approved. Before you approve the version: ${f.liquidity.detail}`;
       return `${plural(f.approved, "recommendation")} approved. Use Approve version to save them as a version.`;
     case "Changed since approval":
       return "The facts changed after you approved. Review the proposal and approve it again.";

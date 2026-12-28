@@ -1,0 +1,13 @@
+deployment: http://c5.localhost:3480
+server: {"name":"stratovell","title":"Stratovell","version":"1.0.0"}
+tools offered (12): get_portfolio_overview, list_insights, get_holding, simulate_recommendation, check_proposal_readiness, get_scope_overview, get_client_evidence, get_exposures, simulate_scope_change, propose_allocation, check_allocation, resolve_security
+
+stratovell-plugin-0.1.3.zip (version 0.1.3, sha256 359082f17a349c7e3d2107bb4fd20d3db4c2f12772d361984efebc8885939f05)
+  connector URL in the package: https://stratovell.vercel.app/api/mcp
+  compatible with this deployment
+
+stratovell-plugin-0.1.2.zip (version 0.1.2, sha256 d8aeeecf591b07fb0e66a1eb29cb58446b0c4005971104344910018bd00d731d)
+  connector URL in the package: https://stratovell.vercel.app/api/mcp
+  compatible with this deployment
+
+token revoked: 200

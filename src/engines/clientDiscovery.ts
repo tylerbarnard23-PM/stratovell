@@ -874,6 +874,12 @@ export function requiredDiscovery(c: ClientProfile, facts: DiscoveryFacts): { re
   return { ready: items.every((x) => x.issue == null), items };
 }
 
+/** ADVISOR_WORKFLOW_QUALITY.md PR 5: the required set as a count (a version freezes it; its documents print it). */
+export function requiredDiscoveryCount(c: ClientProfile, facts: DiscoveryFacts): { total: number; complete: number } {
+  const { items } = requiredDiscovery(c, facts);
+  return { total: items.length, complete: items.filter((x) => x.issue == null).length };
+}
+
 // ---------------------------------------------------------------------------
 // PR 2 (docs/roadmap/DISCOVERY_SCREENS.md): what the screens, unified readiness and documents read. Nothing here
 // scores, proposes or defaults a level.

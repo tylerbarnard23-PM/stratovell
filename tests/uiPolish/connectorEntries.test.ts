@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import * as React from "react";
 import { execFileSync } from "node:child_process";
@@ -75,9 +76,14 @@ describe("8p: the install notes", () => {
   });
 
   it("sit outside the plugin package, which is unchanged, and the PoC note links them", () => {
-    const listed = execFileSync("unzip", ["-Z1", `${UPLOAD}/stratovell-plugin-0.1.2.zip`]).toString().split("\n").filter(Boolean);
-    expect(listed).not.toContain("INSTALL_NOTES.md");
-    expect(execFileSync("unzip", ["-p", `${UPLOAD}/stratovell-plugin-0.1.2.zip`, "README.md"]).toString()).toBe(readFileSync("integrations/claude-plugin/stratovell/README.md", "utf8"));
+    // C6: the package source is now 0.1.3; 0.1.2 stays the released rollback package with its own README.
+    for (const v of ["0.1.2", "0.1.3"]) {
+      const listed = execFileSync("unzip", ["-Z1", `${UPLOAD}/stratovell-plugin-${v}.zip`]).toString().split("\n").filter(Boolean);
+      expect(listed).not.toContain("INSTALL_NOTES.md");
+    }
+    expect(execFileSync("unzip", ["-p", `${UPLOAD}/stratovell-plugin-0.1.3.zip`, "README.md"]).toString()).toBe(readFileSync("integrations/claude-plugin/stratovell/README.md", "utf8"));
+    // The released 0.1.2 package itself is byte for byte the one delivered (its recorded checksum).
+    expect(createHash("sha256").update(readFileSync(`${UPLOAD}/stratovell-plugin-0.1.2.zip`)).digest("hex")).toBe("d8aeeecf591b07fb0e66a1eb29cb58446b0c4005971104344910018bd00d731d");
     expect(readFileSync("docs/roadmap/CLAUDE_PLUGIN_POC.md", "utf8")).toContain("../../integrations/claude-plugin/INSTALL_NOTES.md");
   });
 });

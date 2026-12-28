@@ -1,4 +1,5 @@
 import type { SecurityClassification } from "@/domain/classification";
+import { CLIENT_PROPOSAL, type ClientProposal } from "@/domain/clientProposal";
 import type { Account, ClientProfile, Holding, PdfDocumentType, PdfGenerationJob, ProposalSection, Recommendation, ValuationSource } from "@/domain/types";
 import { recordForHolding, usableRecords } from "./securityClassification";
 import { hasCostBasisQuestion, taxTreatmentStatus, unrealizedGainLoss } from "./taxFacts";
@@ -250,13 +251,59 @@ const TOPIC_TEXT: Record<keyof ClientTopics, { label: string; stillPrints: strin
 };
 
 /**
+ * Correction C4 (ADVISOR_WORKFLOW_QUALITY.md §13): the lines an executive-v2 client proposal prints for each topic, word
+ * for word, used by the template and by Deliver › Contents. The v1 lines above sit in Proposed Portfolio and the
+ * implementation plan, which executive-v2 doesn't print.
+ */
+export const EXEC_TOPIC_LINE = {
+  crossBorder:
+    "Some holdings or accounts are outside the reporting currency or country: exchange-rate movements change their value, and cross-border tax and reporting may apply. Confirm them with your tax adviser before the changes are made.",
+  /** C4 review: the topic is kept because something isn't confirmed (a holding's record, the residence), not because one is outside. */
+  crossBorderUnconfirmed:
+    "It isn't confirmed that every holding, account and the client's residence are within the reporting currency and country; if any are outside, exchange-rate movements and cross-border tax and reporting could affect them.",
+  manualValues: "Some values are manual or sponsor-reported valuations rather than statement values, so they are estimates and may not be what a holding would sell for.",
+  /** Codex on 402e70b: the topic is kept because a value's source isn't recorded, not because one is a manual valuation. */
+  manualValuesUnconfirmed:
+    "Some values have no recorded source, so it isn't confirmed whether they are statement values or estimates; an estimate may not be what a holding would sell for.",
+  taxLossHarvest: "Where a sale would realize a loss in a taxable account, or a loss could offset gains, discuss the timing of the sales with your tax adviser.",
+} as const;
+const TOPIC_TEXT_EXEC: typeof TOPIC_TEXT = {
+  crossBorder: {
+    label: "The cross-border line in Risks, trade-offs and uncertainties",
+    stillPrints: TOPIC_TEXT.crossBorder.stillPrints,
+    omits: [EXEC_TOPIC_LINE.crossBorder],
+    keeps: TOPIC_TEXT.crossBorder.keeps,
+  },
+  manualValues: {
+    label: "The manually valued count (Risk and Data Sources pages) and the manual-value line in Risks, trade-offs and uncertainties",
+    stillPrints: TOPIC_TEXT.manualValues.stillPrints,
+    omits: [EXEC_TOPIC_LINE.manualValues, "Manually valued holdings", "Manually Valued"],
+    keeps: TOPIC_TEXT.manualValues.keeps,
+  },
+  taxLossHarvest: {
+    label: "The tax-loss timing step in Implementation",
+    stillPrints: TOPIC_TEXT.taxLossHarvest.stillPrints,
+    omits: [EXEC_TOPIC_LINE.taxLossHarvest],
+    keeps: TOPIC_TEXT.taxLossHarvest.keeps,
+  },
+};
+/** C4: the sections an executive-v2 client proposal doesn't print, because Your Proposal now covers them. */
+export const EXEC_OMITTED_SECTIONS: Readonly<Record<string, string>> = {
+  executive_summary: "Not included: Your Proposal covers the summary",
+  proposed_portfolio: "Not included: Your Proposal and Before / After Allocation cover the proposed portfolio",
+  implementation: "Not included: Implementation on Your Proposal lists the steps",
+};
+
+/**
  * Controller ruling 3: what a version approved now prints, for Deliver › Contents. Each section in the advisor's order:
  * a section turned off isn't included (no reason); an exposure section says whether the concise rule leaves it out, and
  * why; every other section is included. Then the three line-level topics, each with its reason.
  */
 export function contentsInclusion(
   sections: Pick<ProposalSection, "key" | "enabled">[],
-  findings: ClientTopicFindings
+  findings: ClientTopicFindings,
+  /** C4: the client-proposal layout; a version approved now uses the current one. */
+  layout: ClientProposal = CLIENT_PROPOSAL
 ): {
   sections: { key: string; included: boolean; reason: string | null }[];
   topics: { key: keyof ClientTopics; label: string; included: boolean; reason: string; stillPrints: string; omits: string[]; keeps: string[] }[];
@@ -266,12 +313,16 @@ export function contentsInclusion(
   return {
     sections: sections.map((s) => {
       if (!s.enabled) return { key: s.key, included: false, reason: null };
+      if (layout === "executive-v2" && EXEC_OMITTED_SECTIONS[s.key]) return { key: s.key, included: false, reason: EXEC_OMITTED_SECTIONS[s.key] };
       if (!(EXPOSURE_SECTIONS as readonly string[]).includes(s.key)) return { key: s.key, included: true, reason: null };
       if (folds) return { key: s.key, included: false, reason: `${findings.crossBorder.reason}; its note prints on Current Portfolio` };
       if (!findings.crossBorder.applies) return { key: s.key, included: true, reason: "Kept: Current Portfolio, where its note would print, isn't included" };
       return { key: s.key, included: true, reason: findings.crossBorder.reason };
     }),
-    topics: (Object.keys(TOPIC_TEXT) as (keyof ClientTopics)[]).map((key) => ({ key, ...TOPIC_TEXT[key], omits: [...TOPIC_TEXT[key].omits], keeps: [...TOPIC_TEXT[key].keeps], included: findings[key].applies, reason: findings[key].reason })),
+    topics: (Object.keys(TOPIC_TEXT) as (keyof ClientTopics)[]).map((key) => {
+      const text = (layout === "executive-v2" ? TOPIC_TEXT_EXEC : TOPIC_TEXT)[key];
+      return { key, ...text, omits: [...text.omits], keeps: [...text.keeps], included: findings[key].applies, reason: findings[key].reason };
+    }),
   };
 }
 

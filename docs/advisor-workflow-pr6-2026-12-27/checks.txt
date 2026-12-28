@@ -1,0 +1,9 @@
+PR 6 checks on the final tree (awq/6-security-data, base 79b8b92), cloud container, 27 Dec 2026.
+
+typecheck  exit 0
+tests      TZ=UTC npx vitest run: 226 files; 3077 passed, 44 skipped, 4 failed.
+           The 4 failures are tests/pdfPageNotice.test.ts (real Chromium in this container), identical on the base;
+           CI runs them. The two private-PDF tests are among the skipped.
+eval       TZ=UTC npm run eval  exit 0
+build      npm run build  exit 0
+browser    desktop and phone, before and after (evidence.txt).

@@ -41,7 +41,8 @@ import { safeId, todayIso } from "@/utils/formatting";
 import { DEFAULT_PROPOSAL_SECTIONS } from "@/engines/proposalEngine";
 import { confirmStaleRates } from "@/engines/fxPolicy";
 import { fxClock } from "@/engines/fxClock";
-import { cashBasisCurrency, markRemovedLinks } from "@/engines/recommendationLinks";
+import { cashBasisCurrency, fundingProblem, markRemovedLinks } from "@/engines/recommendationLinks";
+import { leftOverConfirmation, liquidityConfirmation, withdrawalPart } from "@/engines/liquidityPlan";
 import { contextMismatch, type AgentContext } from "@/copilot/context";
 import { forReadiness } from "@/engines/importCompleteness";
 import { migrateRecommendationCurrency, withApprovalRule } from "@/engines/recommendationAmounts";
@@ -59,10 +60,10 @@ import { findRevision, modelProblems, nextRevision, strategyProblems } from "@/e
 import { UMA_MODELS, UMA_STRATEGIES } from "@/data/umaStory";
 import { buildSnapshot } from "@/engines/approvedSnapshot";
 import { approveVersionPlan, includeAllPlan, tradeGroupApprovalPlan, wholeGroupsOnly } from "@/engines/bulkApproval";
-import { approvalIntegrityProblem } from "@/engines/tradeGroupIntegrity";
-import { newProposalPlan } from "@/engines/proposalScope";
+import { approvalIntegrityProblem, tradeGroupMembers } from "@/engines/tradeGroupIntegrity";
+import { earlierDraftsToReuse, newProposalPlan } from "@/engines/proposalScope";
 import { costBasisMissingIds, costBasisWriteAllowed, withCostBasis, withTaxTreatment } from "@/engines/taxFacts";
-import { answerHash, markNotDiscussed, questionStatus, recordAnswer, recordAnswerState, recordReview, requiredDiscovery, reviewCompletes, setAnalysisNote, setClarification, type DiscoveryValues, type ReviewCheck } from "@/engines/clientDiscovery";
+import { answerHash, answerValue, markNotDiscussed, questionStatus, recordAnswer, recordAnswerState, recordReview, requiredDiscovery, reviewCompletes, setAnalysisNote, setClarification, type DiscoveryValues, type ReviewCheck } from "@/engines/clientDiscovery";
 import { discoveryFactsOf } from "@/engines/complianceEngine";
 import { SAMPLE_WORKSPACE_KEY, workspaceKeyFor } from "@/engines/sampleSession";
 import { ENGAGEMENT_BINDING, SAMPLE_MODE, ACTIVE_STORAGE_KEY, ACTIVE_ENGAGEMENT_ID, currentEngagementId } from "./binding";
@@ -379,11 +380,14 @@ export interface AtlasActions {
    */
   withdrawExamplesFromProposal: (ids: string[]) => number;
   /**
-   * REPEAT_PROPOSALS.md: start the next proposal from the current recorded holdings. Every recommendation frozen in an
-   * approved version is taken off the working proposal, unapproved and left out of the client proposal (newProposalPlan);
-   * other work, scope, targets and funding rules stay. Versions, holdings and documents are never changed.
+   * REPEAT_PROPOSALS.md, ADVISOR_WORKFLOW_QUALITY.md PR 1: start the next proposal from the current recorded holdings.
+   * Every recommendation frozen in an approved version is set aside, and every other member is kept as an earlier
+   * draft outside the proposal, unless `reuseDrafts` keeps them in it (newProposalPlan). Scope, targets and funding rules
+   * stay. Versions, holdings and documents are never changed, and nothing is deleted.
    */
-  startNewProposal: () => { ok: true; setAside: number; version: number } | { ok: false; reason: string };
+  startNewProposal: (opts?: { reuseDrafts?: boolean }) => { ok: true; setAside: number; version: number; leftOut: number; kept: number } | { ok: false; reason: string };
+  /** PR 1: takes earlier drafts back into the working proposal, whole (their trade groups and strategies). */
+  reuseEarlierDrafts: (ids: string[]) => { ok: true; added: number } | { ok: false; reason: string };
   recordPdfJob: (job: PdfGenerationJob) => void;
   resetSeed: () => void;
   // Clears the client, accounts, holdings and recommendations but keeps the
@@ -442,6 +446,18 @@ export interface AtlasActions {
   /** Chooses an account's eligible cash line and minimum reserve, or clears them (null). */
   /** A reserve is stated in its cash line's currency (`reserveCurrency` must match it); null removes the rule. */
   setAccountFunding: (accountId: string, funding: { cashHoldingId: string; reserve: number; reserveCurrency: CurrencyCode } | null) => void;
+  /**
+   * ADVISOR_WORKFLOW_QUALITY.md PR 2: confirms the reserve for the reviewed planned withdrawal. The reserve is written to
+   * the chosen in-scope account's existing funding rule (its eligible cash must be confirmed first; the reserve is in
+   * that cash line's currency), and the confirmation is recorded on the working draft. Creates no trade.
+   */
+  confirmLiquidityReserve: (input: { accountId: string; reserve: number; assumptions?: string }) => { ok: true } | { ok: false; reason: string };
+  /**
+   * Correction C2: for a confirmed reserve the reviewed answer no longer asks for ("left_over"), releases the
+   * withdrawal's part of the account's reserve (`keep: false`) or keeps it as the account's own (`keep: true`), and
+   * clears the confirmation. The account's own reserve is never touched. Refused for any other state.
+   */
+  releaseLiquidityReserve: (input: { keep: boolean }) => { ok: true } | { ok: false; reason: string };
   /** Copies the active draft into a new named alternative with new action IDs and no approvals, and makes it active. */
   duplicateDraft: (name: string) => void;
   /** Makes another alternative the active (editable) draft. */
@@ -660,6 +676,39 @@ export function migrateAtlasState(persisted: unknown, version: number): AtlasSta
 }
 
 /** The same checks, apart from the random id and the derivation time each one is given when it is derived. */
+/**
+ * Correction C2 (Codex on e5b7357): takes the withdrawal's `part` off an account's reserve through the one funding
+ * setter, which refuses a rule whose eligible cash line no longer resolves without saying so. Checked first and after,
+ * so a caller never clears or moves a confirmation while the reserve is still on the account.
+ */
+/**
+ * Codex on 886994f: alternatives share each account's funding rule. After the withdrawal's reserve on these accounts is
+ * released, kept as the account's own, moved or changed in the working draft, another alternative's confirmation there
+ * describes a reserve the account may no longer hold: it is cleared, so that alternative asks to confirm again and can't
+ * release or move the same reserve a second time. One identical to `same` (account, amount, currency) still holds.
+ */
+function reconcileAlternatives(alternatives: WorkingDraft[], accountIds: (string | undefined)[], same?: { accountId: string; reserve: number; currency: CurrencyCode }): WorkingDraft[] {
+  return alternatives.map((d) => {
+    const c = d.liquidity;
+    if (!c || !accountIds.includes(c.accountId)) return d;
+    if (same && c.accountId === same.accountId && c.currency === same.currency && Math.abs(c.reserve - same.reserve) < 0.005) return d;
+    const { liquidity: _cleared, ...rest } = d;
+    void _cleared;
+    return rest;
+  });
+}
+
+function reduceReserve(get: () => AtlasState & AtlasActions, account: Account, part: number, currency: CurrencyCode): { ok: true } | { ok: false; reason: string } {
+  const f = account.funding;
+  if (!f) return { ok: true };
+  const cannot = { ok: false as const, reason: `${account.name}'s eligible cash line no longer resolves, so the ${currency} ${Math.round(part).toLocaleString("en-US")} kept there for the withdrawal can't be released. Choose it again under Funding first.` };
+  if (fundingProblem(account, get().holdings) != null) return cannot;
+  const want = f.reserve - part;
+  get().setAccountFunding(account.id, { cashHoldingId: f.cashHoldingId, reserve: want, reserveCurrency: currency });
+  const now = get().accounts.find((a) => a.id === account.id)?.funding?.reserve;
+  return now != null && Math.abs(now - want) < 0.005 ? { ok: true } : cannot;
+}
+
 function sameInsights(a: Insight[], b: Insight[]): boolean {
   const content = (list: Insight[]) =>
     JSON.stringify(
@@ -1156,13 +1205,20 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
         });
         return changing.length;
       },
-      startNewProposal: () => {
-        const plan = newProposalPlan(get(), new Date().toISOString());
+      startNewProposal: (opts) => {
+        const plan = newProposalPlan(get(), new Date().toISOString(), opts);
         if (!plan.ok) return plan;
         // Not a content edit: origins are untouched, exactly like Unapprove. The draft's input basis is recorded again,
         // so a decision Claude made on the earlier proposal no longer matches it.
         set((st) => ({ recommendations: plan.recommendations, ...draftChange({ ...st, recommendations: plan.recommendations }, { memberIds: plan.memberIds }) }));
-        return { ok: true, setAside: plan.setAside, version: plan.version };
+        return { ok: true, setAside: plan.setAside, version: plan.version, leftOut: plan.leftOut, kept: plan.kept };
+      },
+      reuseEarlierDrafts: (ids) => {
+        const ws = get();
+        const taken = earlierDraftsToReuse(ws, ids, tradeGroupMembers);
+        if (!taken) return { ok: false, reason: "Those recommendations aren't earlier drafts outside every proposal." };
+        set((st) => draftChange(st, { memberIds: [...st.workingDraft.memberIds.filter((x) => !taken.includes(x)), ...taken] }));
+        return { ok: true, added: taken.length };
       },
       setDraftTarget: (assetClass, pct) =>
         set((s) => {
@@ -1234,6 +1290,62 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
             : { ...rest, updatedAt: todayIso() };
           return { accounts: s.accounts.map((a) => (a.id === accountId ? updated : a)) };
         }),
+      confirmLiquidityReserve: ({ accountId, reserve, assumptions }) => {
+        const s = get();
+        const l = answerValue(s.client, "liquidity");
+        if (!l || l.need !== "planned" || !l.timing || questionStatus(s.client, "liquidity") !== "reviewed") return { ok: false, reason: "There is no reviewed planned withdrawal to confirm a reserve for." };
+        const account = s.accounts.find((a) => a.id === accountId);
+        if (!account || account.isLiabilityAccount || !scopeAccountIds(s.accounts, s.workingDraft).includes(accountId)) return { ok: false, reason: "That account is not in this proposal." };
+        if (!account.funding) return { ok: false, reason: `Confirm ${account.name}'s eligible cash first; the reserve is kept in that cash line.` };
+        const h = s.holdings.find((x) => x.id === account.funding!.cashHoldingId);
+        if (!h || h.accountId !== accountId || h.assetClass !== "cash" || h.isLiability) return { ok: false, reason: `${account.name}'s eligible cash line no longer resolves; choose it again.` };
+        if (!Number.isFinite(reserve) || reserve < 0) return { ok: false, reason: "The reserve must be zero or more." };
+        const currency = cashBasisCurrency(h);
+        // Correction C2: the account's reserve is its own plus the withdrawal's. Only the withdrawal's earlier part is
+        // replaced, here or on the account it moves from; the advisor's own reserve is kept.
+        const prior = s.workingDraft.liquidity;
+        // Codex on 8778a70: alternatives share the account's reserve. A cleared alternative has no confirmation of its
+        // own, but one still held on this account by any draft records the withdrawal's part of it: that part is replaced.
+        const holder = prior?.accountId === accountId ? prior : [s.workingDraft, ...s.alternatives].map((d) => d.liquidity).find((c) => c?.accountId === accountId);
+        const own = Math.max(0, account.funding.reserve - withdrawalPart(account, holder));
+        if (own > 0.005 && account.funding.reserveCurrency !== currency)
+          return { ok: false, reason: `${account.name}'s own reserve is in ${account.funding.reserveCurrency}, not ${currency}. Change it under Funding first.` };
+        if (prior && prior.accountId !== accountId) {
+          const old = s.accounts.find((a) => a.id === prior.accountId);
+          const part = withdrawalPart(old, prior);
+          if (old?.funding && part > 0) {
+            // Codex on e5b7357: the setter refuses a rule whose cash line no longer resolves; nothing moves then.
+            const r = reduceReserve(get, old, part, prior.currency);
+            if (!r.ok) return r;
+          }
+        }
+        get().setAccountFunding(accountId, { cashHoldingId: h.id, reserve: own + reserve, reserveCurrency: currency });
+        const note = assumptions?.trim();
+        const liquidity = { answerHash: answerHash(get().client, "liquidity"), accountId, reserve, currency, timing: l.timing, ...(note ? { assumptions: note } : {}), confirmedAt: new Date().toISOString() };
+        set((st) => ({ workingDraft: { ...st.workingDraft, liquidity, updatedAt: liquidity.confirmedAt }, alternatives: reconcileAlternatives(st.alternatives, [accountId, prior?.accountId], liquidity) }));
+        return { ok: true };
+      },
+      releaseLiquidityReserve: ({ keep }) => {
+        const s = get();
+        // Codex on caccd3f: the left-over reserve may be recorded by another alternative, whose confirmation on this account
+        // cleared the active one's. It is released once: every draft's confirmation on the account is cleared below.
+        const c = leftOverConfirmation(s.workingDraft, s.alternatives);
+        if (!c || liquidityConfirmation(s.client, s.accounts, s.workingDraft, s.holdings, s.alternatives) !== "left_over")
+          return { ok: false, reason: "No confirmed reserve is left over from a withdrawal no longer planned. Change the reserve under Planned withdrawal instead." };
+        const account = s.accounts.find((a) => a.id === c.accountId);
+        const part = withdrawalPart(account, c);
+        if (!keep && account?.funding && part > 0) {
+          // Codex on e5b7357: the confirmation is cleared only once the reserve really came off the account.
+          const r = reduceReserve(get, account, part, c.currency);
+          if (!r.ok) return r;
+        }
+        const now = new Date().toISOString();
+        set((st) => {
+          const { liquidity: _released, ...rest } = st.workingDraft;
+          return { workingDraft: { ...rest, updatedAt: now }, alternatives: reconcileAlternatives(st.alternatives, [c.accountId]) };
+        });
+        return { ok: true };
+      },
       duplicateDraft: (name) =>
         set((s) => {
           const now = new Date().toISOString();

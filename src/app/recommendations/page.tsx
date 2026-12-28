@@ -27,7 +27,8 @@ import { newRecommendation } from "@/engines/recommendationAmounts";
 import { hasReason, isKeepCurrent, keepCurrentDraft } from "@/engines/keepCurrent";
 import { compareKeepAndMove, versionFigures } from "@/engines/keepOrMove";
 import { KeepOrMovePanel } from "@/components/recommendations/KeepOrMovePanel";
-import { draftMembership, joinsOpenDraft, restatementMessage } from "@/engines/allocationDesk";
+import { draftMembership, evaluateDesk, joinsOpenDraft, restatementMessage } from "@/engines/allocationDesk";
+import { liquidityPlan, liquidityReview, type LiquidityReview } from "@/engines/liquidityPlan";
 import { strategiesNeedingReview } from "@/engines/allocationBasis";
 import { ASSET_CLASS_LABELS } from "@/domain/assetTaxonomy";
 import { cn } from "@/utils/cn";
@@ -45,14 +46,18 @@ import { ActiveExamplesNotice } from "@/components/recommendations/ExampleSectio
 import { EmptyRecommendations, NEW_RECOMMENDATION_EVENT, SampleRecommendationsNotice } from "@/components/recommendations/EmptyRecommendations";
 import { CurrencyReviewPanel } from "@/components/recommendations/CurrencyReviewPanel";
 import { RecForm, statusAfterApproval } from "@/components/recommendations/RecForm";
-import { TradeGroupCard } from "@/components/recommendations/TradeGroupCard";
-import { tradeGroups } from "@/engines/recommendationGroups";
+import { ClientEvidence, TradeGroupCard } from "@/components/recommendations/TradeGroupCard";
+import { fundingText } from "@/components/recommendations/keepOrMoveText";
+import { restrictionSummary, reviewChecks, standaloneRestrictions, standaloneSales, taxSummary, type ReviewChecks } from "@/engines/reviewChecks";
+import { approvedNowText, countsText, proposalCounts, proposalOutline, tradeGroups, type OutlineEntry } from "@/engines/recommendationGroups";
 import { groupProblem, owningProposalIds, tradeGroupMembers, tradeGroupOf } from "@/engines/tradeGroupIntegrity";
 import { groupPaper } from "@/engines/groupPaper";
 import { IncludeAllEligible } from "@/components/recommendations/IncludeAllEligible";
 import { versionHistory, versionOfRecommendation } from "@/engines/proposalScope";
 import { ClaudeWorkNote } from "@/components/proposal/ClaudeWorkNote";
 import { NewProposalStartedNotice, StartNewProposal, useNewProposalOffer, type NewProposalStarted } from "@/components/recommendations/StartNewProposal";
+import { initialReviewView, type ReviewView } from "@/components/recommendations/reviewView";
+import { EarlierDrafts } from "@/components/recommendations/EarlierDrafts";
 import { MoreActions, MoreActionsItem } from "@/components/recommendations/MoreActions";
 import { ApproveVersion } from "@/components/recommendations/ApproveVersion";
 import { HeldNote } from "@/components/recommendations/HeldNote";
@@ -108,6 +113,11 @@ function Inner() {
       ),
     [client, accounts, rawHoldings, fxRates, recs, activeDraft, otherDrafts]
   );
+  // Correction C1: the liquidity and reserve checks for Before you approve, from the shared desk (draft view) and plan.
+  const liquidity = React.useMemo(() => {
+    const desk = evaluateDesk({ holdings: normalized, accounts, recommendations: recs, draft: activeDraft, fx, view: "draft" });
+    return liquidityReview(liquidityPlan({ client, accounts, holdings: rawHoldings, draft: activeDraft, others: otherDrafts, fxRates, desk }), desk, activeDraft);
+  }, [normalized, accounts, recs, activeDraft, otherDrafts, fx, client, rawHoldings, fxRates]);
   const isRejected = (r: Recommendation) => r.status === "excluded";
   const rejectRec = useAtlasStore((s) => s.rejectRecommendation);
   const reopenRec = useAtlasStore((s) => s.reopenRecommendation);
@@ -161,12 +171,9 @@ function Inner() {
   const inDraft = React.useMemo(() => new Set(membership.current.map((r) => r.id)), [membership]);
   // From a link such as Copilot's "Review and approve on Recommendations": ?view=draft&focus=id1,id2.
   const [focus] = React.useState<Set<string>>(() => new Set((new URLSearchParams(window.location.search).get("focus") ?? "").split(",").filter(Boolean)));
-  const [view, setView] = React.useState<"draft" | "all">(() => {
-    const asked = new URLSearchParams(window.location.search).get("view");
-    if ([...focus].some((id) => !inDraft.has(id))) return "all";
-    if (asked === "draft" || asked === "all") return asked;
-    return membership.current.length > 0 ? "draft" : "all";
-  });
+  const [view, setView] = React.useState<ReviewView>(() =>
+    initialReviewView({ asked: new URLSearchParams(window.location.search).get("view"), focusOutside: [...focus].some((id) => !inDraft.has(id)), inProposal: membership.current.length, hasVersion: snapshots.length > 0 })
+  );
   // The record just saved from the editor (?saved=id after a save): shown in whichever view is open,
   // even one that would filter it out, until the view changes or it's dismissed. Its membership and
   // approval are left exactly as saved.
@@ -266,14 +273,8 @@ function Inner() {
     (planned: Recommendation[]) => versionFigures({ holdings: normalized, accounts, recommendations: planned, draft: activeDraft, alternatives, fx }),
     [normalized, accounts, activeDraft, alternatives, fx]
   );
-  const approvedNow = React.useMemo(() => {
-    const approved = recs.filter((r) => r.approvedByAdvisor);
-    const keeps = approved.filter(isKeepCurrent).length;
-    const changes = approved.length - keeps;
-    if (approved.length === 0) return "Approved now: nothing yet.";
-    if (changes === 0) return "Approved now: Keep current.";
-    return `Approved now: ${changes} recommendation${changes === 1 ? "" : "s"}${keeps ? " and a Keep current" : ""}.`;
-  }, [recs]);
+  // ADVISOR_WORKFLOW_QUALITY.md PR 4: an allocation strategy is a decision, not a trade; trades are counted with their groups.
+  const approvedNow = React.useMemo(() => approvedNowText(recs), [recs]);
   // Recommendation builder: a reasoned no-change proposal, written by the advisor.
   function keepCurrent() {
     setEditing(keepCurrentDraft(newRecommendation(reportingCurrency)));
@@ -319,6 +320,23 @@ function Inner() {
     );
   }, [groups, normalized, accounts, recs, activeDraft, reportingCurrency, fxRates, client, classifications]);
   const money = (n: number | null) => (n == null ? "\u2014" : formatCurrency(n, reportingCurrency, { minimumFractionDigits: 0 }));
+  // ADVISOR_WORKFLOW_QUALITY.md PR 4: a strategy's client evidence is quoted once. On its own card when that card is in
+  // view; otherwise on its first group's card, and the other groups point there.
+  const evidenceAt = React.useMemo(() => {
+    const inView = new Set(mainShown.map((r) => r.id));
+    const first = new Map<string, string>();
+    const at = new Map<string, { id: string; where: string } | null>();
+    for (const g of groups) {
+      const s = g.strategy;
+      if (!s?.allocationStrategy?.clientBasis?.length) continue;
+      if (inView.has(s.id)) at.set(g.groupId, { id: `rec-${s.id}`, where: "the allocation strategy" });
+      else if (!first.has(s.id)) {
+        first.set(s.id, g.groupId);
+        at.set(g.groupId, null);
+      } else at.set(g.groupId, { id: `group-${first.get(s.id)}`, where: `trade group ${groups.findIndex((x) => x.groupId === first.get(s.id)) + 1}` });
+    }
+    return at;
+  }, [groups, mainShown]);
   function renderMain(r: Recommendation) {
     const g = groupOfRec.get(r.id);
     if (!g || isRejected(r)) return renderCard(r);
@@ -337,6 +355,7 @@ function Inner() {
         paper={papers.get(g.groupId) ?? null}
         money={money}
         blocked={blocked}
+        evidenceAt={evidenceAt.get(g.groupId) ?? null}
         onApprove={(approved) => approveGroup(g.groupId, approved)}
         onShow={(shown) => {
           for (const leg of g.legs) upsert({ ...leg, includeInPdf: shown });
@@ -514,6 +533,9 @@ function Inner() {
                   </span>
                 </p>
               )}
+              {r.allocationStrategy?.clientBasis?.length && groups.some((g) => g.strategy?.id === r.id) ? (
+                <ClientEvidence basis={r.allocationStrategy.clientBasis} testId="strategy-evidence" />
+              ) : null}
               {r.allocationStrategy?.reviews?.length ? (
                 <p className="text-[12px] text-ink-500" data-testid="rec-allocation-reviews">
                   Re-reviewed {r.allocationStrategy.reviews.length === 1 ? "once" : `${r.allocationStrategy.reviews.length} times`}; last {formatTimestampDate(r.allocationStrategy.reviews[r.allocationStrategy.reviews.length - 1].at)}: {r.allocationStrategy.reviews[r.allocationStrategy.reviews.length - 1].note}
@@ -693,12 +715,12 @@ function Inner() {
           <div className="text-[13px] text-ink-700 leading-relaxed max-w-3xl">
             {view === "draft" ? (
               <>
-                Showing the <strong>current draft</strong>: the {membership.current.length} recommendation{membership.current.length === 1 ? "" : "s"} in &ldquo;{draft.name}&rdquo;.
+                Showing the <strong>current draft</strong>: {countsText(proposalCounts(membership.current))} in &ldquo;{draft.name}&rdquo;.
                 {outside > 0 && <> {outside} more {outside === 1 ? "is" : "are"} outside it (other alternatives or no draft); see all recommendations.</>}
               </>
             ) : (
               <>
-                Showing <strong>all {recs.length} recommendations</strong>: {membership.current.length} in &ldquo;{draft.name}&rdquo;, {membership.otherAlternatives.length} in other alternatives and {membership.unassigned.length} in no draft.
+                Showing <strong>everything recorded</strong> ({countsText(proposalCounts(recs))}): {membership.current.length} in &ldquo;{draft.name}&rdquo;, {membership.otherAlternatives.length} in other alternatives and {membership.unassigned.length} in no draft.
               </>
             )}{" "}
             {examplesInView > 0 && (
@@ -752,8 +774,12 @@ function Inner() {
 
       {nonSampleCount > 0 && shown.length === 0 && (
         <EmptyState
-          title="Nothing in the current draft yet"
-          description={`"${draft.name}" has no recommendations. Add a change on the allocation desk or from Stratovell AI, or see all recommendations.`}
+          title={snapshots.length > 0 ? "This proposal starts from the current recorded holdings" : "Nothing in the current draft yet"}
+          description={
+            snapshots.length > 0
+              ? `"${draft.name}" holds no recommendations yet. Prepare it with Claude or add a change on the allocation desk. Earlier versions stay as approved, and earlier drafts are listed below.`
+              : `"${draft.name}" has no recommendations. Add a change on the allocation desk or from Stratovell AI, or see all recommendations.`
+          }
           action={
             <Button variant="secondary" onClick={() => changeView("all")}>
               See all recommendations ({recs.length})
@@ -768,6 +794,8 @@ function Inner() {
         shown.length > 0 &&
         (mainShown.length > 0 ? (
           <div className="space-y-3" data-testid="recs-main">
+            {groups.length >= 2 && <ProposalOutline outline={proposalOutline(groups)} strategies={mainShown} />}
+            {(groups.length >= 1 || liquidity.lines.length > 0) && <ReviewChecksPanel liquidity={liquidity} checks={reviewChecks(groups, papers, standaloneSales(mainShown, groups, (r) => actionTaxFacts(r, { holdings: normalized, accounts, preview: previews[r.id] ?? null })), standaloneRestrictions(mainShown, groups, { client, holdings: rawHoldings, classifications }, (r) => previews[r.id] ?? null))} funding={keepOrMove.hasModel ? null : fundingText("move", keepOrMove.move, reportingCurrency)} />}
             {mainShown.map(renderMain)}
           </div>
         ) : (
@@ -776,6 +804,8 @@ function Inner() {
           </p>
         ))
       )}
+
+      {view === "draft" && <EarlierDrafts />}
 
       {historyShown.length > 0 && <VersionHistoryList groups={historyShown} />}
 
@@ -942,5 +972,157 @@ function VersionHistoryList({ groups }: { groups: { version: number; approvedAt:
         ))}
       </div>
     </details>
+  );
+}
+
+/**
+ * ADVISOR_WORKFLOW_QUALITY.md PR 4: the proposal at a glance, by strategy and then by account, each group linked to its
+ * card. Shown when there are two or more trade groups.
+ */
+function ProposalOutline({ outline, strategies }: { outline: OutlineEntry[]; strategies: Recommendation[] }) {
+  return (
+    <nav aria-label="This proposal by account" className="rounded-md bg-slatey-50 px-4 py-3 ring-1 ring-inset ring-ink-200 text-[13px]" data-testid="proposal-outline">
+      {outline.map((e) => {
+        const s = e.strategyId ? strategies.find((r) => r.id === e.strategyId) : null;
+        return (
+          <div key={e.strategyId ?? "none"} className="space-y-1.5">
+            <p className="font-medium text-ink-900">
+              {s ? (
+                <a href={`#rec-${s.id}`} className="hover:underline">
+                  {s.title}
+                </a>
+              ) : e.strategyId ? (
+                "Allocation strategy (outside this view)"
+              ) : (
+                "Trade groups without a strategy"
+              )}
+            </p>
+            {e.accounts.map((a) => (
+              <div key={a.account}>
+                <p className="text-[12px] text-ink-600">{a.account}</p>
+                <ul className="mt-0.5 space-y-0.5 pl-4">
+                  {a.groups.map((g) => (
+                    <li key={g.groupId} data-testid="outline-group">
+                      <a href={`#group-${g.groupId}`} className="text-navy-700 hover:underline">
+                        Trade group {g.index}: {g.title}
+                      </a>{" "}
+                      <span className="text-ink-500">
+                        ({g.trades} trade{g.trades === 1 ? "" : "s"})
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        );
+      })}
+    </nav>
+  );
+}
+
+/**
+ * ADVISOR_WORKFLOW_QUALITY.md PR 4: what to check before approving, in one place, each item linked to its group's
+ * card. From the group papers the cards show; funding appears here only when the Keep or move panel (which states it)
+ * isn't shown.
+ */
+function ReviewChecksPanel({ checks, funding, liquidity }: { checks: ReviewChecks; funding: string | null; liquidity: LiquidityReview }) {
+  const link = (groupId: string, index: number) => (
+    <a href={`#group-${groupId}`} className="text-navy-700 hover:underline">
+      Trade group {index}
+    </a>
+  );
+  const pctText = (x: { name: string; pct: number | null } | null) => (x ? `${x.name}${x.pct == null ? "" : ` ${x.pct.toFixed(1)}%`}` : "none");
+  return (
+    <section aria-label="Before you approve" className="rounded-md bg-white px-4 py-3 ring-1 ring-inset ring-ink-200 text-[13px] text-ink-800 space-y-1.5" data-testid="review-checks">
+      <p className="font-medium text-ink-900">Before you approve</p>
+      {funding && <p data-testid="review-checks-funding">{funding}</p>}
+      {(liquidity.withdrawal || liquidity.lines.length > 0) && (
+        // Correction C1: the withdrawal and every in-scope reserve, held or not, with targets set or not.
+        <p data-testid="review-checks-liquidity">
+          <span className="font-medium">Liquidity:</span> {liquidity.withdrawal ? `${liquidity.withdrawal[0].toUpperCase()}${liquidity.withdrawal.slice(1)}.` : liquidity.planned === "unchecked" ? "A planned withdrawal can't be checked yet." : "No withdrawal is planned."}
+          {liquidity.lines.map((l, i) => (
+            <span key={i} className={l.tone === "warn" ? "text-warning-700" : undefined} data-testid="review-checks-liquidity-item" data-tone={l.tone}>
+              {" "}
+              {l.text}
+              {l.tone === "warn" && (
+                <>
+                  {" "}
+                  <a href={l.href} className="text-navy-700 hover:underline">
+                    Resolve it
+                  </a>
+                </>
+              )}
+            </span>
+          ))}
+        </p>
+      )}
+      {checks.problems.length > 0 && (
+        <ul className="text-warning-700" data-testid="review-checks-problems">
+          {checks.problems.map((x, i) => (
+            <li key={i}>
+              {link(x.groupId, x.index)}: {x.text}
+            </li>
+          ))}
+        </ul>
+      )}
+      <p data-testid="review-checks-restrictions">
+        <span className="font-medium">Restrictions:</span>{" "}
+        {restrictionSummary(checks) ??
+          [
+            ...checks.restrictions.map((x) => ({ key: x.groupId, kind: x.kind, label: link(x.groupId, x.index), text: x.texts.join(" ") })),
+            // Codex on 16ed6ab: the advisor's own purchases outside the trade groups are checked too.
+            ...checks.standaloneRestrictions.map((x) => ({
+              key: x.id,
+              kind: x.kind,
+              label: (
+                <a href={`#rec-${x.id}`} className="text-navy-700 hover:underline">
+                  {x.title}
+                </a>
+              ),
+              text: x.text,
+            })),
+          ].map((x, i) => (
+            <span key={x.key} className={x.kind === "blocked" ? "text-negative-600" : "text-warning-700"} data-testid="review-checks-restriction-item">
+              {i > 0 && "; "}
+              {x.label}: {x.text}
+            </span>
+          ))}
+      </p>
+      <p data-testid="review-checks-tax">
+        <span className="font-medium">Tax facts not recorded:</span>{" "}
+        {taxSummary(checks) ??
+          [
+            ...checks.tax.map((x) => ({ key: x.groupId, label: link(x.groupId, x.index), facts: x.facts })),
+            // Codex on 759a260: the advisor's own sales outside the trade groups are checked too.
+            ...checks.standaloneTax.map((x) => ({
+              key: x.id,
+              label: (
+                <a href={`#rec-${x.id}`} className="text-navy-700 hover:underline">
+                  {x.title}
+                </a>
+              ),
+              facts: x.facts,
+            })),
+          ].map((x, i) => (
+            <span key={x.key} data-testid="review-checks-tax-item">
+              {i > 0 && "; "}
+              {x.label} ({x.facts.length} fact{x.facts.length === 1 ? "" : "s"}: {[...new Set(x.facts.map((f) => (f.kind === "cost_basis" ? "cost basis" : "tax treatment")))].join(" and ")})
+            </span>
+          ))}
+        {taxSummary(checks) == null && <span className="text-ink-600"> Gains and losses aren&apos;t estimated until they are recorded.</span>}
+      </p>
+      <p data-testid="review-checks-concentration">
+        <span className="font-medium">Largest holding:</span>{" "}
+        {checks.concentration.length === 0
+          ? "no group changes the largest directly held position."
+          : checks.concentration.map((x, i) => (
+              <span key={x.groupId}>
+                {i > 0 && "; "}
+                {link(x.groupId, x.index)}: {pctText(x.before)} → {pctText(x.after)}
+              </span>
+            ))}
+      </p>
+    </section>
   );
 }
