@@ -845,13 +845,7 @@ side-by-side scenarios, cash-flow modelling, fees and income, configurable templ
 Distribution through the Claude directory is the nearest opportunity, because the connector and plugin already exist;
 ChatGPT can reuse the same backend, tools and approval workflow ([MARKETPLACE_DISTRIBUTION.md](MARKETPLACE_DISTRIBUTION.md)).
 
-**Next recommended actions** (each needs the owner):
-
-1. Review #193 at its documented head (runtime `355636e`) and decide whether to approve the production window.
-2. If approved: promote, then ChatGPT runs the walkthrough checklist on claude.ai with plugin 0.1.2, then section D
-   (0.1.3).
-3. Decide the 30-call budget option (section 14) and whether to pursue a shorter client meeting pack.
-4. Decide on the Claude directory submission after the walkthrough (MARKETPLACE_DISTRIBUTION.md).
+**Next recommended actions:** superseded by section 17 after the production release.
 
 ## 16. Rollback rehearsal on a persisted browser workspace (28 December 2026)
 
@@ -892,3 +886,34 @@ rollback-period limits are refusals or additions only:
    the release.
 
 The previous target, `dpl_6SCZfdVBUjq3DvnqwTnzC6Hop9gF` (`17dc0ec`, GitHub deployment 8809692086), stays available.
+
+## 17. After the production release (28 December 2026)
+
+#193 was released on 28 December, pinned to its reviewed head `fb6672a`. The merge commit is `c2044b3`, and the Vercel
+production deployment is `dpl_CkFBJDxyxj11MyEvzhHcK8mcfmH8`. The rollback target is `dpl_6n2cFkDa1mReZ4ojRH53SVPNSYXL`
+(`1465c3d`). The release record, with the live checks, is on #193.
+
+**Next:**
+
+1. ChatGPT runs the genuine claude.ai walkthrough with [ADVISOR_WALKTHROUGH_CHECKLIST.md](ADVISOR_WALKTHROUGH_CHECKLIST.md),
+   using plugin 0.1.3 with 0.1.2 as the fallback. It reports connector calls per share update.
+2. The owner decides the next development phase from that report. The 30-call budget stays unchanged until genuine
+   usage evidence exists. Development is not complete.
+
+**Distribution (unchanged order):** the Claude directory first, because the connector and plugin already exist; then
+ChatGPT compatibility on the same backend, tools and approval workflow
+([MARKETPLACE_DISTRIBUTION.md](MARKETPLACE_DISTRIBUTION.md)). Nothing is submitted or published, and no subscription
+is bought, without the owner.
+
+**Opportunities kept on the roadmap** (none started):
+
+| Opportunity | Where it is described |
+|---|---|
+| Interactive client presentation (presentation mode, shareable view) | section 10 |
+| Side-by-side proposal scenarios | section 10 |
+| More concise client meeting packs (the client proposal is still about 16 to 18 pages) | section 15; [POST_MIGRATION_BACKLOG.md](POST_MIGRATION_BACKLOG.md) |
+| Fees and income analysis | section 10; [R16](R16-cost-and-income-comparison.md) |
+| Private ChatGPT integration testing, before any listing | [MARKETPLACE_DISTRIBUTION.md section 3](MARKETPLACE_DISTRIBUTION.md#3-chatgpt-the-plugin-directory-second) |
+| Controlled financial advisor usability testing with synthetic scenarios | [R25](R25-advisor-usability-and-accessibility.md) |
+
+None of these needs new infrastructure to plan. Each is the owner's decision to start.
