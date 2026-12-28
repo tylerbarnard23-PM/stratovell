@@ -5,6 +5,29 @@ Tracking epic: [#36](https://github.com/tylerbarnard23-PM/stratovell/issues/36).
 
 **This is the accepted implementation direction and detailed backlog, not a claim that the features are built.** Each item below has its own plan and acceptance checks. The current save changes documentation and issue tracking only.
 
+## Acceptance corrections and approved priority order — 29 December 2026
+
+ChatGPT's supplemental, independent walkthrough from an advisor's perspective passed the core workflow on production
+(`a32479c`, `dpl_FahYjnVnRCweGUM3DqneD55MakoL`) and found ten corrections: five material (manual sizing, concentration,
+liquidity and funding wording, uncertainties before approval, document accuracy) and five on usability. They are on
+`awq/acceptance-corrections` in a draft PR; nothing merges or deploys without the owner's authorization after independent
+review. Findings, impact note, rulings and results: [ACCEPTANCE_CORRECTIONS.md](docs/roadmap/ACCEPTANCE_CORRECTIONS.md).
+
+**Approved priority order (owner, 29 December 2026):**
+
+| # | Priority | Status | Starts from (existing capability, reused, not rebuilt) |
+|---|---|---|---|
+| 1 | Acceptance testing and material corrections | In review (draft PR) | The shared evaluator (`evaluateDesk`), readiness, the approved snapshot |
+| 2 | Side-by-side portfolio and proposal scenario comparisons | Not started | Alternatives (`WorkingDraft`) and `compareAlternatives`, which already evaluates each with the one evaluator; Review and compare's current-versus-proposed view |
+| 3 | A concise client meeting proposal of about 4–5 pages | Not started | The `executive-v3` client layout and its sections, from the approved version's frozen inputs |
+| 4 | Enhancing the existing interactive client presentation | Not started | The read-only meeting view (`/meeting/[id]`) of an approved version |
+| 5 | Claude marketplace readiness | Not started; nothing submitted | The connector, plugins 0.1.2 and 0.1.3 (0.1.3 not published), [MARKETPLACE_DISTRIBUTION.md](docs/roadmap/MARKETPLACE_DISTRIBUTION.md) |
+| 6 | ChatGPT integration | Not started | The same connector contract and share consent; second in the marketplace strategy |
+
+The comprehensive client proposal (about 19 pages) and the detailed internal advisor record stay available alongside
+any shorter document. Items 2–6 don't start during the correction phase. Each begins with an inventory of what exists
+and reuses it: no second evaluator, document pipeline, presentation or connector.
+
 ## Advisor workflow quality — 27 December 2026
 
 After ChatGPT's genuine claude.ai walkthrough (plugin 0.1.2, fictional Okafor household) reached approval and both
