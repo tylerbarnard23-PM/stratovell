@@ -21,7 +21,14 @@
 - **Next:** ChatGPT runs the genuine claude.ai acceptance with
   [ADVISOR_WALKTHROUGH_CHECKLIST.md](roadmap/ADVISOR_WALKTHROUGH_CHECKLIST.md); the owner then decides the next
   development phase ([section 17](roadmap/ADVISOR_WORKFLOW_QUALITY.md#17-after-the-production-release-28-december-2026)).
-  No marketplace listing, subscription, new infrastructure or demo recording. Development is not complete.
+  The package is in [docs/acceptance/genuine-claude-2026-12-28](acceptance/genuine-claude-2026-12-28/README.txt), and
+  the read-only next-phase assessment is [NEXT_PHASE_ASSESSMENT.md](roadmap/NEXT_PHASE_ASSESSMENT.md). No
+  marketplace listing, subscription, new infrastructure or demo recording. Development is not complete.
+- **Docs merge:** #210 was merged at `705ad56`, documentation only. Production is Vercel
+  `dpl_A7uJmvx2d5vXctLRyh54s3h9cBz4`, with the same runtime as the release.
+- **Rollback:** the recovery instructions (section 16) now suspend approvals and issuance during a rollback, forbid
+  editing workspaces or backups to force compatibility, and prefer fixing forward. Version-aware, read-only protection
+  is backlog item 17, not started.
 
 ## Working agreements
 
