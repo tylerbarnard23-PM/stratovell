@@ -12,6 +12,8 @@ import { useFxNow } from "@/hooks/useFxNow";
 import type { ApprovedSnapshot, Recommendation } from "@/domain/types";
 import type { KeepOrMove } from "@/engines/keepOrMove";
 import { fundingText, offModelText, pct, targetText } from "@/components/recommendations/keepOrMoveText";
+import { ApprovalUncertaintiesList } from "@/components/proposal/ApprovalUncertainties";
+import type { ApprovalUncertainty } from "@/engines/approvalUncertainties";
 import { StartNewProposalButton, newProposalConsequence, useNewProposalOffer, type NewProposalStarted } from "@/components/recommendations/StartNewProposal";
 
 // Final usability task 3: one "Approve version" action on Recommendations. The dialog previews what it would approve
@@ -96,12 +98,15 @@ export function ApproveVersion({
   onApproved,
   onNewProposal,
   figuresFor,
+  uncertaintiesFor,
   variant = "primary",
 }: {
   onApproved: (v: { version: number; approved: number }) => void;
   onNewProposal?: (r: NewProposalStarted) => void;
   /** The version's figures for an approval plan's records (the page's versionFigures over its holdings and rates). */
   figuresFor?: (recommendations: Recommendation[]) => KeepOrMove;
+  /** ACCEPTANCE_CORRECTIONS.md finding 4: the open points the version would carry, for an approval plan's records. */
+  uncertaintiesFor?: (recommendations: Recommendation[]) => ApprovalUncertainty[];
   variant?: "primary" | "secondary";
 }) {
   const state = useAtlasStore();
@@ -133,6 +138,7 @@ export function ApproveVersion({
   const preview = withInclude ? withAll : alone;
   const reasons = refused ?? (preview && !preview.ok ? preview.reasons : null);
   const figures = preview?.ok && figuresFor ? figuresFor(preview.recommendations) : null;
+  const openPoints = preview?.ok && uncertaintiesFor ? uncertaintiesFor(preview.recommendations) : null;
   const includeSet = new Set(withInclude ? includable : []);
   const shownAfter = (r: Recommendation) => r.includeInPdf || includeSet.has(r.id);
   // REPEAT_PROPOSALS.md: when the refusal is a version's recommendations still in (or approved outside) the proposal,
@@ -248,6 +254,7 @@ export function ApproveVersion({
                 ))}
               </ul>
               {figures && <VersionFigures data={figures} />}
+              {openPoints && <ApprovalUncertaintiesList items={openPoints} className="mt-3" />}
               {includeBox({ named: false })}
               <p className="mt-2 text-[12px] text-ink-500">
                 {withInclude ? "Every other row's explanation stays as you set it." : "Which explanations the client sees stays as you set it on each row. Approving changes none of them."}

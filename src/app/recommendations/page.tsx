@@ -1,5 +1,6 @@
 "use client";
 
+import { approvalUncertainties } from "@/engines/approvalUncertainties";
 import * as React from "react";
 import { holdingsFromIncompleteImports } from "@/engines/importCompleteness";
 import { linkTargets, linksNeedingReview, unresolvedRecommendationLinks } from "@/engines/recommendationLinks";
@@ -279,6 +280,11 @@ function Inner() {
   const figuresFor = React.useCallback(
     (planned: Recommendation[]) => versionFigures({ holdings: normalized, accounts, recommendations: planned, draft: activeDraft, alternatives, fx }),
     [normalized, accounts, activeDraft, alternatives, fx]
+  );
+  // ACCEPTANCE_CORRECTIONS.md finding 4: the open points the version would carry, on the same evaluation as its figures.
+  const uncertaintiesFor = React.useCallback(
+    (planned: Recommendation[]) => approvalUncertainties({ holdings: normalized, accounts, recommendations: planned, draft: activeDraft, fx, classifications, client, others: otherDrafts }),
+    [normalized, accounts, activeDraft, fx, classifications, client, otherDrafts]
   );
   // ADVISOR_WORKFLOW_QUALITY.md PR 4: an allocation strategy is a decision, not a trade; trades are counted with their groups.
   const approvedNow = React.useMemo(() => approvedNowText(recs), [recs]);
@@ -639,7 +645,7 @@ function Inner() {
             {nonSampleCount > 0 && <IncludeAllEligible />}
             {/* REPEAT_PROPOSALS.md: offered while the working proposal still holds an approved version's recommendations. */}
             <StartNewProposal onStarted={setNewProposal} variant={newProposalOffer ? "primary" : "secondary"} />
-            {nonSampleCount > 0 && <ApproveVersion onApproved={setVersionNotice} onNewProposal={setNewProposal} figuresFor={figuresFor} variant={newProposalOffer ? "secondary" : "primary"} />}
+            {nonSampleCount > 0 && <ApproveVersion onApproved={setVersionNotice} onNewProposal={setNewProposal} figuresFor={figuresFor} uncertaintiesFor={uncertaintiesFor} variant={newProposalOffer ? "secondary" : "primary"} />}
           </div>
         }
       />

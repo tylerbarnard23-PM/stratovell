@@ -30,6 +30,9 @@ import { cn } from "@/utils/cn";
 import { formatDateTime } from "@/utils/formatting";
 import { versionOrigins, versionOriginsText } from "@/engines/recommendationOrigin";
 import { VersionExposure } from "@/components/review/VersionExposure";
+import { ApprovalUncertaintiesList } from "@/components/proposal/ApprovalUncertainties";
+import { approvalUncertainties } from "@/engines/approvalUncertainties";
+import { useNormalizedHoldings } from "@/hooks/useNormalizedHoldings";
 import type { ApprovedSnapshot, PdfGenerationJob } from "@/domain/types";
 
 // Task 7b: Deliver. Four distinct things, named the same way everywhere:
@@ -67,6 +70,22 @@ function Inner() {
   const current = latestStatus?.kind === "matches";
   const nextVersion = (latest?.version ?? 0) + 1;
   const previous = versions.slice(1);
+  // ACCEPTANCE_CORRECTIONS.md finding 4: what this version would carry unsettled, on the evaluation the version freezes.
+  const normalized = useNormalizedHoldings();
+  const openPoints = React.useMemo(
+    () =>
+      approvalUncertainties({
+        holdings: normalized.holdings,
+        accounts: state.accounts,
+        recommendations: state.recommendations,
+        draft,
+        fx: { reportingCurrency: normalized.reportingCurrency, rates: state.fxRates, now },
+        classifications: state.classifications,
+        client: state.client,
+        others: [state.workingDraft, ...state.alternatives].filter((d) => d.id !== draft.id),
+      }),
+    [normalized, state.accounts, state.recommendations, draft, state.fxRates, now, state.classifications, state.client, state.workingDraft, state.alternatives]
+  );
 
   function approve() {
     if (!ready) {
@@ -143,6 +162,7 @@ function Inner() {
                   <dt className="text-ink-500">Model</dt>
                   <dd className="min-w-0">{draft.model ? `${findRevision(state.models, draft.model.id, draft.model.revision)?.name ?? draft.model.id} (rev ${draft.model.revision})` : "None pinned"}</dd>
                 </dl>
+                <ApprovalUncertaintiesList items={openPoints} />
                 <div>
                   <Label htmlFor="version-note">Note (optional)</Label>
                   <Textarea id="version-note" rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Reviewed with the household" />
