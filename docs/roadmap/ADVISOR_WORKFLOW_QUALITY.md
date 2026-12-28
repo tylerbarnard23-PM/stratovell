@@ -877,13 +877,37 @@ rollback-period limits are refusals or additions only:
 - A version approved during a rollback lacks the release's liquidity safeguards.
 - The Deliver screen's "changed after approval" note has an empty reason.
 
-**Fix-forward recovery (kept).**
+**Recovery instructions** (strengthened on 28 December 2026 at the owner's instruction). Historical data survives
+a rollback, but the previous code can approve a new proposal without the release's liquidity safeguards. A rollback is
+therefore a holding position, not a way of working.
 
-1. Vercel Instant Rollback to `dpl_6n2cFkDa1mReZ4ojRH53SVPNSYXL` (`1465c3d`), with no database change.
-2. While rolled back, don't approve or issue new versions for households with a version approved on the release.
-3. Promote the release, or a fixed deployment, again.
-4. Where a version was approved during the rollback for a household with a liquidity need, approve a new version on
-   the release.
+1. **Fix forward first.** Correct the defect on a branch, review it, and promote the fixed deployment. Roll back only
+   when production can't stay up long enough for a fix to be reviewed and promoted.
+2. **Rolling back.** Vercel Instant Rollback to `dpl_6n2cFkDa1mReZ4ojRH53SVPNSYXL` (`1465c3d`), with no database
+   change. After an Instant Rollback, Vercel doesn't promote later production deployments by itself until one is
+   promoted again.
+3. **While rolled back, suspend new approvals and issuance, for every household.**
+   - Don't approve a version.
+   - Don't issue a client proposal or an advisor record.
+   - Don't take a Claude draft through to approval.
+   - Advisors may open workspaces and read them. Reprinting documents the older code already issued is allowed.
+   - Nothing in the older code enforces the suspension. The owner tells the advisors before the rollback, and again
+     when the release is restored.
+4. **Don't modify existing workspaces or backup files to force compatibility.**
+   - Don't edit a backup to remove fields the older code refuses, and don't restore an edited backup.
+   - Don't clear browser storage, delete versions or re-approve a version to get past a refusal.
+   - The older code's refusals leave the data intact: HTTP 422 for a release-approved version's PDFs, and "contents
+     don't match its fingerprint" when a backup is exported. Leave them in place until the roll-forward.
+5. **Roll forward.** Promote the release, or the fixed deployment, again. Then open one affected workspace and check
+   three things: every version reprints with its own fingerprint, a backup exports, and the stored workspace was not
+   rewritten.
+6. **A version approved during the rollback despite the suspension** stays in the record unchanged. If its household
+   has a liquidity need, approve a new version on the release and give the client that one.
+
+Version-aware, read-only protection that would enforce step 3 in the application is in the technical backlog
+([POST_MIGRATION_BACKLOG.md item 17](POST_MIGRATION_BACKLOG.md#added-28-dec-2026-rollback-rehearsal)). It is not
+implemented. It can only protect rollbacks to code that already contains it, so it does not cover a rollback to
+`1465c3d` or to the current release.
 
 The previous target, `dpl_6SCZfdVBUjq3DvnqwTnzC6Hop9gF` (`17dc0ec`, GitHub deployment 8809692086), stays available.
 
@@ -917,3 +941,10 @@ is bought, without the owner.
 | Controlled financial advisor usability testing with synthetic scenarios | [R25](R25-advisor-usability-and-accessibility.md) |
 
 None of these needs new infrastructure to plan. Each is the owner's decision to start.
+
+**Next-phase assessment** (read-only, 28 December 2026). [NEXT_PHASE_ASSESSMENT.md](NEXT_PHASE_ASSESSMENT.md) covers the
+first three opportunities in depth: the advisor problem, competitors, the experience, engineering scope, dependencies
+and acceptance criteria. It also lists the outstanding marketplace prerequisites. Nothing is started.
+
+**Acceptance package** for ChatGPT's genuine claude.ai walkthrough:
+[docs/acceptance/genuine-claude-2026-12-28](../acceptance/genuine-claude-2026-12-28/README.txt).

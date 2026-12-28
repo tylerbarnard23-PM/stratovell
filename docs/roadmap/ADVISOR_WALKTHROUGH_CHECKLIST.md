@@ -132,6 +132,8 @@ Measured in the cloud with a scripted client: 6 to 14 calls per update for the O
 - A blocking defect: stop the walkthrough and report it. The owner decides any rollback
   ([section 16](ADVISOR_WORKFLOW_QUALITY.md#16-rollback-rehearsal-on-a-persisted-browser-workspace-28-december-2026)
   has the rehearsed procedure and what a rollback costs).
+- If production is rolled back during the walkthrough, stop approving and issuing until the release is restored, and
+  don't edit any workspace or backup to get past a refusal.
 - Backups exported during the walkthrough hold versions approved on this release; older code refuses them without
   changing anything.
 

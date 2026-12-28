@@ -61,6 +61,25 @@ Details in [ADVISOR_WORKFLOW_QUALITY.md section 15](ADVISOR_WORKFLOW_QUALITY.md#
 15. ~~**A draft's supporting pages on the investment scope.**~~ Fixed in C10 (28 December 2026): a draft's supporting pages use the reviewed alternative's scope, as an approved version does, and the pages that stay household-wide say so. See [ADVISOR_WORKFLOW_QUALITY.md, C10](ADVISOR_WORKFLOW_QUALITY.md#c10-release-corrections-before-the-production-release-of-193-impact-note).
 16. ~~**A doubled full stop in the executive Implementation list.**~~ Fixed in C10 (28 December 2026).
 
+## Added 28 Dec 2026 (rollback rehearsal)
+Details in [ADVISOR_WORKFLOW_QUALITY.md section 16](ADVISOR_WORKFLOW_QUALITY.md#16-rollback-rehearsal-on-a-persisted-browser-workspace-28-december-2026). Not started; the owner decides when.
+17. **Version-aware, read-only recovery protection.** Today, after a rollback, older code opens a workspace that newer code
+    saved and offers "Approve version" without the newer safeguards. The rehearsal showed this when version 3 was
+    approved without the liquidity reserve. The suspension of approvals during a rollback is only a written procedure.
+    - **Behaviour:** code that finds a workspace or backup written by a newer, protection-aware release opens it read
+      only. Approve, issue and restore are switched off, with one plain sentence that says why. Reading and reprinting
+      what this code can print still work.
+    - **Limit:** it only protects rollbacks to releases that contain it.
+    - **Contract work first:** follow [CONTRACT_IMPACT_CHECKLIST.md](../CONTRACT_IMPACT_CHECKLIST.md) before writing
+      code. Older code's strict backup schema rejects unknown fields, so a marker inside the workspace or the backup
+      file could make older code refuse a backup that it accepts today. A separate storage key that backups don't
+      carry is one option. `STORE_VERSION` (13), the storage keys and the backup format identifiers stay unchanged.
+    - **Acceptance:**
+      - A rehearsal like section 16's: approval is blocked on the older build, with nothing lost or rewritten in either
+        direction.
+      - Workspaces and backups made before the change behave exactly as today.
+      - The final-PDF route keeps its own gates.
+
 ## Not in this backlog
 - **Versions approved under older readiness rules can't be issued** (HTTP 422, "approve a new version"). This is an intended safeguard. Issued versions still reprint.
 - **Developer-facing names stay as they are:** `ATLAS_*` local variables, `useAtlasStore` and similar code identifiers. They are optional later refactors, not product quality.
