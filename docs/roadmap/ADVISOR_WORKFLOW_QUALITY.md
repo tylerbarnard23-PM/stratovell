@@ -800,7 +800,8 @@ means removing the old plugin, uploading the zip, connecting and sharing again; 
 allowlist, and the OAuth callback is claude.ai's only, so a genuine connection can't reach a preview, and neither
 protection should be relaxed. The simplest safe route is a short production window once the owner approves it:
 promote the reviewed head, keep plugin 0.1.2, run [the walkthrough checklist](ADVISOR_WALKTHROUGH_CHECKLIST.md) with
-fictional households, and roll back to deployment 8825267390 if needed. No new infrastructure.
+fictional households, and roll back to deployment `dpl_6n2cFkDa1mReZ4ojRH53SVPNSYXL` (GitHub deployment 8825267390,
+`1465c3d`) if needed. No new infrastructure.
 
 ### Remaining limitations, honestly sorted
 
@@ -819,8 +820,9 @@ Every Part 1 item has a regression test that failed first (sections 12 to 14). T
   decision on what a client must receive.
 - Each trade group is checked on its own against reserves, so in an account already below its reserve Claude must
   raise the difference within the group that buys there.
-- A draft's supporting pages show the household's figures, while its executive section (since C8) and an approved
-  version show the investment scope. They differ only when an account is left out of the proposal.
+- ~~A draft's supporting pages show the household's figures, while its executive section (since C8) and an approved
+  version show the investment scope.~~ Fixed in C10: one investment scope throughout, with excluded accounts named as
+  household context.
 - Installing a new plugin version takes four steps (remove, upload, connect, share again).
 - The 30-call budget is enough for the measured workflows (6 to 14 calls per update) but a session that simulates
   every position before submitting can run out; options are in section 14, and the limit is unchanged.
@@ -833,7 +835,8 @@ Every Part 1 item has a regression test that failed first (sections 12 to 14). T
 - The 0.1.3 upload and connect flow in claude.ai hasn't been exercised; only the package checks have.
 - Phone results come from a phone-sized Chromium window, not real devices or Safari.
 - Advisors haven't reviewed the partly funded and departure wording, or the executive proposal, in a real meeting.
-- Production rollback to 8825267390 was exercised for #192, not for this candidate.
+- ~~Production rollback was exercised for #192, not for this candidate.~~ Rehearsed for this candidate on a persisted
+  browser workspace on 28 December (section 16): nothing lost or rewritten; the rollback-period limits are listed there.
 - Marketplace and directory policies change; [MARKETPLACE_DISTRIBUTION.md](MARKETPLACE_DISTRIBUTION.md) records them
   as read on 27 December 2026, and the ChatGPT path is designed, not built.
 
@@ -849,3 +852,43 @@ ChatGPT can reuse the same backend, tools and approval workflow ([MARKETPLACE_DI
    (0.1.3).
 3. Decide the 30-call budget option (section 14) and whether to pursue a shorter client meeting pack.
 4. Decide on the Claude directory submission after the walkthrough (MARKETPLACE_DISTRIBUTION.md).
+
+## 16. Rollback rehearsal on a persisted browser workspace (28 December 2026)
+
+The owner's release instruction of 28 December asked for the rollback to be tested on the advisor's own browser
+workspace, not only on backup files. Details, raw storage hashes, PDFs and backups:
+[rollback-rehearsal-2026-12-28](../evidence/rollback-rehearsal-2026-12-28/README.txt).
+
+**Setup.** One isolated origin, one persistent Chromium profile, one disposable PostgreSQL database and one credential
+key for every build; only the server code changed. Production `1465c3d` and the candidate `65af992` (the runtime of
+#193's head `8db7736`; the rest is docs). Fictional Okafor household, scripted connector client, all in the cloud.
+
+**Sequence.**
+
+1. Production restores its own backup (version 1 approved) and exports one.
+2. The candidate opens the same workspace. The stored workspace is byte-identical; nothing is migrated.
+3. The candidate approves version 2 with the new fields ($150,000 within one year, the withdrawal reserve, the executive
+   proposal), after sharing, a refused and a corrected submission. 47 checks pass.
+4. Rollback to production. Nothing is lost or rewritten. Production refuses version 2's PDFs (HTTP 422) and refuses to
+   export a backup ("contents don't match its fingerprint", production's wording: the contents are intact). It offers
+   "Approve version 3"; approving it adds version 3 in production's layout and keeps versions 1 and 2 byte-identical,
+   and the liquidity fields stay in storage.
+5. Roll-forward to the candidate. The workspace is byte-identical to the end of step 4. All three versions reprint,
+   version 2 matching its issued PDF except the issue time. Backups export again.
+
+**Assessment.** No destructive rollback risk and no material regression, so no change before release. The
+rollback-period limits are refusals or additions only:
+
+- Versions approved on the release can't be printed or backed up by older code until the roll-forward.
+- A version approved during a rollback lacks the release's liquidity safeguards.
+- The Deliver screen's "changed after approval" note has an empty reason.
+
+**Fix-forward recovery (kept).**
+
+1. Vercel Instant Rollback to `dpl_6n2cFkDa1mReZ4ojRH53SVPNSYXL` (`1465c3d`), with no database change.
+2. While rolled back, don't approve or issue new versions for households with a version approved on the release.
+3. Promote the release, or a fixed deployment, again.
+4. Where a version was approved during the rollback for a household with a liquidity need, approve a new version on
+   the release.
+
+The previous target, `dpl_6SCZfdVBUjq3DvnqwTnzC6Hop9gF` (`17dc0ec`, GitHub deployment 8809692086), stays available.

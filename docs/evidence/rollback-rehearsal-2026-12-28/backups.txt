@@ -1,0 +1,17 @@
+Backup files (rollback rehearsal). Each file was previewed on each build and the preview cancelled; nothing restored.
+
+On the candidate 65af992
+  A-prod-exported-backup.json (exported by production): previewed: Restore A-prod-exported-backup.json? FROM THE BACKUP Daniel & Priya Okafor (fictional) Okafor Household Name in your client list: Okafor household (fi
+  C-rc-exported-backup.json (exported by the candidate after version 2): previewed: Restore C-rc-exported-backup.json? FROM THE BACKUP Daniel & Priya Okafor (fictional) Okafor Household Name in your client list: Okafor household (fict
+  E-rc-exported-backup.json (exported by the candidate after the round trip): previewed: Restore E-rc-exported-backup.json? FROM THE BACKUP Daniel & Priya Okafor (fictional) Okafor Household Name in your client list: Okafor household (fict
+
+On production 1465c3d
+  A-prod-exported-backup.json (exported by production): previewed: Restore A-prod-exported-backup.json? FROM THE BACKUP Daniel & Priya Okafor (fictional) Okafor Household Name in your client list: Okafor household (fi
+  C-rc-exported-backup.json (exported by the candidate after version 2): refused, nothing changed: Nothing was exported, restored or changed. engagement.workingDraft: Unrecognized key: "liquidity" engagement.snapshots.1.inputs: Unrecognized keys: "clientProposal", "requiredDiscovery", "withdrawalReserve"
+  E-rc-exported-backup.json (exported by the candidate after the round trip): refused, nothing changed: Nothing was exported, restored or changed. engagement.workingDraft: Unrecognized key: "liquidity" engagement.snapshots.1.inputs: Unrecognized keys: "clientProposal", "requiredDiscovery", "withdrawalReserve"
+
+Checksums before the previews, re-checked after (sha256sum -c): all OK.
+  95ab3ebcabd8b96c701a99e3a45fe8cb1e89422f0b34edfedf4187451159c795  A-prod-exported-backup.json
+  b54821a02de8b362d27cd224489c5f5177bb5b27a0412d30679356dc586c2953  C-rc-exported-backup.json
+  1b59e786c0b39a2f0dad35a55d1140b28ef37b23ea5da4dfc5aa087894f16ad6  E-rc-exported-backup.json
+  9ba4b7a7d3a166154e6b94a4207fde64655da4d0791ca8f0a2d036990012caf5  okafor-v1-prod.json (seed, made by production's code)
