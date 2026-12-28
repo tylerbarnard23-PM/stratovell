@@ -97,4 +97,17 @@ describe("liquidity and funding language", () => {
     if (p.status !== "planned") throw new Error("planned");
     expect(p.funding).toMatchObject({ state: "funded", basis: "simulated" });
   });
+
+  // Codex review of 6b97924 (P2): the recorded cash is the eligible cash line's resolved value, the locked approved value
+  // when there is one, as the desk reads it, not its raw native market value.
+  it("recorded cash comes from the locked approved value, not the native market value", () => {
+    const cash = cashOf(IRA);
+    m.useAtlasStore.setState({ holdings: store(m).holdings.map((h) => (h.id === cash.id ? { ...h, proposalApprovedValue: { amount: 10_000, currency: "USD", source: { kind: "statement", asOf: "2026-12-01", confidence: "high" } } as typeof h.proposalApprovedValue } : h)) });
+    setup(50_000, { amount: 50_000, approved: true });
+    const p = plan();
+    if (p.status !== "planned") throw new Error("planned");
+    expect(p.funding).toMatchObject({ state: "funded", basis: "approved", recorded: 10_000, after: 60_000 });
+    expect(m.liquidityMessage(p)).not.toMatch(/fully funded/);
+  });
 });
+

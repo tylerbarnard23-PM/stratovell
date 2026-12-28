@@ -120,3 +120,19 @@ describe("proposal concentration with newly proposed investments", () => {
   });
 });
 
+// Codex review of 6b97924 (P2): an in-scope investment with no value leaves the scope's total unknown, so no share of it
+// and no largest holding is stated; the summary names what is unvalued instead.
+describe("proposal concentration with an unvalued investment", () => {
+  it("withholds the largest holding and its share while an in-scope investment is unvalued", () => {
+    const holdings = normalizeHoldings([...HOLDINGS, h("eur", "a1", "Fictional Euro Fund", "equity", 50_000, { currency: "EUR", assetType: "etf" })], [], "USD");
+    const draft = { ...newWorkingDraft(T, []), scopeAccountIds: null };
+    const desk = evaluateDesk({ holdings, accounts: ACCOUNTS, recommendations: [], draft, fx, view: "draft" });
+    expect(desk.unvalued.map((u) => u.id)).toContain("eur");
+    const s = concentrationSummary({ desk, holdings, classifications: [] });
+    expect(s.unvalued).toEqual([{ id: "eur", name: "Fictional Euro Fund" }]);
+    const text = concentrationSentences(s).join(" ");
+    expect(text).not.toMatch(/largest single holding,|% of the investment scope/);
+    expect(text).toBe("Not available until every investment in the scope has a value: Fictional Euro Fund has none in USD yet, so the scope's total, its largest holding and their shares aren't known.");
+  });
+});
+

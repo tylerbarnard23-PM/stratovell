@@ -4,6 +4,7 @@ import { resolveFxRate } from "./currencyEngine";
 import { scopeAccountIds, type DeskResult } from "./allocationDesk";
 import { fundingProblem } from "./recommendationLinks";
 import { reserveStatus } from "./proposalEngine";
+import { normalizeHoldings } from "./normalizationEngine";
 
 // docs/roadmap/ADVISOR_WORKFLOW_QUALITY.md, PR 2: the reviewed planned withdrawal set against the working proposal's
 // cash. Every figure comes from the shared desk evaluation (target, proposed cash, reserves after the proposal's
@@ -241,7 +242,8 @@ export function liquidityPlan(input: {
       if (covered != null) {
         const uncovered = (same ? need.amount : due) - covered;
         // ACCEPTANCE_CORRECTIONS.md finding 3: the account's recorded eligible cash today, against the reserve it holds.
-        const recorded = reserveStatus(holdings, accounts).find((r) => r.accountId === c.accountId)?.available ?? null;
+        // Codex review of 6b97924: valued as the desk values it (a locked approved value first, in its own currency).
+        const recorded = reserveStatus(normalizeHoldings(holdings, fxRates, to), accounts).find((r) => r.accountId === c.accountId)?.available ?? null;
         // Codex review of 9cf2515: whether the approved actions alone hold the reserve, not whether any member is unapproved.
         const approvedAvailable = !simulatedDesk(desk) ? held.available : input.approved?.reserves.find((r) => r.accountId === c.accountId)?.available ?? null;
         const basis: FundingBasis =

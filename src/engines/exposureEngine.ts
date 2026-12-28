@@ -513,6 +513,11 @@ export interface ConcentrationSummary {
   holding: { before: HoldingShare | null; after: HoldingShare | null; changed: boolean; formerAfterPct: number | null };
   /** The largest combined exposure to one security or issuer, before and after; never a fund's own family, never cash. */
   exposure: { before: ExposureShare | null; after: ExposureShare | null; changed: boolean; formerAfterPct: number | null };
+  /**
+   * Codex review of 6b97924: in-scope investments with no value. While any is listed the scope's total is unknown, so
+   * the sentences state no share and no largest holding.
+   */
+  unvalued: { id: string; name: string }[];
 }
 
 /**
@@ -595,6 +600,7 @@ export function concentrationSummary(input: {
   const strip = (e: typeof eb): ExposureShare | null => (e ? { key: e.key, name: e.name, value: e.value, pct: e.pct, lines: e.lines, basis: e.basis } : null);
   return {
     reportingCurrency: desk.reportingCurrency,
+    unvalued: desk.unvalued.map((u) => ({ id: u.id, name: u.name })),
     holding: { before: hb, after: ha, changed: (hb?.id ?? null) !== (ha?.id ?? null), formerAfterPct: formerHolding ? share(Math.max(0, formerHolding.proposed), "proposed") : null },
     exposure: { before: strip(eb), after: strip(ea), changed: (eb?.group ?? null) !== (ea?.group ?? null), formerAfterPct: formerExposure == null ? null : share(formerExposure, "proposed") },
   };
@@ -607,6 +613,12 @@ const pctText = (n: number | null) => (n == null ? "not available" : `${n.toFixe
  * single holding first; the combined exposure only where it adds several holdings or a recorded issuer's securities.
  */
 export function concentrationSentences(s: ConcentrationSummary): string[] {
+  // Codex review of 6b97924: a share of a partly valued scope is not its share of the scope; withhold it.
+  if (s.unvalued?.length) {
+    const names = s.unvalued.map((u) => u.name);
+    const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+    return [`Not available until every investment in the scope has a value: ${list} ${names.length === 1 ? "has" : "have"} none in ${s.reportingCurrency} yet, so the scope's total, its largest holding and their shares aren't known.`];
+  }
   const out: string[] = [];
   const { before: hb, after: ha } = s.holding;
   if (hb && !s.holding.changed) out.push(`The largest single holding, ${hb.name}, is ${pctText(hb.pct)} of the investment scope now and ${pctText(ha?.pct ?? null)} after the proposed changes.`);
