@@ -1,0 +1,893 @@
+{
+  "format": "atlas-workspace-backup",
+  "schemaVersion": 1,
+  "workspaceVersion": 13,
+  "exportedAt": "2026-12-28T12:00:00.000Z",
+  "notice": "Not encrypted: this file holds the engagement's client and portfolio data in plain text. Use it with synthetic (demo) data only; real client data needs encrypted storage and the other protections in issue #59 first.",
+  "omitted": [
+    "Original source files (PDF, CSV and other uploads) are not included: Stratovell never stores them. Each document's name, dates, completeness and reconciliation are kept.",
+    "Extracted rows and raw text of imported documents (Statement Workbench row review) are not included. The imported holdings, with their own source trace, are.",
+    "The legacy security-quote cache is not included; Stratovell no longer uses it. Each holding keeps its own recorded value source and date.",
+    "Generated insights are not included; they're recalculated.",
+    "The disclosure library comes from the app, not the file; the proposal's selected disclosures are kept.",
+    "Credentials and API keys are never part of a workspace or a backup."
+  ],
+  "engagement": {
+    "client": {
+      "id": "cli_23x7l978",
+      "fullName": "Daniel & Priya Okafor (fictional)",
+      "householdName": "Okafor Household",
+      "countryOfResidence": "US",
+      "taxResidency": "US",
+      "reportingCountry": "US",
+      "baseCurrency": "USD",
+      "proposalOutputCurrency": "USD",
+      "locale": "en-US",
+      "riskTolerance": "moderate",
+      "investmentObjective": "",
+      "timeHorizonYears": 15,
+      "liquidityNeeds": "moderate",
+      "incomeNeeds": "modest",
+      "taxSensitivity": "high",
+      "restrictedSecurities": [],
+      "discovery": {
+        "answers": {
+          "objectives": {
+            "status": "answered",
+            "updatedAt": "2026-12-28T12:00:00.000Z",
+            "review": {
+              "reviewedAt": "2026-12-28T12:00:00.000Z",
+              "answerHash": "dbbdf03570f76713"
+            }
+          },
+          "timeHorizon": {
+            "status": "answered",
+            "updatedAt": "2026-12-28T12:00:00.000Z",
+            "review": {
+              "reviewedAt": "2026-12-28T12:00:00.000Z",
+              "answerHash": "e55bf84699ee97a8"
+            }
+          },
+          "liquidity": {
+            "status": "answered",
+            "updatedAt": "2026-12-28T12:00:00.000Z",
+            "review": {
+              "reviewedAt": "2026-12-28T12:00:00.000Z",
+              "answerHash": "d485278452ac7a66"
+            }
+          },
+          "income": {
+            "status": "answered",
+            "updatedAt": "2026-12-28T12:00:00.000Z",
+            "review": {
+              "reviewedAt": "2026-12-28T12:00:00.000Z",
+              "answerHash": "19d8c8270ea07cb1"
+            }
+          },
+          "lossWillingness": {
+            "status": "answered",
+            "updatedAt": "2026-12-28T12:00:00.000Z",
+            "review": {
+              "reviewedAt": "2026-12-28T12:00:00.000Z",
+              "answerHash": "bfdc1bb952845077"
+            }
+          },
+          "lossAbility": {
+            "status": "answered",
+            "updatedAt": "2026-12-28T12:00:00.000Z",
+            "review": {
+              "reviewedAt": "2026-12-28T12:00:00.000Z",
+              "answerHash": "ef0b6f75d53d46bb"
+            }
+          },
+          "taxSensitivity": {
+            "status": "answered",
+            "updatedAt": "2026-12-28T12:00:00.000Z",
+            "review": {
+              "reviewedAt": "2026-12-28T12:00:00.000Z",
+              "answerHash": "ac99f01ce964be6e"
+            }
+          },
+          "securitiesToRetain": {
+            "status": "answered",
+            "updatedAt": "2026-12-28T12:00:00.000Z",
+            "review": {
+              "reviewedAt": "2026-12-28T12:00:00.000Z",
+              "answerHash": "f20ca71a9e78d138"
+            }
+          },
+          "restrictedInvestments": {
+            "status": "answered",
+            "updatedAt": "2026-12-28T12:00:00.000Z",
+            "review": {
+              "reviewedAt": "2026-12-28T12:00:00.000Z",
+              "answerHash": "94371aad56dfd52f"
+            }
+          },
+          "otherConstraints": {
+            "status": "answered",
+            "updatedAt": "2026-12-28T12:00:00.000Z",
+            "review": {
+              "reviewedAt": "2026-12-28T12:00:00.000Z",
+              "answerHash": "6d69d98b7826bbfd"
+            }
+          },
+          "behaviour": {
+            "status": "answered",
+            "updatedAt": "2026-12-28T12:00:00.000Z",
+            "review": {
+              "reviewedAt": "2026-12-28T12:00:00.000Z",
+              "answerHash": "a904b33d49341a37"
+            }
+          },
+          "riskAssessment": {
+            "status": "answered",
+            "updatedAt": "2026-12-28T12:00:00.000Z",
+            "review": {
+              "reviewedAt": "2026-12-28T12:00:00.000Z",
+              "answerHash": "b9d2abe8c85b056e"
+            }
+          },
+          "concentrations": {
+            "status": "unknown",
+            "note": "Fixture: concentration intent not part of this test.",
+            "updatedAt": "2026-12-28T12:00:00.000Z",
+            "review": {
+              "reviewedAt": "2026-12-28T12:00:00.000Z",
+              "answerHash": "e8b4e168a684bf92"
+            }
+          }
+        },
+        "objectives": {
+          "primary": "grow_wealth",
+          "secondary": []
+        },
+        "liquidity": {
+          "need": "planned",
+          "amount": 150000,
+          "currency": "USD",
+          "timing": "within_1_year"
+        },
+        "income": {
+          "need": "none"
+        },
+        "lossWillingness": "moderate",
+        "lossAbility": "high",
+        "securitiesToRetain": [],
+        "otherConstraints": "",
+        "behaviour": {
+          "declineResponse": "wait",
+          "feeling": "balance",
+          "tolerableFall": "10_20",
+          "pastDecline": "held"
+        },
+        "riskAssessment": {
+          "level": "moderate",
+          "rationale": "Fixture: the advisor's documented assessment for this test.",
+          "reconciliation": "Fixture: willingness and capacity were discussed and reconciled with the client."
+        }
+      }
+    },
+    "accounts": [
+      {
+        "id": "acc_okafor_joint",
+        "name": "Okafor Joint Brokerage",
+        "type": "brokerage",
+        "institution": "Harborview Sample Custody",
+        "accountNumberMasked": "•••• 4417",
+        "baseCurrency": "USD",
+        "country": "US",
+        "asOf": "2026-10-31",
+        "funding": {
+          "cashHoldingId": "h_okafor_cash",
+          "reserve": 90000,
+          "reserveCurrency": "USD"
+        },
+        "createdAt": "2026-10-01T12:00:00Z",
+        "updatedAt": "2026-12-28T12:00:00.000Z"
+      },
+      {
+        "id": "acc_okafor_ira_fictional",
+        "name": "Fictional Okafor IRA",
+        "type": "brokerage",
+        "baseCurrency": "USD",
+        "country": "US",
+        "asOf": "2026-10-31",
+        "funding": {
+          "cashHoldingId": "h_ira_cash",
+          "reserve": 70000,
+          "reserveCurrency": "USD"
+        },
+        "createdAt": "2026-10-01T12:00:00Z",
+        "updatedAt": "2026-10-01T12:00:00Z"
+      }
+    ],
+    "holdings": [
+      {
+        "id": "h_okafor_aapl",
+        "accountId": "acc_okafor_joint",
+        "assetName": "Apple Inc.",
+        "identifier": {
+          "type": "ticker",
+          "value": "AAPL"
+        },
+        "assetType": "etf",
+        "assetClass": "equity",
+        "country": "US",
+        "currency": "USD",
+        "nativeMarketValue": 879320,
+        "liquidity": "daily",
+        "valuationDate": "2026-11-30",
+        "valuationSource": {
+          "kind": "statement",
+          "asOf": "2026-11-30",
+          "confidence": "high",
+          "note": "From the fictional Okafor statement"
+        },
+        "quoteType": "manual",
+        "priceFreshness": "manual",
+        "dataQuality": [],
+        "advisorVerification": "advisor_reviewed",
+        "createdAt": "2026-10-01T12:00:00Z",
+        "updatedAt": "2026-10-01T12:00:00Z"
+      },
+      {
+        "id": "h_okafor_nvda",
+        "accountId": "acc_okafor_joint",
+        "assetName": "NVIDIA Corporation",
+        "identifier": {
+          "type": "ticker",
+          "value": "NVDA"
+        },
+        "assetType": "etf",
+        "assetClass": "equity",
+        "country": "US",
+        "currency": "USD",
+        "nativeMarketValue": 741780,
+        "liquidity": "daily",
+        "valuationDate": "2026-11-30",
+        "valuationSource": {
+          "kind": "statement",
+          "asOf": "2026-11-30",
+          "confidence": "high",
+          "note": "From the fictional Okafor statement"
+        },
+        "quoteType": "manual",
+        "priceFreshness": "manual",
+        "dataQuality": [],
+        "advisorVerification": "advisor_reviewed",
+        "createdAt": "2026-10-01T12:00:00Z",
+        "updatedAt": "2026-10-01T12:00:00Z"
+      },
+      {
+        "id": "h_okafor_msft",
+        "accountId": "acc_okafor_joint",
+        "assetName": "Microsoft Corporation",
+        "identifier": {
+          "type": "ticker",
+          "value": "MSFT"
+        },
+        "assetType": "etf",
+        "assetClass": "equity",
+        "country": "US",
+        "currency": "USD",
+        "nativeMarketValue": 655480,
+        "liquidity": "daily",
+        "valuationDate": "2026-11-30",
+        "valuationSource": {
+          "kind": "statement",
+          "asOf": "2026-11-30",
+          "confidence": "high",
+          "note": "From the fictional Okafor statement"
+        },
+        "quoteType": "manual",
+        "priceFreshness": "manual",
+        "dataQuality": [],
+        "advisorVerification": "advisor_reviewed",
+        "createdAt": "2026-10-01T12:00:00Z",
+        "updatedAt": "2026-10-01T12:00:00Z"
+      },
+      {
+        "id": "h_okafor_vti",
+        "accountId": "acc_okafor_joint",
+        "assetName": "Vanguard Total Stock Market ETF",
+        "identifier": {
+          "type": "ticker",
+          "value": "VTI"
+        },
+        "assetType": "etf",
+        "assetClass": "equity",
+        "country": "US",
+        "currency": "USD",
+        "nativeMarketValue": 567625,
+        "liquidity": "daily",
+        "valuationDate": "2026-11-30",
+        "valuationSource": {
+          "kind": "statement",
+          "asOf": "2026-11-30",
+          "confidence": "high",
+          "note": "From the fictional Okafor statement"
+        },
+        "quoteType": "manual",
+        "priceFreshness": "manual",
+        "dataQuality": [],
+        "advisorVerification": "advisor_reviewed",
+        "createdAt": "2026-10-01T12:00:00Z",
+        "updatedAt": "2026-10-01T12:00:00Z"
+      },
+      {
+        "id": "h_okafor_vxus",
+        "accountId": "acc_okafor_joint",
+        "assetName": "Vanguard Total Intl Stock ETF",
+        "identifier": {
+          "type": "ticker",
+          "value": "VXUS"
+        },
+        "assetType": "etf",
+        "assetClass": "equity",
+        "country": "US",
+        "currency": "USD",
+        "nativeMarketValue": 167180,
+        "liquidity": "daily",
+        "valuationDate": "2026-11-30",
+        "valuationSource": {
+          "kind": "statement",
+          "asOf": "2026-11-30",
+          "confidence": "high",
+          "note": "From the fictional Okafor statement"
+        },
+        "quoteType": "manual",
+        "priceFreshness": "manual",
+        "dataQuality": [],
+        "advisorVerification": "advisor_reviewed",
+        "createdAt": "2026-10-01T12:00:00Z",
+        "updatedAt": "2026-10-01T12:00:00Z"
+      },
+      {
+        "id": "h_okafor_agg",
+        "accountId": "acc_okafor_joint",
+        "assetName": "iShares Core U.S. Aggregate Bond ETF",
+        "identifier": {
+          "type": "ticker",
+          "value": "AGG"
+        },
+        "assetType": "etf",
+        "assetClass": "fixed_income",
+        "country": "US",
+        "currency": "USD",
+        "nativeMarketValue": 148650,
+        "liquidity": "daily",
+        "valuationDate": "2026-11-30",
+        "valuationSource": {
+          "kind": "statement",
+          "asOf": "2026-11-30",
+          "confidence": "high",
+          "note": "From the fictional Okafor statement"
+        },
+        "quoteType": "manual",
+        "priceFreshness": "manual",
+        "dataQuality": [],
+        "advisorVerification": "advisor_reviewed",
+        "createdAt": "2026-10-01T12:00:00Z",
+        "updatedAt": "2026-10-01T12:00:00Z"
+      },
+      {
+        "id": "h_okafor_nygo",
+        "accountId": "acc_okafor_joint",
+        "assetName": "NY State General Obligation 3.5% 2032",
+        "assetType": "etf",
+        "assetClass": "fixed_income",
+        "country": "US",
+        "currency": "USD",
+        "nativeMarketValue": 197700,
+        "liquidity": "daily",
+        "valuationDate": "2026-11-30",
+        "valuationSource": {
+          "kind": "statement",
+          "asOf": "2026-11-30",
+          "confidence": "high",
+          "note": "From the fictional Okafor statement"
+        },
+        "quoteType": "manual",
+        "priceFreshness": "manual",
+        "dataQuality": [],
+        "advisorVerification": "advisor_reviewed",
+        "createdAt": "2026-10-01T12:00:00Z",
+        "updatedAt": "2026-10-01T12:00:00Z"
+      },
+      {
+        "id": "h_okafor_cash",
+        "accountId": "acc_okafor_joint",
+        "assetName": "Cash & Money Market",
+        "assetType": "cash",
+        "assetClass": "cash",
+        "country": "US",
+        "currency": "USD",
+        "nativeMarketValue": 96400,
+        "liquidity": "cash",
+        "valuationDate": "2026-11-30",
+        "valuationSource": {
+          "kind": "statement",
+          "asOf": "2026-11-30",
+          "confidence": "high",
+          "note": "From the fictional Okafor statement"
+        },
+        "quoteType": "manual",
+        "priceFreshness": "manual",
+        "dataQuality": [],
+        "advisorVerification": "advisor_reviewed",
+        "createdAt": "2026-10-01T12:00:00Z",
+        "updatedAt": "2026-10-01T12:00:00Z"
+      },
+      {
+        "id": "h_ira_growth",
+        "accountId": "acc_okafor_ira_fictional",
+        "assetName": "Fictional Large-Cap Growth Fund",
+        "assetType": "etf",
+        "assetClass": "equity",
+        "country": "US",
+        "currency": "USD",
+        "nativeMarketValue": 3000000,
+        "liquidity": "daily",
+        "valuationDate": "2026-11-30",
+        "valuationSource": {
+          "kind": "statement",
+          "asOf": "2026-11-30",
+          "confidence": "high",
+          "note": "Fictional statement"
+        },
+        "quoteType": "manual",
+        "priceFreshness": "manual",
+        "dataQuality": [],
+        "advisorVerification": "advisor_reviewed",
+        "createdAt": "2026-10-01T12:00:00Z",
+        "updatedAt": "2026-10-01T12:00:00Z"
+      },
+      {
+        "id": "h_ira_cash",
+        "accountId": "acc_okafor_ira_fictional",
+        "assetName": "Fictional IRA Cash",
+        "assetType": "cash",
+        "assetClass": "cash",
+        "country": "US",
+        "currency": "USD",
+        "nativeMarketValue": 80000,
+        "liquidity": "cash",
+        "valuationDate": "2026-11-30",
+        "valuationSource": {
+          "kind": "statement",
+          "asOf": "2026-11-30",
+          "confidence": "high",
+          "note": "Fictional statement"
+        },
+        "quoteType": "manual",
+        "priceFreshness": "manual",
+        "dataQuality": [],
+        "advisorVerification": "advisor_reviewed",
+        "createdAt": "2026-10-01T12:00:00Z",
+        "updatedAt": "2026-10-01T12:00:00Z"
+      }
+    ],
+    "recommendations": [
+      {
+        "id": "rec_reduce_aapl",
+        "title": "Reduce Apple Inc. by USD 100,000",
+        "type": "reduce",
+        "relatedAccountId": "acc_okafor_joint",
+        "relatedHoldingId": "h_okafor_aapl",
+        "actionAmount": 100000,
+        "actionAmountUnit": "amount",
+        "currency": "USD",
+        "rationale": "",
+        "priority": "medium",
+        "status": "approved",
+        "includeInPdf": true,
+        "approvedByAdvisor": true,
+        "createdAt": "2026-12-28T12:00:00.000Z",
+        "updatedAt": "2026-12-28T12:00:00.000Z",
+        "origin": {
+          "kind": "advisor"
+        }
+      }
+    ],
+    "fxRates": [],
+    "fxRefresh": null,
+    "fxConfirmation": null,
+    "sourceDocuments": [],
+    "proposal": {
+      "id": "prop_3bwoximb",
+      "clientId": "cli_23x7l978",
+      "advisorId": "adv_atlas_01",
+      "title": "Wealth Proposal",
+      "createdAt": "2026-12-28T12:00:00.000Z",
+      "updatedAt": "2026-12-28T12:00:00.000Z",
+      "approvalStatus": "draft",
+      "sections": [
+        {
+          "key": "executive_summary",
+          "label": "Executive Summary",
+          "enabled": true,
+          "required": true
+        },
+        {
+          "key": "client_profile",
+          "label": "Client Profile",
+          "enabled": true
+        },
+        {
+          "key": "current_portfolio",
+          "label": "Current Portfolio",
+          "enabled": true,
+          "required": true
+        },
+        {
+          "key": "proposed_portfolio",
+          "label": "Proposed Portfolio",
+          "enabled": true
+        },
+        {
+          "key": "recommendations",
+          "label": "Advisor Recommendations",
+          "enabled": true,
+          "required": true
+        },
+        {
+          "key": "before_after_allocation",
+          "label": "Before / After Allocation",
+          "enabled": true
+        },
+        {
+          "key": "currency_exposure",
+          "label": "Currency Exposure",
+          "enabled": true
+        },
+        {
+          "key": "country_exposure",
+          "label": "Country Exposure",
+          "enabled": true
+        },
+        {
+          "key": "risk_review",
+          "label": "Risk Review",
+          "enabled": true
+        },
+        {
+          "key": "liquidity",
+          "label": "Liquidity Profile",
+          "enabled": true
+        },
+        {
+          "key": "fee_analysis",
+          "label": "Fee Analysis",
+          "enabled": true
+        },
+        {
+          "key": "income_analysis",
+          "label": "Income Analysis",
+          "enabled": true
+        },
+        {
+          "key": "tax_considerations",
+          "label": "Tax Considerations",
+          "enabled": true
+        },
+        {
+          "key": "implementation",
+          "label": "Implementation Plan",
+          "enabled": true
+        },
+        {
+          "key": "data_sources",
+          "label": "Data Sources & Quality",
+          "enabled": true,
+          "required": true
+        },
+        {
+          "key": "market_data_sources",
+          "label": "Valuation Sources & Dates",
+          "enabled": true,
+          "required": true
+        },
+        {
+          "key": "assumptions",
+          "label": "Assumptions",
+          "enabled": true,
+          "required": true
+        },
+        {
+          "key": "disclosures",
+          "label": "Disclosures",
+          "enabled": true,
+          "required": true
+        },
+        {
+          "key": "appendix_holdings",
+          "label": "Appendix — Holdings",
+          "enabled": true
+        },
+        {
+          "key": "appendix_accounts",
+          "label": "Appendix — Accounts",
+          "enabled": true
+        },
+        {
+          "key": "appendix_market_data",
+          "label": "Appendix — Valuation & Exchange-Rate Sources",
+          "enabled": true
+        },
+        {
+          "key": "appendix_compliance",
+          "label": "Appendix — Compliance Checklist",
+          "enabled": false
+        }
+      ],
+      "recommendationIds": [],
+      "assumptionIds": [],
+      "disclosureIds": [
+        "general_risk",
+        "no_guarantee",
+        "tax_legal",
+        "data_source",
+        "valuation_disclaimer",
+        "market_data_disclaimer",
+        "fx_disclaimer",
+        "advisor_approval",
+        "fees_expenses",
+        "conflicts_of_interest",
+        "not_an_offer"
+      ]
+    },
+    "proposalSections": [
+      {
+        "key": "executive_summary",
+        "label": "Executive Summary",
+        "enabled": true,
+        "required": true
+      },
+      {
+        "key": "client_profile",
+        "label": "Client Profile",
+        "enabled": true
+      },
+      {
+        "key": "current_portfolio",
+        "label": "Current Portfolio",
+        "enabled": true,
+        "required": true
+      },
+      {
+        "key": "proposed_portfolio",
+        "label": "Proposed Portfolio",
+        "enabled": true
+      },
+      {
+        "key": "recommendations",
+        "label": "Advisor Recommendations",
+        "enabled": true,
+        "required": true
+      },
+      {
+        "key": "before_after_allocation",
+        "label": "Before / After Allocation",
+        "enabled": true
+      },
+      {
+        "key": "currency_exposure",
+        "label": "Currency Exposure",
+        "enabled": true
+      },
+      {
+        "key": "country_exposure",
+        "label": "Country Exposure",
+        "enabled": true
+      },
+      {
+        "key": "risk_review",
+        "label": "Risk Review",
+        "enabled": true
+      },
+      {
+        "key": "liquidity",
+        "label": "Liquidity Profile",
+        "enabled": true
+      },
+      {
+        "key": "fee_analysis",
+        "label": "Fee Analysis",
+        "enabled": true
+      },
+      {
+        "key": "income_analysis",
+        "label": "Income Analysis",
+        "enabled": true
+      },
+      {
+        "key": "tax_considerations",
+        "label": "Tax Considerations",
+        "enabled": true
+      },
+      {
+        "key": "implementation",
+        "label": "Implementation Plan",
+        "enabled": true
+      },
+      {
+        "key": "data_sources",
+        "label": "Data Sources & Quality",
+        "enabled": true,
+        "required": true
+      },
+      {
+        "key": "market_data_sources",
+        "label": "Valuation Sources & Dates",
+        "enabled": true,
+        "required": true
+      },
+      {
+        "key": "assumptions",
+        "label": "Assumptions",
+        "enabled": true,
+        "required": true
+      },
+      {
+        "key": "disclosures",
+        "label": "Disclosures",
+        "enabled": true,
+        "required": true
+      },
+      {
+        "key": "appendix_holdings",
+        "label": "Appendix — Holdings",
+        "enabled": true
+      },
+      {
+        "key": "appendix_accounts",
+        "label": "Appendix — Accounts",
+        "enabled": true
+      },
+      {
+        "key": "appendix_market_data",
+        "label": "Appendix — Valuation & Exchange-Rate Sources",
+        "enabled": true
+      },
+      {
+        "key": "appendix_compliance",
+        "label": "Appendix — Compliance Checklist",
+        "enabled": false
+      }
+    ],
+    "dismissedInsights": [],
+    "pdfHistory": [],
+    "unresolvedLinks": [],
+    "workingDraft": {
+      "id": "draft_working",
+      "name": "Working draft",
+      "scopeAccountIds": [
+        "acc_okafor_joint"
+      ],
+      "memberIds": [
+        "rec_reduce_aapl"
+      ],
+      "targets": {},
+      "inputBasis": {
+        "recordedAt": "2026-12-28T12:00:00.000Z",
+        "reportingCurrency": "USD",
+        "fingerprint": "68dbd626",
+        "values": [
+          {
+            "holdingId": "h_ira_cash",
+            "accountId": "acc_okafor_ira_fictional",
+            "amount": 80000,
+            "currency": "USD",
+            "sourceKind": "statement",
+            "date": "2026-11-30"
+          },
+          {
+            "holdingId": "h_ira_growth",
+            "accountId": "acc_okafor_ira_fictional",
+            "amount": 3000000,
+            "currency": "USD",
+            "sourceKind": "statement",
+            "date": "2026-11-30"
+          },
+          {
+            "holdingId": "h_okafor_aapl",
+            "accountId": "acc_okafor_joint",
+            "amount": 879320,
+            "currency": "USD",
+            "sourceKind": "statement",
+            "date": "2026-11-30"
+          },
+          {
+            "holdingId": "h_okafor_agg",
+            "accountId": "acc_okafor_joint",
+            "amount": 148650,
+            "currency": "USD",
+            "sourceKind": "statement",
+            "date": "2026-11-30"
+          },
+          {
+            "holdingId": "h_okafor_cash",
+            "accountId": "acc_okafor_joint",
+            "amount": 96400,
+            "currency": "USD",
+            "sourceKind": "statement",
+            "date": "2026-11-30"
+          },
+          {
+            "holdingId": "h_okafor_msft",
+            "accountId": "acc_okafor_joint",
+            "amount": 655480,
+            "currency": "USD",
+            "sourceKind": "statement",
+            "date": "2026-11-30"
+          },
+          {
+            "holdingId": "h_okafor_nvda",
+            "accountId": "acc_okafor_joint",
+            "amount": 741780,
+            "currency": "USD",
+            "sourceKind": "statement",
+            "date": "2026-11-30"
+          },
+          {
+            "holdingId": "h_okafor_nygo",
+            "accountId": "acc_okafor_joint",
+            "amount": 197700,
+            "currency": "USD",
+            "sourceKind": "statement",
+            "date": "2026-11-30"
+          },
+          {
+            "holdingId": "h_okafor_vti",
+            "accountId": "acc_okafor_joint",
+            "amount": 567625,
+            "currency": "USD",
+            "sourceKind": "statement",
+            "date": "2026-11-30"
+          },
+          {
+            "holdingId": "h_okafor_vxus",
+            "accountId": "acc_okafor_joint",
+            "amount": 167180,
+            "currency": "USD",
+            "sourceKind": "statement",
+            "date": "2026-11-30"
+          }
+        ],
+        "rates": []
+      },
+      "createdAt": "2026-12-28T12:00:00.000Z",
+      "updatedAt": "2026-12-28T12:00:00.000Z",
+      "liquidity": {
+        "answerHash": "d485278452ac7a66",
+        "accountId": "acc_okafor_joint",
+        "reserve": 90000,
+        "currency": "USD",
+        "timing": "within_1_year",
+        "confirmedAt": "2026-12-28T12:00:00.000Z"
+      }
+    },
+    "alternatives": [],
+    "unresolvedFunding": [],
+    "strategies": [],
+    "models": [],
+    "snapshots": [],
+    "classifications": []
+  },
+  "firm": {
+    "advisor": {
+      "id": "adv_atlas_01",
+      "name": "Margaret S. Whitfield",
+      "email": "mwhitfield@harborandpine.example",
+      "firmName": "Harbor & Pine Wealth Partners",
+      "phone": "+1 415 555 0117",
+      "jurisdictions": [
+        "US",
+        "GB",
+        "CH"
+      ]
+    }
+  },
+  "listName": "Okafor with excluded IRA (fictional)"
+}

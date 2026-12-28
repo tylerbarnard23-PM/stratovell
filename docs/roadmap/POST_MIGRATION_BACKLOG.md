@@ -58,8 +58,8 @@ Details in [ADVISOR_WORKFLOW_QUALITY.md section 15](ADVISOR_WORKFLOW_QUALITY.md#
 12. **The 30-call budget option** (keep 30 and rely on the skill, or reserve the last calls for checking and submitting). The owner's decision; the limit is unchanged.
 13. **Fewer steps to move between plugin versions** (today: remove, upload, connect, share again).
 14. **Move a misplaced doc comment** in `src/store/useStore.ts` (cosmetic).
-15. **A draft's supporting pages on the investment scope.** Since C8 a draft's executive section uses the reviewed alternative's scope; its supporting pages still show the household, unlike an approved version. They differ only when an account is left out.
-16. **A doubled full stop in the executive Implementation list.** An advisor-written action title that ends with a full stop (for example "… Apple Inc.") prints ".." there. Cosmetic; noticed during C9.
+15. ~~**A draft's supporting pages on the investment scope.**~~ Fixed in C10 (28 December 2026): a draft's supporting pages use the reviewed alternative's scope, as an approved version does, and the pages that stay household-wide say so. See [ADVISOR_WORKFLOW_QUALITY.md, C10](ADVISOR_WORKFLOW_QUALITY.md#c10-release-corrections-before-the-production-release-of-193-impact-note).
+16. ~~**A doubled full stop in the executive Implementation list.**~~ Fixed in C10 (28 December 2026).
 
 ## Not in this backlog
 - **Versions approved under older readiness rules can't be issued** (HTTP 422, "approve a new version"). This is an intended safeguard. Issued versions still reprint.

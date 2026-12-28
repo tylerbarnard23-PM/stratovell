@@ -715,8 +715,28 @@ Owner's release instruction, Part 1 (28 December 2026). Three narrow corrections
   used since C8.
 - *Persisted or frozen:* nothing; executive-v2 is unreleased, so no production version's document changes.
 - *Tests:* the C8 assertion that the excluded IRA never appears in Your Proposal becomes "appears only in the
-  household-context line", the form an approved version already prints. C9's cost-basis pattern takes the scoped
-  wording.
+  household-context line", the form an approved version already prints. C9's cost-basis pattern and the C4 risks
+  test take the scoped wording.
+
+**Result (test-first).** The impact note and nine failing tests were committed first (`b68ad6c`); the fix followed
+(`65af992`). On the fictional excluded-account case (Okafor Joint Brokerage in scope, a fictional $3.08M IRA outside it):
+- The draft preview, the draft PDF and the approved client proposal print the same supporting pages: "Investment
+  scope $3.45M, 8 holdings, 1 of 2 accounts", "Household net worth $6.53M", "By Asset Class (investment scope) Equity
+  87.2%", "Proposed portfolio (investment scope) Equity 84.3%". "Investible Assets $6.53M" no longer appears. Only page
+  furniture differs (watermark, issuance line, "from the current draft" or "from approved version 1").
+- The executive cost-basis line reads "0 of the 8 holdings in the investment scope". "0 of 10" now appears only on
+  Data Sources & Quality, under its household label.
+- Data Sources & Quality, Valuation Sources & Dates and both appendices each say once that they cover every holding,
+  including the IRA outside the scope.
+- The advisor record is unchanged: its scope table and "Readiness, valuation and exchange-rate checks cover the whole
+  household."
+- "Reduce Apple Inc." prints once with its own full stop; "Trim the Apple position." no longer prints "..".
+- Executive-v1 and unmarked versions reprint byte for byte (hashes rerun).
+
+Checks: typecheck, eval and build pass. The focused file passes (52 tests). The full suite passes except the four
+container-only real-Chromium page-notice tests, the known failures in this container. Evidence: real PDFs from the
+built candidate's route and in-browser draft-preview screenshots from an isolated origin, in
+`docs/evidence/c10-release-corrections-2026-12-28/`.
 
 ## 15. Integrated release review (C7, 27 December 2026)
 
