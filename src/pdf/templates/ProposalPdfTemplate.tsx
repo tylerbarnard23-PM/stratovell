@@ -41,7 +41,7 @@ import { originLabel } from "@/engines/recommendationOrigin";
 import { describeImportIssue, importIssues } from "@/engines/importCompleteness";
 import { KEEP_HEADINGS_PRINT_CSS, PDF_BASE_CSS, RECORD_FLOW_PRINT_CSS, conciseClientPrintCss } from "../styles/pdfStyles";
 import { formatCalendarDate, formatCurrency, formatCurrencyCode, formatDateTime, formatPercent, formatTimestampDate } from "@/utils/formatting";
-import { applyRecommendationsToProposed, applyWithActionRecord, cashShortfallsOf, reserveStatus, sectionLabel, type EvaluatorOptions } from "@/engines/proposalEngine";
+import { applyRecommendationsToProposed, applyWithActionRecord, cashShortfallsOf, reserveStatus, sectionLabel, withImplicitSizeStated, type EvaluatorOptions } from "@/engines/proposalEngine";
 import { accountBasis, exposureView, feeCoverage, findRevision, label as strategyLabel, minimumStatus, sleevePlan, sleeveRefs } from "@/engines/strategyProposals";
 import { costIncomeCoverage, describeCoverage } from "@/engines/costIncome";
 import { evaluateDesk } from "@/engines/allocationDesk";
@@ -507,10 +507,16 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   const now = props.now ? new Date(props.now) : new Date();
   const fx = { reportingCurrency, rates: fxRates, now };
   // Recommendation builder: the effect each approved linked recommendation shows in the editor, on this document's
-  // holdings, rates and approved set. A version approved under an earlier evaluator rule prints none.
+  // holdings, rates and approved set. A version approved before investments were kept at zero or more prints none.
+  // Codex review of 00b3337: one approved with an action sized implicitly prints them as it did, its sizes stated as
+  // they then were (withImplicitSizeStated has exactly the earlier effect).
+  const belowZeroRule = !!props.evaluator?.allowBelowZero;
+  const statedRule = !belowZeroRule && !!props.evaluator?.implicitSize;
+  const asStated = <R extends Recommendation>(r: R): R => (statedRule ? withImplicitSizeStated(r) : r);
+  const previewRecs = statedRule ? recommendations.map(asStated) : recommendations;
   const effectOf = (r: Recommendation) => {
-    if (props.evaluator || !r.relatedHoldingId) return null;
-    const p = previewRecommendation({ rec: r, holdings, recommendations, accounts, fx, sourceDocuments: [] });
+    if (belowZeroRule || !r.relatedHoldingId) return null;
+    const p = previewRecommendation({ rec: asStated(r), holdings, recommendations: previewRecs, accounts, fx, sourceDocuments: [] });
     return p.standalone?.applied && p.standalone.position ? p : null;
   };
   // The rates the calculations below actually use, with their age (#26).
@@ -776,9 +782,9 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   // computed. Every approved action that changes a holding is shown, even one whose prose is left out.
   // Which approved actions change a modeled value, from the evaluator's own action record on the same inputs (none for a
   // version under an earlier evaluator rule): an action applied without changing any value is said to leave it as it is.
-  const modeled = props.evaluator
+  const modeled = belowZeroRule
     ? null
-    : new Set(applyWithActionRecord(holdings, proposedRecs, accounts, fx).applied.filter((a) => Math.abs(a.after - a.before) >= 0.005).map((a) => a.recommendationId));
+    : new Set(applyWithActionRecord(holdings, proposedRecs.map(asStated), accounts, fx).applied.filter((a) => Math.abs(a.after - a.before) >= 0.005).map((a) => a.recommendationId));
   const story = proposalStory({ client, brief, holdings, proposedHoldings, accounts, approved: proposedRecs, noChange, modeled });
   const h3 = { fontFamily: "Georgia, serif", fontSize: "13pt", margin: "18pt 0 6pt" } as const;
   if (!isRecord && storyLayout) {
@@ -978,7 +984,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
     const soldBy = (r: Recommendation) => {
       const h = holdings.find((x) => x.id === r.relatedHoldingId);
       if (!h) return undefined;
-      const p = props.evaluator ? null : previewRecommendation({ rec: r, holdings, recommendations, accounts, fx, sourceDocuments: [] });
+      const p = belowZeroRule ? null : previewRecommendation({ rec: asStated(r), holdings, recommendations: previewRecs, accounts, fx, sourceDocuments: [] });
       return sellsHolding(r, h, p) ? h : undefined;
     };
     const soldHoldings = exec2 ? execLegs.map(soldBy).filter((h): h is NonNullable<typeof h> => !!h) : [];

@@ -118,6 +118,28 @@ describe("a version approved with an implicitly sized action", () => {
   });
 });
 
+// Codex review of 00b3337 (P2): recorded at a32479c for the same executive-v2 version with the cash trim saved without an
+// amount, then sized at half by default. Under the implicit-size rule it still prints its effect tables, funding notes and
+// sale previews, byte for byte; only a version approved before the zero floor prints them without.
+const IMPLICIT_V2 = {
+  issued: "044275784bc945a9c6c9638bfa4a397f3cf43124630b83f40302c71a25349879",
+  advisor_record: "cfc5c84e7997f9a378ff92635389db6d914d0c6ffd2a39e11f9615102ce06666",
+  meeting: "0d3b8a7b2477e6c3ef0e7daf17eafbb20c44978c14f64923558aeccc2fcd7448",
+};
+
+describe("an executive-v2 version approved with an implicitly sized action reprints byte for byte", () => {
+  it("client PDF, advisor record and meeting view", async () => {
+    const { m, v: approved } = await version();
+    const recommendations = approved.inputs.recommendations.map((r) => (r.relatedHoldingId === VTI && r.type === "reduce" ? { ...r, actionAmount: undefined, actionAmountUnit: undefined } : r));
+    const b = { ...approved, inputs: { ...approved.inputs, recommendations, clientProposal: "executive-v2" } } as ApprovedSnapshot;
+    const v = { ...b, results: m.snapshotResults(b, { implicitSize: true }), fingerprint: m.snapshotFingerprint(b) };
+    expect(m.snapshotIntegrity(v)).toBeNull();
+    expect(m.approvedUnderRule(v)).toEqual({ implicitSize: true });
+    const now = { issued: sha(html(m, v, "issued")), advisor_record: sha(html(m, v, "advisor_record")), meeting: sha(html(m, v, "meeting")) };
+    expect(now).toEqual(IMPLICIT_V2);
+  });
+});
+
 // Recorded at a32479c (the production baseline) for this seeded executive-v2 version, before any document correction.
 const EXEC_V2 = {
   issued: "35d65a8b58584b9dea80d710dcbb95663dd47136a81ab9db64a7c777b92d8c89",
