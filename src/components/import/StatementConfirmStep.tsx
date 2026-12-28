@@ -35,7 +35,7 @@ export function StatementConfirmStep({
     return (
       <p className="rounded-md bg-slatey-50 px-3 py-2.5 text-[12px] text-ink-700 ring-1 ring-inset ring-ink-200" data-testid="statement-confirm-none">
         {total > 0
-          ? "None of these values can be confirmed yet. Values can be confirmed here only when they add up to the statement total and pass every check. Confirm each one on Accounts & Assets after loading."
+          ? "None of these values can be confirmed yet. A value can be confirmed here only when the statement's values add up to its total and the value passes every check. Confirm each one on Accounts & Assets after loading."
           : "This statement brings in no values to confirm."}
       </p>
     );
@@ -59,10 +59,11 @@ export function StatementConfirmStep({
   return (
     <div className="space-y-2 rounded-md bg-navy-50/60 px-3 py-2.5 ring-1 ring-inset ring-navy-100" data-testid="statement-confirm-step" data-confirmed="false">
       <p className="text-[13px] text-ink-800">
-        {`${n} of ${total} values add up to the statement's total and pass every check. Only confirm them if you've compared them with the statement above.${others}`}
+        {/* ACCEPTANCE_CORRECTIONS.md finding 7: the whole statement reconciles with its total; the checks are per value. */}
+        {`The statement's values add up to its total. ${n === total ? (n === 1 ? "Its value also passes" : `All ${n} values also pass`) : `${n} of its ${total} values also pass`} every check. Only confirm ${n === 1 ? "it" : "them"} if you've compared ${n === 1 ? "it" : "them"} with the statement above.${others}`}
       </p>
       <Button size="sm" variant="secondary" className="h-11 sm:h-9" iconLeft={<CheckCircle2 className="h-4 w-4" />} onClick={() => onChange(true)} data-testid="confirm-statement-values">
-        {`Confirm statement values as of ${date}`}
+        {`Confirm ${values(n)} as of ${date}`}
       </Button>
     </div>
   );

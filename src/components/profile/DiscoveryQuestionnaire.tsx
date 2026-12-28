@@ -49,7 +49,7 @@ import {
   useChangedMessage,
   type Not,
 } from "./discoveryPrimitives";
-import { guidedConfirm, guidedNext, outstandingDiscovery, sectionGuidance, staleReason, type DiscoveryGuidance } from "./discoveryGuidance";
+import { guidedConfirm, guidedNext, outstandingDiscovery, sectionGuidance, sectionStateText, staleReason, type DiscoveryGuidance } from "./discoveryGuidance";
 import { focusQuestion, useDiscoveryMode } from "./discoveryNavigation";
 import { DiscoveryCount, ModeSwitch, OutstandingList } from "./DiscoveryOutstanding";
 import {
@@ -384,12 +384,6 @@ function Questionnaire({ continueTo }: { continueTo?: DiscoveryContinue }) {
   );
 }
 
-function sectionState(s: OverviewSection): { text: string; tone: "complete" | "open" | "none" } {
-  if (s.required === 0) return { text: "Nothing required", tone: "none" };
-  const open = s.required - s.requiredDone;
-  if (open === 0) return { text: "Complete", tone: "complete" };
-  return { text: `${s.requiredDone} of ${s.required} required complete`, tone: "open" };
-}
 
 function DiscoverySection({
   section: s,
@@ -410,7 +404,7 @@ function DiscoverySection({
   const facts = useOverview()?.facts ?? { concentratedPositions: [] };
   const { ids, blockers } = reviewable(client, [s], facts);
   const press = useReviewChanged(client, (displayed) => reviewable(displayed, [s], facts).ids);
-  const state = sectionState(s);
+  const state = sectionStateText(s);
   const required = s.questions.filter((q) => q.requirement === "required");
   const others = s.questions.filter((q) => q.requirement !== "required");
   const hasOutstanding = required.some((q) => outstanding.has(q.id));

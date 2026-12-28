@@ -300,13 +300,15 @@ describe("confirming statement values at the end of import review", () => {
     const c = m.statementConfirmation(ws.holdings, ws.sourceDocument, fx());
     const off = html(React.createElement(m.StatementConfirmStep, { confirmation: c, total: ws.holdings.length, confirmed: false, onChange: () => {} }));
     expect(off).not.toContain("<!-- -->");
-    expect(off).toContain("Confirm statement values as of Nov 30, 2026");
-    expect(off).toContain(`${c.eligibleIds.length} of ${ws.holdings.length}`);
+    // ACCEPTANCE_CORRECTIONS.md finding 7: the button names how many values it confirms; the statement reconciles as a whole.
+    expect(off).toMatch(/Confirm \d+ values? as of Nov 30, 2026/);
+    expect(off).toContain("The statement&#x27;s values add up to its total.");
+    expect(off).toContain(c.eligibleIds.length === ws.holdings.length ? `All ${c.eligibleIds.length} values also pass` : `${c.eligibleIds.length} of its ${ws.holdings.length} values`);
     const on = html(React.createElement(m.StatementConfirmStep, { confirmation: c, total: ws.holdings.length, confirmed: true, onChange: () => {} }));
     expect(on).toContain("Undo");
     const none = html(React.createElement(m.StatementConfirmStep, { confirmation: { asOf: null, eligibleIds: [], ownCheck: 3 }, total: 3, confirmed: false, onChange: () => {} }));
-    expect(none).not.toContain("Confirm statement values");
-    expect(none).toContain("None of these values can be confirmed yet. Values can be confirmed here only when they add up to the statement total and pass every check.");
+    expect(none).not.toContain('data-testid="confirm-statement-values"');
+    expect(none).toContain("None of these values can be confirmed yet. A value can be confirmed here only when the statement&#x27;s values add up to its total and the value passes every check.");
     expect(none).toContain("Accounts &amp; Assets");
   });
 });
