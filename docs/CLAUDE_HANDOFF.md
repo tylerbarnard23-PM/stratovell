@@ -4,8 +4,8 @@
 
 - **Release:** [#193](https://github.com/tylerbarnard23-PM/stratovell/pull/193) (`feat/advisor-workflow-quality` to
   `main`), approved by the owner on 28 December for a controlled production release once Parts 1 and 2 passed and the
-  final head had a clean Codex review and green CI. The release record (merge commit, Vercel deployment, live checks) is
-  on #193, not in a docs PR. Before it, production was `1465c3d` (`dpl_6n2cFkDa1mReZ4ojRH53SVPNSYXL`, GitHub deployment
+  final head had a clean Codex review and green CI. Released: reviewed head `fb6672a`, merge commit `c2044b3`, Vercel
+  production deployment `dpl_CkFBJDxyxj11MyEvzhHcK8mcfmH8`. The release record, with the live checks, is on #193. Before it, production was `1465c3d` (`dpl_6n2cFkDa1mReZ4ojRH53SVPNSYXL`, GitHub deployment
   8825267390): that is this release's rollback target.
 - **C10** ([#209](https://github.com/tylerbarnard23-PM/stratovell/pull/209), fast-forwarded at `8db7736`, Codex clean,
   CI green): a draft prints one investment scope throughout, with excluded accounts named as household context; no
@@ -20,8 +20,8 @@
   testing only after the live connector lists 12 tools. Not published.
 - **Next:** ChatGPT runs the genuine claude.ai acceptance with
   [ADVISOR_WALKTHROUGH_CHECKLIST.md](roadmap/ADVISOR_WALKTHROUGH_CHECKLIST.md); the owner then decides the next
-  development phase. No marketplace listing, subscription, new infrastructure or demo recording. Development is not
-  complete.
+  development phase ([section 17](roadmap/ADVISOR_WORKFLOW_QUALITY.md#17-after-the-production-release-28-december-2026)).
+  No marketplace listing, subscription, new infrastructure or demo recording. Development is not complete.
 
 ## Working agreements
 
