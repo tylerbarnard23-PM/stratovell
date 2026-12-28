@@ -150,5 +150,49 @@ Recorded as they are made, each with what it costs if wrong.
 
 ## 4. Results
 
-To be completed with the draft PR: before/after evidence, automated and browser results, rendered PDF checks, remaining
-limitations and the exact commit.
+Branch `awq/acceptance-corrections`; checked at `ba9a1f1` (runtime). Later commits change documentation only. Draft PR
+[#212](https://github.com/tylerbarnard23-PM/stratovell/pull/212). Evidence:
+[browser-and-pdf-evidence.txt](../acceptance/corrections-2026-12-29/browser-and-pdf-evidence.txt).
+
+**Regression tests.** `tests/acceptanceCorrections/` holds 16 files and 53 tests, all fictional. Each finding's tests
+failed on the baseline (`65af992`, the same source as production `a32479c`) or on the branch before its fix, and they
+pass now. Existing tests whose wording or links changed on purpose were updated, with comments:
+`tests/accounts/suggestions.test.ts` and `tests/advisorWorkflow/approveBlockers.test.ts`.
+
+**Automated checks (cloud container, `ba9a1f1`).**
+- Typecheck: clean.
+- Full suite: 3339 passed and 44 skipped. 4 failed, all in `tests/pdfPageNotice.test.ts`, which fails identically on
+  the baseline in this container's Chromium. CI is the authority for it. The two private-PDF tests are among the skips.
+- Extraction eval: 2 of 2 passed.
+- Production build: passed.
+
+**Browser (isolated `*.localhost` origins, fictional Harrow sample, before versus after).**
+- Manual sizing: a Reduce with no amount now says it can't be applied, instead of previewing half the position.
+- Readiness: the status line names it as not executable as entered, instead of "waits for your approval".
+- Manual path: step 1 becomes "Check the inputs" and the Claude workspace folds behind one line.
+- Reserve shortfall: the resolution panel offers three choices. On a phone there is no horizontal overflow.
+- Cost basis: the review action appears only where it records the reported basis. This browser run found the first
+  version offering it beside an out-of-scope sale; that is fixed in `ba9a1f1` with a regression test.
+
+**PDF (real Chromium, fictional Okafor version).**
+- A new advisor record prints in 9 pages instead of 13. Its footers carry physical page numbers 2 to 9, the cover is
+  unnumbered, and no heading ends a page.
+- An `executive-v2` version reprints byte for byte, with its fingerprint unchanged.
+
+### Remaining acceptance gaps and limitations
+
+- **Statement and discovery wording (finding 7)** is covered by tests only. The sample has no Unknown or Declined
+  required answers, and the statement confirm step needs an import, so neither was exercised in the browser.
+- **Unknown cost basis in the review's tax line.** Once a basis is recorded as Unknown it is still listed under "Tax
+  facts not recorded", because gains still aren't estimated. Before you approve says "is recorded as Unknown"
+  precisely, but the review heading groups the two states together.
+- **Bulk action scope (R12).** Missing cost basis in an account with no recorded tax treatment that isn't a brokerage
+  account is recorded one holding at a time.
+- **A reserve shortfall that the evaluator doesn't block** (a withdrawal reserve breached by an otherwise executable
+  purchase) stays in the liquidity gate and Before you approve, and the recommendation reads as waiting for approval.
+  That is how the gate is defined; no gate changed.
+- **Long tables in the advisor record** can still break across pages, although rows don't split (R10).
+- **Genuine claude.ai acceptance** of the connector wording (plugins 0.1.3 and 0.1.2) was not repeated. Only the
+  owner's walkthrough can confirm it; no scripted client stands in for it.
+- **Nothing is merged or deployed.** Production stays `a32479c` until the owner authorizes a release after
+  independent review.
