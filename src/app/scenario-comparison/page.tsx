@@ -14,6 +14,8 @@ import type { AssetClass } from "@/domain/types";
 import { describeCoverage } from "@/engines/costIncome";
 import { compareScenarios, type ScenarioColumn, type ScenarioComparison, type ScenarioFigures, type ScopeGroup } from "@/engines/scenarioComparison";
 import { offModelText } from "@/components/recommendations/keepOrMoveText";
+import { HowCalculated } from "@/components/proposal/HowCalculated";
+import { explainScopeGroup } from "@/engines/calculationExplain";
 import { sectionHref } from "@/lib/legacyRoutes";
 import { cn } from "@/utils/cn";
 import { formatCalendarDate, formatCurrency } from "@/utils/formatting";
@@ -564,6 +566,7 @@ function GroupTable({ c, group }: { c: ScenarioComparison; group: ScopeGroup }) 
           </div>
         </CardBody>
       </Card>
+      <HowCalculated explanation={explainScopeGroup(c, group.key)} />
       {!feesShown && (
         <p className="mt-2 text-[12px] text-ink-500" data-testid="sc-fees-absent">
           No expense ratios or yields are recorded for these holdings, so costs and income aren&apos;t compared.

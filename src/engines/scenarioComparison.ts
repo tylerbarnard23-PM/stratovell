@@ -41,6 +41,9 @@ export interface ScenarioReserve {
   accountName: string;
   reserve: number;
   currency: CurrencyCode | null;
+  /** The designated cash line and its eligible cash in the reserve's currency, as the evaluator found them (null when unknown). */
+  cashName: string | null;
+  available: number | null;
   headroom: number | null;
   breached: boolean;
   unverified: string | null;
@@ -142,7 +145,7 @@ const quoted = (names: string[]) => list(names.map((n) => `“${n}”`));
 const accountsPhrase = (g: { accountNames: string[]; chosen: boolean }) =>
   g.accountNames.length <= 3 ? list(g.accountNames) : g.chosen ? `${g.accountNames.length} chosen accounts` : `all ${g.accountNames.length} accounts`;
 
-const reserveOf = (r: DeskResult["reserves"][number]): ScenarioReserve => ({ accountId: r.accountId, accountName: r.accountName, reserve: r.reserve, currency: r.reserveCurrency ?? r.currency, headroom: r.headroom, breached: r.breached, unverified: reserveUnverifiedReason(r) });
+const reserveOf = (r: DeskResult["reserves"][number]): ScenarioReserve => ({ accountId: r.accountId, accountName: r.accountName, reserve: r.reserve, currency: r.reserveCurrency ?? r.currency, cashName: r.cashName, available: r.available, headroom: r.headroom, breached: r.breached, unverified: reserveUnverifiedReason(r) });
 
 /** Value dates of a set of holdings, earliest and latest. */
 function datesOf(hs: NormalizedHolding[]) {

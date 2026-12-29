@@ -1,0 +1,211 @@
+import type { CurrencyCode } from "@/domain/types";
+import { formatCalendarDate, formatCurrency, formatPercent } from "@/utils/formatting";
+import type { ScenarioColumn, ScenarioComparison, ScenarioFigures, ScenarioReserve, ScopeGroup } from "./scenarioComparison";
+
+// "How calculated" (docs/FINANCIAL_CALCULATION_STANDARD.md §5): the formula, the actual inputs, the result, the dates and
+// rates, what is left out and the limits of each key figure of one scope group of the scenario comparison. Display only:
+// every number here is one compareScenarios returned (itself the shared evaluator's output). This module formats and
+// places them; it adds, divides or converts nothing, so it can never disagree with the figures it explains.
+
+export type ExplanationKey = "value" | "allocation" | "drift" | "transactions" | "liquidity";
+
+export interface ExplanationRow {
+  label: string;
+  /** One cell per column (the current portfolio, then each scenario); null where the figure doesn't apply. */
+  cells: (string | null)[];
+}
+
+export interface CalculationExplanation {
+  key: ExplanationKey;
+  title: string;
+  formula: string;
+  rows: ExplanationRow[];
+  /** Scope, dates, rates, exclusions, unknowns and rounding, in plain sentences. */
+  notes: string[];
+}
+
+export interface ScopeExplanation {
+  scopeKey: string;
+  columns: string[];
+  explanations: CalculationExplanation[];
+}
+
+const list = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
+const unique = (xs: string[]) => [...new Set(xs)];
+
+/** An amount to the cent, without cents when it has none: "$1,390,000", "$12,345.67". */
+function money(amount: number, currency: CurrencyCode | string | null): string {
+  if (!currency) return `${amount.toLocaleString("en-US", { maximumFractionDigits: 2 })} (currency not recorded)`;
+  const whole = Math.abs(Math.round(amount * 100) % 100) === 0;
+  return formatCurrency(amount, currency, whole ? { minimumFractionDigits: 0 } : {});
+}
+const signedMoney = (amount: number, currency: CurrencyCode) => (Math.round(amount * 100) === 0 ? money(0, currency) : amount > 0 ? `+${money(amount, currency)}` : `−${money(-amount, currency)}`);
+const pct = (value: number) => formatPercent(value, 2);
+function points(value: number): string {
+  const r = Math.round(value * 100) / 100;
+  return r === 0 ? "0.00 pts" : `${r > 0 ? "+" : "−"}${Math.abs(r).toFixed(2)} pts`;
+}
+const plainPoints = (value: number) => `${(Math.round(value * 100) / 100).toFixed(2)} pts`;
+
+function datesSentence(g: ScopeGroup): string {
+  if (!g.valueDates) return "No value dates are recorded for these holdings.";
+  const { earliest, latest } = g.valueDates;
+  return earliest === latest ? `Values dated ${formatCalendarDate(earliest)}.` : `Values dated from ${formatCalendarDate(earliest)} to ${formatCalendarDate(latest)}.`;
+}
+const rateSentence = (r: { base: string; quote: string; rate: number; asOf: string }) => `${r.base} to ${r.quote} at ${r.rate}, dated ${formatCalendarDate(r.asOf)}.`;
+
+function unvaluedNames(figures: ScenarioFigures[]): string[] {
+  return unique(figures.flatMap((f) => f.unvalued.map((u) => u.name)));
+}
+
+/** The explanations for one scope group: its current portfolio, then each scenario whose accounts are exactly that scope. */
+export function explainScopeGroup(c: ScenarioComparison, scopeKey: string): ScopeExplanation {
+  const g = c.groups.find((x) => x.key === scopeKey);
+  if (!g) return { scopeKey, columns: [], explanations: [] };
+  // The table's own column order.
+  const scenarios = g.scenarioIds.map((id) => c.scenarios.find((s) => s.id === id)).filter((s): s is ScenarioColumn => !!s);
+  const cur = c.reportingCurrency;
+  const figures = [g.current, ...scenarios.map((s) => s.after)];
+  const unvalued = unvaluedNames(figures);
+  return {
+    scopeKey,
+    columns: ["Current portfolio", ...scenarios.map((s) => s.name)],
+    explanations: [
+      valueExplanation(g, scenarios, figures, unvalued, cur),
+      allocationExplanation(figures, unvalued, cur),
+      driftExplanation(scenarios, unvalued),
+      transactionsExplanation(g, scenarios, cur),
+      liquidityExplanation(c, g, scenarios, cur),
+    ],
+  };
+}
+
+function valueExplanation(g: ScopeGroup, scenarios: ScenarioColumn[], figures: ScenarioFigures[], unvalued: string[], cur: CurrencyCode): CalculationExplanation {
+  const notes = [`Accounts: ${list(g.accountNames)}.`, datesSentence(g)];
+  if (g.rates.length > 0) notes.push(...g.rates.map(rateSentence));
+  for (const s of scenarios) {
+    if (s.inputs.extraRates.length > 0) notes.push(`${s.name}'s actions also use ${list(s.inputs.extraRates.map((r) => rateSentence(r).replace(/\.$/, "")))}.`);
+    if (s.inputs.changedSinceRecorded) notes.push(`${s.name} is shown with today's accepted values and rates, which differ from those recorded at its last edit.`);
+  }
+  if (unvalued.length > 0) notes.push(`Not valued, so left out of every figure: ${list(unvalued)}.`);
+  notes.push("Proposed values apply each scenario's actions to the recorded holdings; nothing here is approved or executed.");
+  return {
+    key: "value",
+    title: "Investment scope value",
+    formula: `The sum of the market value of every holding in the investment scope, each converted to ${cur} at its own dated rate.`,
+    rows: [{ label: "Investment scope value", cells: figures.map((f) => money(f.total, cur)) }],
+    notes,
+  };
+}
+
+function allocationExplanation(figures: ScenarioFigures[], unvalued: string[], cur: CurrencyCode): CalculationExplanation {
+  const classes: { assetClass: string; label: string }[] = [];
+  for (const f of figures) for (const r of f.rows) if (!classes.some((x) => x.assetClass === r.assetClass)) classes.push({ assetClass: r.assetClass, label: r.label });
+  const rows = classes
+    .map(({ assetClass, label }) => ({
+      label,
+      held: figures.some((f) => (f.rows.find((r) => r.assetClass === assetClass)?.value ?? 0) !== 0),
+      cells: figures.map((f) => {
+        const r = f.rows.find((x) => x.assetClass === assetClass);
+        const value = r?.value ?? 0;
+        return r?.pct == null ? (f.total > 0 ? `${money(value, cur)} ÷ ${money(f.total, cur)}` : "No valued holdings") : `${money(value, cur)} ÷ ${money(f.total, cur)} = ${pct(r.pct)}`;
+      }),
+    }))
+    .filter((r) => r.held)
+    .map(({ label, cells }) => ({ label, cells }));
+  const notes = ["Weights are shown to two decimals; the calculation keeps full precision, so the shown weights may not add to exactly 100%."];
+  if (figures.some((f) => f.valuedOnly)) notes.unshift(`These are shares of the valued holdings only. ${list(unvalued)} ${unvalued.length === 1 ? "has" : "have"} no value and ${unvalued.length === 1 ? "is" : "are"} left out.`);
+  return { key: "allocation", title: "Allocation", formula: "Asset class weight = the class's value ÷ the investment scope value × 100.", rows, notes };
+}
+
+function driftExplanation(scenarios: ScenarioColumn[], unvalued: string[]): CalculationExplanation {
+  const classes: { assetClass: string; label: string }[] = [];
+  for (const s of scenarios) for (const r of s.after.rows) if ((r.targetPct != null || r.value !== 0) && !classes.some((x) => x.assetClass === r.assetClass)) classes.push({ assetClass: r.assetClass, label: r.label });
+  const rows: ExplanationRow[] = classes.map(({ assetClass, label }) => ({
+    label,
+    cells: [
+      null,
+      ...scenarios.map((s) => {
+        if (!s.model.hasModel) return "No target mix";
+        const r = s.after.rows.find((x) => x.assetClass === assetClass);
+        if (s.after.valuedOnly) return "Withheld";
+        if (!r || r.targetPct == null) return "No target";
+        if (r.pct == null || r.driftPts == null) return "Withheld";
+        return `${pct(r.pct)} − ${pct(r.targetPct)} = ${points(r.driftPts)}`;
+      }),
+    ],
+  }));
+  rows.push({
+    label: "Distance to target",
+    cells: [
+      null,
+      ...scenarios.map((s) => {
+        if (!s.model.hasModel) return "No target mix";
+        if (s.model.offModel == null) return s.model.kind === "complete" ? "Withheld" : `Not stated: the targets add to ${pct(s.model.targetSum)}`;
+        return s.model.currentOffModel == null ? plainPoints(s.model.offModel) : `${plainPoints(s.model.offModel)} (${plainPoints(s.model.currentOffModel)} before its actions)`;
+      }),
+    ],
+  });
+  const notes: string[] = [];
+  if (unvalued.length > 0 && scenarios.some((s) => s.after.valuedOnly)) notes.push(`Drift and distance to target are withheld while a holding in the scope has no value: ${list(unvalued)}.`);
+  for (const s of scenarios) if (s.model.hasModel && s.model.offModel == null && s.model.offModelUnavailable && !s.after.valuedOnly) notes.push(`${s.name}: distance to target is ${s.model.offModelUnavailable}.`);
+  if (scenarios.some((s) => s.model.hasModel && s.model.kind !== "complete")) notes.push("Distance to target is stated only for a complete target mix (targets adding to 100%).");
+  notes.push("Each scenario is measured against its own target mix. A distance of 0 means every class is on target.");
+  return {
+    key: "drift",
+    title: "Drift and distance to target",
+    formula: "Drift = the class's proposed weight − its target weight, in percentage points. Distance to target = half the sum of every class's drift, ignoring its sign.",
+    rows,
+    notes,
+  };
+}
+
+function transactionsExplanation(g: ScopeGroup, scenarios: ScenarioColumn[], cur: CurrencyCode): CalculationExplanation {
+  const rows: ExplanationRow[] = [
+    { label: "Bought", cells: [null, ...scenarios.map((s) => money(s.transactions.purchases, cur))] },
+    { label: "Sold", cells: [null, ...scenarios.map((s) => money(s.transactions.sales, cur))] },
+    { label: "Change in cash", cells: [null, ...scenarios.map((s) => `${money(g.current.cash.total, cur)} → ${money(s.after.cash.total, cur)} = ${signedMoney(s.transactions.netCash, cur)}`)] },
+  ];
+  const notes = ["Cash lines are not counted as purchases or sales. A same-exposure swap counts its size on both sides."];
+  for (const s of scenarios) {
+    const t = s.transactions;
+    if (t.turnoverUnknown.length > 0) notes.push(`${s.name}: bought and sold leave out ${list(t.turnoverUnknown)}, swapped with no size that can be stated, so they are incomplete.`);
+    if (t.notApplied.length > 0) notes.push(`${s.name}: not applied, so not counted: ${list(t.notApplied.map((n) => `“${n.title}” (${n.reason})`))}.`);
+    if (t.leftOut.length > 0) notes.push(`${s.name}: left out by a funding rule: ${list(t.leftOut.map((l) => l.reason))}.`);
+    if (t.shortfalls.length > 0) notes.push(`${s.name}: cash would fall short in ${list(t.shortfalls.map((x) => `${x.accountName} by ${money(x.shortfall, cur)}`))}.`);
+  }
+  notes.push("These are the scenario's actions before approval; costs, taxes and trading prices are not included.");
+  return {
+    key: "transactions",
+    title: "Purchases, sales and cash",
+    formula: "Bought and sold are gross: every applied purchase and sale of an investment in the scope, before netting. Change in cash = proposed cash − current cash.",
+    rows,
+    notes,
+  };
+}
+
+function reserveCell(r: ScenarioReserve | undefined): string | null {
+  if (!r) return null;
+  if (r.unverified) return `Can't be checked: ${r.unverified}`;
+  if (r.available == null || r.headroom == null) return "Can't be checked: the eligible cash has no value";
+  const outcome = r.headroom < 0 ? `${money(-r.headroom, r.currency)} short` : `${money(r.headroom, r.currency)} headroom`;
+  return `${money(r.available, r.currency)} − ${money(r.reserve, r.currency)} reserve = ${outcome}`;
+}
+
+function liquidityExplanation(c: ScenarioComparison, g: ScopeGroup, scenarios: ScenarioColumn[], cur: CurrencyCode): CalculationExplanation {
+  const accounts = unique([...g.current.reserves, ...scenarios.flatMap((s) => s.after.reserves)].map((r) => r.accountId));
+  const rows: ExplanationRow[] = accounts.map((id) => {
+    const name = [...g.current.reserves, ...scenarios.flatMap((s) => s.after.reserves)].find((r) => r.accountId === id)!.accountName;
+    return { label: `${name} reserve`, cells: [reserveCell(g.current.reserves.find((r) => r.accountId === id)), ...scenarios.map((s) => reserveCell(s.after.reserves.find((r) => r.accountId === id)))] };
+  });
+  rows.push({ label: "Cash in scope", cells: [money(g.current.cash.total, cur), ...scenarios.map((s) => money(s.after.cash.total, cur))] });
+  if (c.shared.withdrawal) rows.push({ label: "Planned withdrawal", cells: [c.shared.withdrawal, ...scenarios.map(() => c.shared.withdrawal)] });
+  if (scenarios.some((s) => s.liquidity.message)) rows.push({ label: "Funding", cells: [null, ...scenarios.map((s) => s.liquidity.message)] });
+  const notes = [
+    "A reserve is checked against the eligible cash of the account's designated cash line, in the reserve's own currency; it is never converted.",
+    "Proposed cash counts the scenario's actions whether or not they are approved; a reserve is funded in the proposal only once those actions are approved.",
+  ];
+  for (const s of scenarios) for (const r of s.outsideScope.reserves) notes.push(`${s.name}: outside this scope, ${r.accountName}'s reserve is ${r.unverified ? "unverifiable" : "short"}; approval still checks it.`);
+  if (!c.shared.withdrawal) notes.push("No planned withdrawal is recorded.");
+  return { key: "liquidity", title: "Reserves and liquidity", formula: "Headroom = eligible cash − the reserve the account's funding rule keeps.", rows, notes };
+}
