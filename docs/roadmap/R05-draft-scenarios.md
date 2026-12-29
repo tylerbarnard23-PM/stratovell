@@ -1,6 +1,6 @@
 # R05 — Compare named draft portfolio scenarios before approval
 
-Accepted for planning: 22 October 2026. **Status: Planned; not implemented by this document.**
+Accepted for planning: 22 October 2026. **Status: Planned; not implemented by this document.** Update, 29 December 2026: the side-by-side comparison of the current portfolio and named scenarios (roadmap priority 2) is in review in draft PR #213; see [SCENARIO_COMPARISON.md](SCENARIO_COMPARISON.md). Later R05 scope (stable action IDs across scenarios, saved comparison snapshots) is not part of it.
 Tracking issue: #40. Parent roadmap: #36. Original review recommendation: **5 of 25**.
 Phase: P2 foundation. Relative scope: L; no calendar estimate is committed.
 Canonical plan: [R05-draft-scenarios.md](R05-draft-scenarios.md).

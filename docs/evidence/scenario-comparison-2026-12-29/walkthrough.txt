@@ -1,0 +1,102 @@
+Compare scenarios: browser walkthrough (29 December 2026)
+
+Build: branch feat/scenario-comparisons at 5da9162 (from production b9bfa51), production build
+(next build, next start) served on the isolated origin http://scn.localhost:3231 in a cloud container.
+Data: the fictional Harrow sample, opened with Try a sample proposal in a fresh, throwaway Chromium
+profile. No saved workspace, production data or user browser was touched. The script
+(walkthrough-script.cjs.txt) drives the app's own controls, the way an advisor would.
+Viewports: desktop 1440x900, phone 390x844. Page errors during the run: 0.
+
+Steps, expected and actual
+
+1. Rename the sample's working draft to "Keep current" in the scenario strip (type, Enter).
+   Expected: the name changes in place; nothing else changes.
+   Actual:   strip shows "Keep current", 14 accounts, "No actions: keeps the current holdings". Pass.
+
+2. Create "Reallocation" with Start a scenario from current holdings, then on the allocation desk
+   set targets Equity 30% and Fixed Income 15%, replace USD 100,000 of Apple Inc. into a
+   fictional bond fund, and increase Vanguard Total Stock Market ETF by USD 400,000.
+   Expected: a new scenario with the same accounts and targets as the open one and no actions;
+   it becomes the scenario open on the desk.
+   Actual:   notice "Created "Reallocation" with no actions. It is now the scenario open on the
+             allocation desk." Desk edits saved to Reallocation only. Pass.
+
+3. Create "Liquidity first", narrow it to Harrow Family — Taxable Brokerage, reduce Microsoft
+   Corporation by USD 150,000, and set the account's funding rule: Cash & Money Market, reserve
+   USD 200,000.
+   Expected: its own scope and action; the funding rule is account-level, so it applies to every
+   scenario that includes the account.
+   Actual:   as expected (see step 4). Pass.
+
+4. Compare (01-desktop-compare.png).
+   Expected: the current portfolio and all three scenarios visible together; scenarios with
+   different account scopes in separate tables, each against the current portfolio of its own
+   accounts, with a notice; the shared funding rule named once.
+   Actual:
+   - Two tables: "Harrow Family — Taxable Brokerage" (Current, Liquidity first) and "All 14
+     accounts" (Current, Keep current, Reallocation). Notice: "These scenarios cover different
+     accounts: "Liquidity first" covers Harrow Family — Taxable Brokerage; "Keep current" and
+     "Reallocation" cover all 14 accounts. Each is compared with the current portfolio of its own
+     accounts; values and weights from different account scopes aren't compared with each other."
+   - Value dates and FX rates under each table title (Jan 31 to May 2, 2026; CAD, CHF, EUR, GBP,
+     JPY rates).
+   - Shared: "Harrow Family — Taxable Brokerage funds purchases from Cash & Money Market and keeps
+     $200,000.00 in reserve. This rule belongs to the account: changing it on the desk changes it
+     for every scenario." and the planned withdrawal of 150,000 USD within 1 year.
+   - Reserve shortfall: current and Keep current "$15,800.00 short"; Reallocation "$415,800.00
+     short"; Liquidity first "$134,200.00 above".
+   - Blocked transaction: Reallocation funding "Not funded ... short $215,800.00. Left out: Linked
+     replacement not applied: it would leave the eligible cash in Harrow Family — Taxable
+     Brokerage at USD -215,800, below its USD 200,000 reserve." The replacement pair is left out
+     whole.
+   - Tax: Liquidity first lists Microsoft Corporation as a sale with a tax question and "Harrow
+     Family — Taxable Brokerage's tax treatment isn't recorded".
+   - Costs and income only from recorded data, with coverage ("0.15% across 13% of non-cash value
+     (5 of 22 holdings); not supplied for the rest").
+   - Distance from target: "No targets set" (Keep current); "not shown for a partial model"
+     (Reallocation, Liquidity first), as the existing rule requires.
+   Pass.
+
+5. Edit Reallocation again (Equity target 35%, reduce Microsoft by USD 50,000), then compare.
+   Expected: only Reallocation changes.
+   Actual:   Liquidity first and Keep current columns byte-identical before and after; Reallocation
+             shows 4 actions, Equity 29.8% (target 35.0%, -5.2 pts), sold $50,000.00. Pass.
+
+6. Use for review on "Liquidity first", then approve its one action in Review and compare.
+   Expected: Use for review approves nothing and opens Review and compare; approving there affects
+   only that scenario; the others say their versions are blocked until it is unapproved.
+   Actual:   URL /engagement/proposal?step=review; one approval box; after approving, the strip
+             (02-strip-after-approval.png) shows Liquidity first "1 action, all approved", Keep
+             current "No actions", Reallocation "4 actions, none approved", and on both others
+             "1 approved action belongs to another scenario. A version can be approved from this
+             one only after it is unapproved in Review and compare." Pass.
+
+7. Reload the page.
+   Expected: names, scopes, actions, approvals and figures persist.
+   Actual:   page text identical before and after reload. Pass.
+
+8. Phone 390x844 (03-phone-top.png, 04-phone-table.png, 05-phone-table-scrolled.png).
+   Expected: no page-level horizontal overflow; cards stack; the table scrolls sideways inside its
+   frame with the row labels and section headings pinned.
+   Actual:   no page overflow; cards stack; labels and section headings stay visible when the table
+             is scrolled. Pass.
+
+Covered by tests rather than this run (the Harrow sample has no holding without a value: its four
+holdings to confirm do carry values):
+- A holding without a value is named in "Without a value", and concentration and distance to
+  target are withheld (tests/scenarioComparison.test.ts, engine and page).
+- Save, export and restore of three scenarios keep scope, targets and members; frozen inputs and
+  holdings unchanged by comparing; the one-alternative approval check still blocks mixed approvals.
+
+Remaining limitations
+- An oversized single purchase (not part of a linked unit) is still simulated, so cash can show
+  negative. It is reported as "Not funded" with the shortfall, as on the desk. This is the shared
+  evaluator's existing rule and is unchanged here.
+- Distance from target is not shown for a partial model, as elsewhere in the app.
+- Scenario columns are in the stored order: the scenario open on the desk first, then saved ones.
+  There is no reordering, pinning or hiding of a column. With more than about four scenarios in one
+  scope the table scrolls sideways on desktop too.
+- Fees and income appear only where recorded; there is no risk metric, because none is validated
+  in the existing engines. No ranking, forecast or suitability statement is made.
+- The Vercel preview walkthrough and genuine claude.ai production acceptance were not part of
+  this run (see the PR).

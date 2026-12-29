@@ -1,6 +1,6 @@
 # Side-by-side scenario comparison (roadmap priority 2)
 
-Status: in development on `feat/scenario-comparisons`, from production commit `b9bfa51` (PR #212). Tracking issue: #40 (R05). This note was written before the first code change, as [CONTRACT_IMPACT_CHECKLIST.md](../CONTRACT_IMPACT_CHECKLIST.md) requires.
+Status: in review in draft PR #213 (`feat/scenario-comparisons`, from production commit `b9bfa51`, PR #212). Not merged or deployed. Tracking issue: #40 (R05). This note was written before the first code change, as [CONTRACT_IMPACT_CHECKLIST.md](../CONTRACT_IMPACT_CHECKLIST.md) requires.
 
 ## Advisor problem
 
@@ -56,3 +56,11 @@ Not available, so not shown: risk metrics (no validated risk calculation exists)
 | Alternatives | **Affected (reads):** **Evidence:** repeated edits to one scenario leave the others' members, results and approvals unchanged; a duplicated scenario has new IDs and no approvals. |
 | Money semantics | **Affected (display):** values in the reporting currency only. Scopes that differ are never differenced. Unvalued holdings withhold weights and concentration. Reserves stay in their own currency. **Evidence:** tests for differing scopes, a missing valuation, a reserve shortfall and a left-out unit. |
 | Privacy and authority | **N/A:** fictional data only; no new service, key, provider or dependency; the advisor alone approves. |
+
+## Results (29 December 2026)
+
+- **Built:** the engine (`src/engines/scenarioComparison.ts`), the Compare scenarios page, start-from-current and rename-any-scenario in the store, links from the desk and from Review and compare. No new dependency, schema, migration or infrastructure; `STORE_VERSION` 13; `MAX_CONNECTOR_CALLS` 30.
+- **Tests:** `tests/scenarioComparison.test.ts` (15) covers one evaluator, scope groups, missing values, reserve shortfalls, units left out whole, inputs changed since recording, start from current, rename, repeated edits, choosing for review without approving, reload, export and restore, and the page's columns.
+- **Browser walkthrough** (fictional Harrow sample, desktop and phone, three scenarios: Keep current, Reallocation, Liquidity first): [walkthrough.txt](../evidence/scenario-comparison-2026-12-29/walkthrough.txt), with expected and actual results, screenshots and remaining limitations.
+- **Rulings:** the comparison is a page under Proposal, not a new stage. The desk's alternatives table became a link because two comparisons would disagree in layout. `compareAlternatives` stays for Models and sleeves. Columns keep the stored order (open scenario first), and nothing is ranked. Scopes that differ get separate tables rather than differenced figures.
+- **Outstanding:** independent Codex review on #213, the Vercel preview check, and the owner's decision to merge. Genuine claude.ai production acceptance remains open from earlier work.
