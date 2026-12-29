@@ -226,3 +226,24 @@ export function conciseClientPrintCss(footerText: string): string {
     "@page cover { @bottom-left { content: none; } @bottom-right { content: none; } }",
   ].join("\n");
 }
+
+/**
+ * COMPACT_CLIENT_PROPOSAL.md §2 (meeting-v1): the meeting proposal's identity band, key figures and chart, on screen and
+ * in print. Its pages flow like the concise client document's (conciseClientPrintCss numbers them by physical page).
+ */
+export const MEETING_CSS = [
+  ".pdf-meeting-band{display:flex;justify-content:space-between;align-items:flex-start;gap:16pt;padding:14pt 16pt 13pt;background:var(--navy-900);color:#fff;border-radius:4pt;margin:0 0 10pt}",
+  ".pdf-meeting-logo{display:block;max-height:0.4in;max-width:2in;object-fit:contain;background:#fff;border-radius:3pt;padding:3pt 5pt;margin-bottom:6pt}",
+  ".pdf-meeting-firm{font-size:8.5pt;font-weight:600;color:var(--gold-300)}",
+  ".pdf-meeting-title{font-family:Georgia,serif;font-size:20pt;font-weight:400;line-height:1.15;margin:3pt 0 4pt;color:#fff}",
+  ".pdf-meeting-sub{font-size:9pt;line-height:1.45;color:rgba(255,255,255,0.82)}",
+  ".pdf-meeting-pills{display:flex;flex-direction:column;align-items:flex-end;gap:4pt;flex-shrink:0}",
+  ".pdf-meeting-marker{font-size:8pt;color:var(--ink-500);margin:0 0 4pt}",
+  ".pdf-meeting-disclaimer{font-size:7.5pt;line-height:1.45;color:var(--ink-500);margin:4pt 0 12pt}",
+  ".pdf-meeting-figures{display:grid;grid-template-columns:repeat(3,1fr);gap:12pt;margin:0 0 4pt;break-inside:avoid;page-break-inside:avoid}",
+  ".pdf-meeting-figure{border-top:2pt solid var(--gold-500);padding-top:6pt}",
+  ".pdf-meeting-figure-label{font-size:8pt;color:var(--ink-500)}",
+  ".pdf-meeting-figure-value{font-family:Georgia,serif;font-size:13.5pt;line-height:1.25;color:var(--ink-900);margin-top:2pt}",
+  ".pdf-meeting-chart{display:block;margin:2pt 0 10pt;break-inside:avoid;page-break-inside:avoid}",
+  ".pdf-meeting-note{font-size:8.5pt;color:var(--ink-500)}",
+].join("\n");

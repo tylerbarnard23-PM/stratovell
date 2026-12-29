@@ -18,7 +18,7 @@ export function standaloneTrim(m: M, over: Partial<Recommendation> = {}, brief: 
 }
 
 /** The in-app draft preview: the template with the inputs proposal-pdf/[id]/page.tsx gives it, under a chosen layout. */
-export async function draftDocument(m: M, clientProposal: string | undefined, now: string, variant: "draft" | "final" = "draft") {
+export async function draftDocument(m: M, clientProposal: string | undefined, now: string, variant: "draft" | "final" = "draft", layout?: "full" | "meeting") {
   const s = store(m);
   const holdings = m.normalizeHoldings(s.holdings, s.fxRates, s.client.proposalOutputCurrency);
   const inputs = m.documentDraftInputs({ client: s.client, accounts: s.accounts, holdings, recommendations: s.recommendations, workingDraft: s.workingDraft, alternatives: s.alternatives } as never);
@@ -36,6 +36,7 @@ export async function draftDocument(m: M, clientProposal: string | undefined, no
     requiredDiscovery: d.requiredDiscoveryCount(s.client, c.discoveryFactsOfNormalized(holdings, s.classifications)),
     allocationTargets: inputs.allocationTargets, withdrawalReserve: inputs.withdrawalReserve, draftScopeAccountIds: inputs.scopeAccountIds,
     classifications: s.classifications, now, variant,
+    ...(layout ? { layout } : {}),
   };
   return m.renderToStaticMarkup(React.createElement(m.ProposalPdfTemplate, props as never));
 }
