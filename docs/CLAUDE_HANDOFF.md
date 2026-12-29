@@ -6,12 +6,13 @@
   `dpl_G5K5gPaKEK3AWykkJQgcWWxBCceq`; rollback target `dpl_3GwTwY4PRfLjiqafaw18nmq1pXmW` (#212). Release record on #213.
 - **Standard:** the mandatory [Financial Calculation and Explainability Standard](FINANCIAL_CALCULATION_STANDARD.md)
   and its [inventory](roadmap/CALCULATION_INVENTORY.md) govern every calculation.
-- **Work:** roadmap priority 3 on `feat/compact-client-proposal` (draft PR): the `executive-v4` meeting proposal, "How
+- **Work:** roadmap priority 3 on `feat/compact-client-proposal`, draft [#214](https://github.com/tylerbarnard23-PM/stratovell/pull/214): the `executive-v4` meeting proposal, "How
   calculated" explanations and the concurrent-PDF (`spawn ETXTBSY`) fix. Design, impact note, validation plan and
-  results: [COMPACT_CLIENT_PROPOSAL.md](roadmap/COMPACT_CLIENT_PROPOSAL.md). Not merged or deployed.
+  results: [COMPACT_CLIENT_PROPOSAL.md](roadmap/COMPACT_CLIENT_PROPOSAL.md). Meeting proposal 5 pages for the typical and
+  complex fictional households; checks and the PostgreSQL suites pass. Not merged or deployed.
 - **Contracts:** `STORE_VERSION` 13; `clientProposal` gains `executive-v4` and PDF jobs an optional `layout`; no
   migration, infrastructure, connector, plugin or call-budget change (`MAX_CONNECTOR_CALLS` 30).
-- **Outstanding:** Codex review; genuine claude.ai production acceptance (never simulated). Priority 4 not started.
+- **Outstanding:** independent Codex review of #214 (financial logic and test expectations); genuine claude.ai production acceptance (never simulated). Priority 4 not started.
 
 ## 29 December 2026: acceptance corrections (released as #212)
 
