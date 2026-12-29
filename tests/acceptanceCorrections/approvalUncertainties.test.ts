@@ -149,4 +149,24 @@ describe("finding 4: the uncertainties an approval carries", () => {
     const text = textOfKind(uncertainties(), "assumption");
     expect(text).toContain("The withdrawal is funded only once the approved trades are placed: recorded eligible cash today is $25,000, below the $100,000 reserve.");
   });
+
+  // Independent review of bdb9512: a reserve that covers only part of the withdrawal is named as the reserve, and the
+  // rest of the withdrawal stays an open point before approval, with or without a funding note.
+  it("a reserve covering only part of the withdrawal: the reserve, not the withdrawal, waits on the trades; the rest stays open", () => {
+    trimmedStock();
+    const s = store(m);
+    s.setDiscoveryAnswer("liquidity", { need: "planned", amount: 100_000, currency: "USD", timing: "within_1_year" });
+    s.recordDiscoveryReview();
+    s.setAccountFunding(ACC, { cashHoldingId: CASH, reserve: 0, reserveCurrency: "USD" });
+    store(m).confirmLiquidityReserve({ accountId: ACC, reserve: 50_000 });
+    let text = textOfKind(uncertainties(), "assumption");
+    expect(text).not.toMatch(/withdrawal is (fully )?funded/i);
+    expect(text).toContain("The $50,000 reserve is funded only once the approved trades are placed: recorded eligible cash today is $25,000, below that reserve.");
+    expect(text).toContain("The other $50,000 of the $100,000 withdrawal has no recorded funding.");
+    store(m).confirmLiquidityReserve({ accountId: ACC, reserve: 50_000, assumptions: "The rest comes from the client's fictional bank savings." });
+    text = textOfKind(uncertainties(), "assumption");
+    expect(text).not.toMatch(/withdrawal is (fully )?funded/i);
+    expect(text).toContain("The other $50,000 of the $100,000 withdrawal relies on your funding note, not on recorded cash.");
+    expect(text).not.toContain("has no recorded funding");
+  });
 });

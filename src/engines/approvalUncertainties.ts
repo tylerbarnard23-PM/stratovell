@@ -1,4 +1,4 @@
-import type { Account, ClientProfile, Recommendation, WorkingDraft } from "@/domain/types";
+import type { Account, ClientProfile, CurrencyCode, Recommendation, WorkingDraft } from "@/domain/types";
 import type { SecurityClassification } from "@/domain/classification";
 import { deskActions, evaluateDesk, EXPLICIT_SALE, scopeAccountIds } from "./allocationDesk";
 import { SWAPS } from "./actionTaxFacts";
@@ -135,15 +135,26 @@ export function approvalUncertainties(input: {
   if (input.client) {
     const plan = liquidityPlan({ client: input.client, accounts, holdings, draft, others: input.others, fxRates: fx.rates, desk });
     const f = plan.status === "planned" ? plan.funding : null;
-    if (f && (f.state === "funded" || f.state === "partial") && f.basis !== "recorded" && f.reserve > 0) {
-      const cur = f.state === "funded" ? f.currency : f.reserveCurrency;
+    const recordedText = (r: number | null, cur: CurrencyCode) => (r == null ? "not known" : money(r, cur));
+    if (f && f.state === "funded" && f.basis !== "recorded" && f.reserve > 0)
       out.push({
         kind: "assumption",
-        text: `The withdrawal is funded only once the approved trades are placed: recorded eligible cash today is ${f.recorded == null ? "not known" : money(f.recorded, cur)}, below the ${money(f.reserve, cur)} reserve.`,
+        text: `The withdrawal is funded only once the approved trades are placed: recorded eligible cash today is ${recordedText(f.recorded, f.currency)}, below the ${money(f.reserve, f.currency)} reserve.`,
         href: LIQUIDITY_HREF,
       });
+    // Independent review of bdb9512: a reserve covering only part of the withdrawal. The trades fund the reserve, not the
+    // withdrawal, and the rest of the withdrawal is an open point of its own.
+    if (f && f.state === "partial" && plan.status === "planned") {
+      if (f.basis !== "recorded" && f.reserve > 0)
+        out.push({
+          kind: "assumption",
+          text: `The ${money(f.reserve, f.reserveCurrency)} reserve is funded only once the approved trades are placed: recorded eligible cash today is ${recordedText(f.recorded, f.reserveCurrency)}, below that reserve.`,
+          href: LIQUIDITY_HREF,
+        });
+      const w = plan.withdrawal;
+      const of = `${f.reserve > 0 ? "The other " : "The "}${money(f.uncovered, f.currency)} of the ${money(f.currency === w.currency ? w.amount : w.reporting, f.currency)} withdrawal`;
+      out.push({ kind: "assumption", text: f.noted ? `${of} relies on your funding note, not on recorded cash.` : `${of} has no recorded funding.`, href: LIQUIDITY_HREF });
     }
-    if (f && f.state === "partial" && f.noted) out.push({ kind: "assumption", text: `Part of the withdrawal relies on your funding note, not on recorded cash.`, href: LIQUIDITY_HREF });
   }
 
   // 6. Implementation dependencies: purchases in an account that its current cash can't pay for without its own sales.

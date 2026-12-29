@@ -314,6 +314,30 @@ function cashBasisText(f: { basis: FundingBasis; recorded: number | null; after:
     ? `With the draft's unapproved actions simulated it would be ${money(f.after, currency)}${recorded}; the withdrawal is funded only once those actions are approved and their trades placed.`
     : `After the approved actions the reserve's cash is ${money(f.after, currency)}${recorded}, funded once those trades are placed.`;
 }
+/**
+ * Independent review of bdb9512: a reserve that covers only part of the withdrawal. What the actions fund is the
+ * reserve, never the withdrawal, and the rest of the withdrawal is stated again with it: outstanding, or resting on the
+ * advisor's funding note.
+ */
+function partialBasisText(f: Extract<LiquidityFunding, { state: "partial" }>, total: string): string {
+  const recorded = f.recorded == null ? "" : ` (recorded today: ${money(f.recorded, f.reserveCurrency)})`;
+  const reserve = money(f.reserve, f.reserveCurrency);
+  const rest = `the other ${money(f.uncovered, f.currency)} of the ${total} withdrawal ${f.noted ? "relies on your funding note" : "has no recorded funding"}`;
+  return f.basis === "simulated"
+    ? `With the draft's unapproved actions simulated, the reserve's cash would be ${money(f.after, f.reserveCurrency)}${recorded}; the ${reserve} reserve is funded only once those actions are approved and their trades placed, and ${rest}.`
+    : `After the approved actions the reserve's cash is ${money(f.after, f.reserveCurrency)}${recorded}: the ${reserve} reserve is funded once those trades are placed, and ${rest}.`;
+}
+/** The recorded eligible cash beside a reserve the actions raise: its amount today, or that it isn't known (never $0). */
+const recordedToday = (recorded: number | null, currency: CurrencyCode) => (recorded == null ? "recorded cash not known" : `${money(recorded, currency)} recorded today`);
+/** Before you approve: what a reserve raised by actions rests on, the approved trades still to be placed or the simulated draft. */
+function reserveBasisNote(f: Extract<LiquidityFunding, { state: "partial" }>): string {
+  if (f.reserve <= 0 || f.basis === "recorded") return "";
+  const reserve = money(f.reserve, f.reserveCurrency);
+  const today = recordedToday(f.recorded, f.reserveCurrency);
+  return f.basis === "approved"
+    ? ` The ${reserve} reserve is funded only once the approved trades are placed (${today}).`
+    : ` The ${reserve} reserve is held only in the simulated draft (${today}) and is funded once the draft's actions are approved and their trades placed.`;
+}
 
 export function liquidityMessage(p: LiquidityPlan): string {
   if (p.status === "none") {
@@ -362,7 +386,7 @@ export function liquidityMessage(p: LiquidityPlan): string {
     else {
       const rest = `the ${f.reserve > 0 ? "other " : ""}${money(f.uncovered, f.currency)} ${f.noted ? "relies on your funding note" : "has no recorded funding"}.`;
       parts.push(f.reserve > 0 ? `${partlyFunded(f)}: the ${money(f.reserve, f.reserveCurrency)} reserve in ${f.accountName} covers part of the withdrawal; ${rest}` : `No reserve is kept for it in the proposal's accounts; ${rest}`);
-      if (f.reserve > 0 && f.basis !== "recorded") parts.push(cashBasisText(f, f.reserveCurrency));
+      if (f.reserve > 0 && f.basis !== "recorded") parts.push(partialBasisText(f, money(f.currency === w.currency ? w.amount : w.reporting, f.currency)));
     }
     const s = p.split;
     if (s) parts.push(`${s.accountName}'s ${money(s.total, s.currency)} reserve is ${money(s.withdrawal, s.currency)} for the withdrawal and ${money(s.own, s.currency)} of its own.`);
@@ -509,8 +533,8 @@ export function liquidityReview(plan: LiquidityPlan, desk: Pick<DeskResult, "res
             f.basis === "recorded"
               ? "The withdrawal is fully funded by that reserve."
               : f.basis === "approved"
-                ? `The withdrawal is funded in the approved proposal once its trades are placed (${money(f.recorded ?? 0, f.currency)} recorded today).`
-                : `Not funded yet: the reserve is held only in the simulated draft (${money(f.recorded ?? 0, f.currency)} recorded today). It is funded once the draft's actions are approved and their trades placed.`,
+                ? `The withdrawal is funded in the approved proposal once its trades are placed (${recordedToday(f.recorded, f.currency)}).`
+                : `Not funded yet: the reserve is held only in the simulated draft (${recordedToday(f.recorded, f.currency)}). It is funded once the draft's actions are approved and their trades placed.`,
           href: LIQUIDITY_HREF,
         });
       else if (f.state === "unchecked") {
@@ -525,9 +549,9 @@ export function liquidityReview(plan: LiquidityPlan, desk: Pick<DeskResult, "res
       } else if (f.state === "partial") {
         const u = money(f.uncovered, f.currency);
         const of = f.reserve > 0 ? `the other ${u} of the ${amount} withdrawal` : `the ${amount} withdrawal`;
-        if (f.noted) lines.push({ tone: "ok", text: `${f.reserve > 0 ? `${partlyFunded(f)}: ` : ""}${f.reserve > 0 ? `the other ${u}` : `The ${amount}`} relies on your funding note.`, href: LIQUIDITY_HREF });
+        if (f.noted) lines.push({ tone: "ok", text: `${f.reserve > 0 ? `${partlyFunded(f)}: ` : ""}${f.reserve > 0 ? `the other ${u}` : `The ${amount}`} relies on your funding note.${reserveBasisNote(f)}`, href: LIQUIDITY_HREF });
         else {
-          const detail = `${f.reserve > 0 ? `${partlyFunded(f)}: the ${money(f.reserve, f.reserveCurrency)} reserve in ${f.accountName} covers part of it, and the other ${u}` : `No reserve is kept for it, and the ${u}`} has no recorded funding. Raise the reserve, or record how the rest is funded.`;
+          const detail = `${f.reserve > 0 ? `${partlyFunded(f)}: the ${money(f.reserve, f.reserveCurrency)} reserve in ${f.accountName} covers part of it, and the other ${u}` : `No reserve is kept for it, and the ${u}`} has no recorded funding.${reserveBasisNote(f)} Raise the reserve, or record how the rest is funded.`;
           steps.push({ label: `Fund ${of}`, button: "Record the funding", href: LIQUIDITY_HREF, detail });
           lines.push({ tone: "warn", text: detail, href: LIQUIDITY_HREF });
         }
