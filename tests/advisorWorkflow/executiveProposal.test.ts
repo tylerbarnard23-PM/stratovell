@@ -623,7 +623,7 @@ describe("Codex on c11c514: a draft's executive figures use the reviewed alterna
     expect(documentDraftInputs(store(m) as never).scopeAccountIds).toEqual([OKAFOR_ACC]);
     const fs = await import("node:fs");
     expect(fs.readFileSync("src/app/proposal-pdf/[id]/page.tsx", "utf8")).toMatch(/draftScopeAccountIds=\{draftScopeAccountIds\}/);
-    expect(fs.readFileSync("src/app/api/proposals/[id]/generate-pdf/route.ts", "utf8")).toMatch(/withdrawalReserve, draftScopeAccountIds \}/);
+    expect(fs.readFileSync("src/app/api/proposals/[id]/generate-pdf/route.ts", "utf8")).toMatch(/withdrawalReserve, draftScopeAccountIds(, layout)? \}/);
   });
 
   // C10 (release corrections, item 1): one investment scope throughout. A draft's supporting pages use the reviewed

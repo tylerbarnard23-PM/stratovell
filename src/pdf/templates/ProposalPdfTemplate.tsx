@@ -1452,7 +1452,10 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
               <li>{`${valuedText(basis)}${desk ? " in the investment scope" : ""}; ${costBasisText(basis)}.`}</li>
               <li>
                 {fxSources
-                  ? `Exchange rates used: ${fxSources}.`
+                  ? // No holdings appendix here, so each rate in use is named with its date and any caution.
+                    `Exchange rates used: ${fxSources}: ${fxStatus.inUse
+                      .map((l) => `${l.base} to ${l.quote} at ${l.rate}, dated ${formatCalendarDate(l.asOf)}${l.stale ? ` (${l.ageDays} days old)` : ""}${l.unverified ? " (not provider-verified)" : ""}`)
+                      .join("; ")}.`
                   : noConversion
                     ? `Every value is in ${reportingCurrency}, so no currency conversion was needed.`
                     : "No usable exchange rate is stored for a conversion needed; the holdings affected are not valued."}
