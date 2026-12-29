@@ -49,7 +49,8 @@ export interface ScenarioColumn {
   active: boolean;
   scopeKey: string;
   after: ScenarioFigures;
-  model: { hasModel: boolean; kind: ModelKind; targetSum: number; offModel: number | null; offModelUnavailable: string | null };
+  /** Distance from this scenario's own targets, after its actions and (`currentOffModel`) before them. */
+  model: { hasModel: boolean; kind: ModelKind; targetSum: number; offModel: number | null; offModelUnavailable: string | null; currentOffModel: number | null };
   approval: {
     members: number;
     approved: number;
@@ -109,6 +110,9 @@ export interface ScenarioComparison {
 const pct = (part: number, total: number) => (total > 0 ? (part / total) * 100 : null);
 const list = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 const quoted = (names: string[]) => list(names.map((n) => `“${n}”`));
+/** A scope's accounts in a sentence: named up to three, counted beyond (the page lists them on request). */
+const accountsPhrase = (g: { accountNames: string[]; chosen: boolean }) =>
+  g.accountNames.length <= 3 ? list(g.accountNames) : g.chosen ? `${g.accountNames.length} chosen accounts` : `all ${g.accountNames.length} accounts`;
 
 function figuresOf(input: {
   desk: DeskResult;
@@ -243,7 +247,7 @@ export function compareScenarios(input: {
       active: i === 0,
       scopeKey: keyOf(d),
       after,
-      model: { hasModel: km.hasModel, kind: km.model.kind, targetSum: km.model.targetSum, offModel: km.move.offModel, offModelUnavailable: km.move.offModelUnavailable },
+      model: { hasModel: km.hasModel, kind: km.model.kind, targetSum: km.model.targetSum, offModel: km.move.offModel, offModelUnavailable: km.move.offModelUnavailable, currentOffModel: km.keep.offModel },
       approval: {
         members: memberRecs.length,
         approved: memberRecs.filter((r) => r.approvedByAdvisor).length,
@@ -278,14 +282,14 @@ export function compareScenarios(input: {
   const scopesDiffer = groups.length > 1;
   if (scopesDiffer)
     notes.push(
-      `These scenarios cover different accounts: ${groups.map((g) => `${quoted(g.scenarioIds.map((id) => nameOf.get(id)!))} ${g.scenarioIds.length === 1 ? "covers" : "cover"} ${list(g.accountNames)}`).join("; ")}. Each is compared with the current portfolio of its own accounts; values and weights from different account scopes aren't compared with each other.`
+      `These scenarios cover different accounts: ${groups.map((g) => `${quoted(g.scenarioIds.map((id) => nameOf.get(id)!))} ${g.scenarioIds.length === 1 ? "covers" : "cover"} ${accountsPhrase(g)}`).join("; ")}. Each is compared with the current portfolio of its own accounts; values and weights from different account scopes aren't compared with each other.`
     );
   for (const g of groups) {
     if (!g.chosen) notes.push(`${quoted(g.scenarioIds.map((id) => nameOf.get(id)!))} ${g.scenarioIds.length === 1 ? "has" : "have"} no chosen account scope, so every non-liability account is in the weights.`);
     const missing = g.current.unvalued.map((u) => u.name);
     if (missing.length)
       notes.push(
-        `${list(missing)} ${missing.length === 1 ? "has" : "have"} no value in ${reportingCurrency}, so the weights for ${list(g.accountNames)} cover only the valued holdings, and the largest holding, its share and the distance to target are withheld.`
+        `${list(missing)} ${missing.length === 1 ? "has" : "have"} no value in ${reportingCurrency}, so the weights for ${accountsPhrase(g)} cover only the valued holdings, and the largest holding, its share and the distance to target are withheld.`
       );
   }
   const changed = scenarios.filter((s) => s.inputs.changedSinceRecorded).map((s) => s.name);

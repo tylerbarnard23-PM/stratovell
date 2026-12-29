@@ -16,6 +16,7 @@ describe("legacy routes", () => {
       "/copilot": "/engagement/proposal",
       "/recommendations": "/engagement/proposal?step=review",
       "/allocation-desk": "/engagement/proposal/allocation",
+      "/scenario-comparison": "/engagement/proposal/compare",
       "/review": "/engagement/deliver/review",
       "/pdf-preview": "/engagement/deliver/documents",
       "/proposal-builder": "/engagement/deliver/contents",

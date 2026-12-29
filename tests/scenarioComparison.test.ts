@@ -6,6 +6,10 @@ import type { Account, Holding, Recommendation } from "@/domain/types";
 // differing scopes, missing values, reserve shortfalls and left-out units stated, and nothing approved by comparing or
 // choosing. Fictional household only.
 
+vi.mock("zustand", async (orig) => ({ ...(await orig<typeof import("zustand")>()), create: (await import("./support/liveStore")).liveCreate }));
+const pushed = vi.hoisted(() => [] as string[]);
+vi.mock("next/navigation", async (orig) => ({ ...(await orig<typeof import("next/navigation")>()), useSearchParams: () => new URLSearchParams(""), usePathname: () => "/engagement/proposal/compare", useRouter: () => ({ replace() {}, push: (u: string) => void pushed.push(u), prefetch() {} }) }));
+
 const storage = vi.hoisted(() => {
   const data = new Map<string, string>();
   const s = {
@@ -18,7 +22,7 @@ const storage = vi.hoisted(() => {
       return data.size;
     },
   };
-  (globalThis as { window?: unknown }).window = { localStorage: s };
+  (globalThis as { window?: unknown }).window = { localStorage: s, location: { search: "", href: "http://localhost/", pathname: "/", hash: "" }, history: { pushState() {}, replaceState() {} } };
   return s;
 });
 
@@ -362,5 +366,59 @@ describe("scenario management through the store", () => {
     expect(await m.useAtlasStore.getState().restoreWorkspace(restored)).toEqual({ ok: true });
     expect(shape(m)).toEqual(drafts);
     expect(figures(m)).toEqual(before);
+  });
+});
+
+describe("the Compare scenarios page", () => {
+  async function render(m: M) {
+    const React = await import("react");
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const Page = (await import("@/app/scenario-comparison/page")).default;
+    m.useAtlasStore.setState({ hasHydrated: true });
+    return renderToStaticMarkup(React.createElement(Page));
+  }
+  const cell = (html: string, row: string, col: string) => {
+    const tr = html.split(`data-testid="${row}"`)[1]?.split("</tr>")[0] ?? "";
+    return (tr.split(`data-col="${col}"`)[1] ?? "").split("</td>")[0];
+  };
+
+  it("lays the current portfolio and three named scenarios side by side, from the engine's figures", async () => {
+    const m = await load();
+    threeScenarios(m);
+    const html = await render(m);
+    const c = compare(m);
+    const ids = Object.fromEntries(c.scenarios.map((s) => [s.name, s.id]));
+    expect(html.match(/data-testid="scenario-card-/g)).toHaveLength(3);
+    expect(html.match(/data-testid="scenario-group"/g)).toHaveLength(1);
+    // Columns: Current portfolio, then the scenarios, the active one first.
+    const heads = [...html.split("<thead>")[1].split("</thead>")[0].matchAll(/text-\[14px\] font-semibold text-ink-900">([^<]+)</g)].map((x) => x[1]);
+    expect(heads).toEqual(["Current portfolio", "Liquidity", "Keep current", "Reallocation"]);
+    expect(cell(html, "sc-row-total", "current")).toContain("$145,000.00");
+    expect(cell(html, "sc-row-class-equity", ids.Reallocation)).toMatch(/51\.7%[\s\S]*target 50\.0%, \+1\.7 pts/);
+    expect(cell(html, "sc-row-sold", ids.Liquidity)).toContain("$15,000.00");
+    expect(cell(html, "sc-row-netcash", ids.Liquidity)).toContain("+$15,000.00");
+    expect(cell(html, "sc-row-tax-gaps", ids.Reallocation)).toContain("Equity ETF A&#x27;s cost basis isn&#x27;t recorded");
+    expect(cell(html, "sc-row-funding", ids["Keep current"])).toContain("Nothing to fund");
+    expect(html).toContain('data-testid="scenario-shared"');
+    expect(html).toMatch(/Linden Brokerage funds purchases from Brokerage cash and keeps \$5,000\.00 in reserve/);
+    // No fee data is recorded for this household: costs and income aren't compared, and no figure is invented.
+    expect(html).toContain('data-testid="sc-fees-absent"');
+    expect(html).not.toContain('data-testid="sc-row-expense"');
+  });
+
+  it("states the reserve shortfall and the scope difference, and renders nothing approved", async () => {
+    const m = await load();
+    threeScenarios(m);
+    m.useAtlasStore.getState().setAccountFunding("acc_brk", { cashHoldingId: "h_cash", reserve: 15_000, reserveCurrency: "USD" });
+    const before = JSON.stringify(m.useAtlasStore.getState().recommendations);
+    const html = await render(m);
+    const keep = compare(m).scenarios.find((s) => s.name === "Keep current")!.id;
+    expect(cell(html, "sc-row-reserve-acc_brk", keep)).toContain("$5,000.00 short");
+    expect(JSON.stringify(m.useAtlasStore.getState().recommendations)).toBe(before);
+    m.useAtlasStore.getState().setDraftScope(["acc_brk"]);
+    const split = await render(m);
+    expect(split.match(/data-testid="scenario-group"/g)).toHaveLength(2);
+    expect(split).toContain('data-testid="scenario-comparability"');
+    expect(split).toMatch(/These scenarios cover different accounts/);
   });
 });

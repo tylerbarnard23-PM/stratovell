@@ -7,7 +7,7 @@ import { formatCurrency } from "@/utils/formatting";
 export const pct = (n: number | null) => (n == null ? "N/A" : n < 0 ? `−${(-n).toFixed(1)}%` : `${n.toFixed(1)}%`);
 export const money = (n: number, cur: string) => (n < 0 ? `−${formatCurrency(-n, cur)}` : formatCurrency(n, cur));
 
-export function offModelText(side: KeepOrMoveSide, kind: ModelKind) {
+export function offModelText(side: Pick<KeepOrMoveSide, "offModel" | "offModelUnavailable">, kind: ModelKind) {
   if (kind === "partial") return "not shown for a partial model";
   if (kind === "over") return "not shown: the targets total more than 100%";
   if (side.offModelUnavailable) return side.offModelUnavailable;

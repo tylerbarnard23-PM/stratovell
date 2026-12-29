@@ -38,6 +38,7 @@ import { ModelsAndSleeves } from "@/components/desk/ModelsAndSleeves";
 import { ApprovedList } from "@/components/desk/ApprovedList";
 import { scopeLabel } from "@/copilot/request";
 import { Pencil } from "lucide-react";
+import { sectionHref } from "@/lib/legacyRoutes";
 import { cn } from "@/utils/cn";
 import { formatCalendarDate, formatCurrency, formatTimestampDate, safeId } from "@/utils/formatting";
 
@@ -419,42 +420,17 @@ function Desk() {
       <SectionDivider>Your approved list</SectionDivider>
       <ApprovedList />
 
-      <SectionDivider>Compare alternatives</SectionDivider>
+      <SectionDivider>Compare scenarios</SectionDivider>
       <Card>
-        <CardBody className="p-0! overflow-x-auto">
-          <table className="w-full text-[13px]">
-            <thead>
-              <tr className="text-ink-500 text-left">
-                <th className="px-4 py-2 font-medium">Alternative</th>
-                {d.rows.map((r) => <th key={r.assetClass} className="px-3 py-2 font-medium text-right">{r.label}</th>)}
-                <th className="px-3 py-2 font-medium text-right">Reserve headroom</th>
-                <th className="px-4 py-2 font-medium">Issues</th>
-              </tr>
-            </thead>
-            <tbody>
-              {compared.map(({ draft: alt, result }) => (
-                <tr key={alt.id} className="border-t border-ink-100">
-                  <td className="px-4 py-2 text-ink-900">{alt.name}{alt.id === draft.id ? " (active)" : ""}</td>
-                  {d.rows.map((r) => {
-                    const row = result.rows.find((x) => x.assetClass === r.assetClass);
-                    return <td key={r.assetClass} className="px-3 py-2 text-right tabular">{row ? `${money(row.proposed)} · ${pctText(row.proposedPct)}` : "—"}</td>;
-                  })}
-                  <td className="px-3 py-2 text-right tabular">
-                    {result.reserves.length === 0 ? "No reserve set" : result.reserves.map((r) => (r.headroom == null ? "Unknown" : formatCurrency(r.headroom, r.currency ?? reportingCurrency))).join(" · ")}
-                  </td>
-                  <td className="px-4 py-2 text-2xs">
-                    {[
-                      result.blocked.length > 0 ? `${result.blocked.length} left out whole` : "",
-                      result.shortfalls.length > 0 ? `${result.shortfalls.length} shortfall${result.shortfalls.length === 1 ? "" : "s"}` : "",
-                      result.unresolved.length > 0 ? `${result.unresolved.length} unresolved` : "",
-                      result.reserves.some((r) => r.breached) ? "reserve breached" : "",
-                    ].filter(Boolean).join("; ") || "None"}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <p className="px-4 py-3 text-2xs text-ink-500 border-t border-ink-100">Each alternative is evaluated with the same engine as the PDF, using only its own actions. Approval and PDF prose are set on the Proposal screen; approve one alternative&apos;s actions for the final PDF.</p>
+        <CardBody className="flex flex-wrap items-center justify-between gap-3 text-[13px]" data-testid="desk-compare-link">
+          <p className="max-w-3xl text-ink-700">
+            {alternatives.length === 0
+              ? "This is the only scenario. Duplicate it, or start one from current holdings on the comparison page, to weigh another approach."
+              : `${alternatives.length + 1} scenarios. See them beside the current portfolio: allocation and targets, cash and reserves, concentration, funding, tax and what remains uncertain.`}
+          </p>
+          <Link href={sectionHref("proposal", "compare")} className="font-medium text-navy-700 hover:underline">
+            Compare scenarios
+          </Link>
         </CardBody>
       </Card>
 

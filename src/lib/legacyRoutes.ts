@@ -31,6 +31,8 @@ export const STAGE_SECTIONS: Record<Stage, { id: string; label: string; legacy: 
   proposal: [
     { id: "", label: "Proposal", legacy: "/copilot" },
     { id: "allocation", label: "Allocation desk", legacy: "/allocation-desk", tab: false },
+    // SCENARIO_COMPARISON.md: the named scenarios side by side, reached from Review and compare and the desk.
+    { id: "compare", label: "Compare scenarios", legacy: "/scenario-comparison", tab: false },
   ],
   deliver: [
     { id: "review", label: "Approve & present", legacy: "/review" },
