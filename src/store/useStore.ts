@@ -458,11 +458,17 @@ export interface AtlasActions {
    * clears the confirmation. The account's own reserve is never touched. Refused for any other state.
    */
   releaseLiquidityReserve: (input: { keep: boolean }) => { ok: true } | { ok: false; reason: string };
-  /** Copies the active draft into a new named alternative with new action IDs and no approvals, and makes it active. */
-  duplicateDraft: (name: string) => void;
+  /**
+   * Copies the active draft into a new named alternative with new action IDs and no approvals, and makes it active.
+   * SCENARIO_COMPARISON.md: `withActions: false` starts it from the current holdings instead, with the same scope,
+   * targets and model but no actions. Nothing is approved, rejected or changed in another alternative either way.
+   */
+  duplicateDraft: (name: string, opts?: { withActions?: boolean }) => void;
   /** Makes another alternative the active (editable) draft. */
   setActiveDraft: (id: string) => void;
   renameActiveDraft: (name: string) => void;
+  /** SCENARIO_COMPARISON.md: renames any alternative, active or not, without switching to it. A blank name is refused. */
+  renameAlternative: (id: string, name: string) => void;
   // D2a. The library is append-only: an edit saves the next revision of the same ID.
   /** Saves a strategy (a new ID) or the next revision of `input.id`. Returns why it can't be saved, or [] when saved. */
   saveStrategy: (input: Omit<StrategyRevision, "id" | "revision" | "createdAt"> & { id?: string }) => string[];
@@ -1346,10 +1352,10 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
         });
         return { ok: true };
       },
-      duplicateDraft: (name) =>
+      duplicateDraft: (name, opts) =>
         set((s) => {
           const now = new Date().toISOString();
-          const source = deskActions(s.recommendations, s.workingDraft, "draft");
+          const source = opts?.withActions === false ? [] : deskActions(s.recommendations, s.workingDraft, "draft");
           // New action and group IDs; the proposed investment keeps its identity.
           const groupIds = new Map<string, string>();
           // #119: a copy of an allocation action is still one (records saved before the marker gain it here).
@@ -1387,6 +1393,15 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
           return { workingDraft: target, alternatives: [...s.alternatives.filter((d) => d.id !== id), s.workingDraft] };
         }),
       renameActiveDraft: (name) => set((s) => (name.trim() ? { workingDraft: { ...s.workingDraft, name: name.trim(), updatedAt: new Date().toISOString() } } : {})),
+      renameAlternative: (id, name) =>
+        set((s) => {
+          const next = name.trim();
+          if (!next) return {};
+          const at = new Date().toISOString();
+          if (s.workingDraft.id === id) return { workingDraft: { ...s.workingDraft, name: next, updatedAt: at } };
+          if (!s.alternatives.some((d) => d.id === id)) return {};
+          return { alternatives: s.alternatives.map((d) => (d.id === id ? { ...d, name: next, updatedAt: at } : d)) };
+        }),
       saveStrategy: (input) => {
         const s = get();
         if (input.id && !s.strategies.some((x) => x.id === input.id)) return [`Strategy ${input.id} isn't in the library.`];

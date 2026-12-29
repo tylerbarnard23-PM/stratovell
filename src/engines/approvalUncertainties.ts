@@ -1,6 +1,6 @@
-import type { Account, ClientProfile, CurrencyCode, Recommendation, WorkingDraft } from "@/domain/types";
+import type { Account, ClientProfile, CurrencyCode, Holding, Recommendation, WorkingDraft } from "@/domain/types";
 import type { SecurityClassification } from "@/domain/classification";
-import { deskActions, evaluateDesk, EXPLICIT_SALE, scopeAccountIds } from "./allocationDesk";
+import { deskActions, evaluateDesk, EXPLICIT_SALE, scopeAccountIds, type DeskResult } from "./allocationDesk";
 import { SWAPS } from "./actionTaxFacts";
 import { TARGET_ALIGNMENT_TOLERANCE_PTS } from "./allocationProposal";
 import { isStaleValue, staleRateLeg, MARKET_STALE_DAYS, PRIVATE_STALE_DAYS } from "./dataTasks";
@@ -37,6 +37,40 @@ const EPSILON = 0.005;
 const pct1 = (n: number) => `${n.toFixed(1)}%`;
 const list = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 
+/**
+ * The holdings an evaluation sells and the tax facts their gain or loss turns on, as actionTaxFacts reads them. A
+ * holding counts as sold when its value falls, and also when an action sells a lot without the value falling: a
+ * same-exposure swap (as actionTaxFacts treats it), or an explicit sale offset by a purchase of the same holding (Codex
+ * review of 88554c0). `applied` is the actions the evaluation applies, less any unit it left out. A sale in a
+ * tax-deferred or tax-exempt account needs no cost basis. Used by the approval uncertainties and the scenario comparison.
+ */
+export function saleTaxFacts(input: { desk: Pick<DeskResult, "positions">; holdings: readonly Holding[]; accounts: readonly Account[]; applied: readonly Recommendation[] }): {
+  sold: string[];
+  basisMissing: string[];
+  treatmentMissing: string[];
+} {
+  const { desk, accounts, applied } = input;
+  const byId = new Map(input.holdings.map((h) => [h.id, h] as const));
+  const soldByAction = new Set(applied.filter((r) => r.relatedHoldingId && (SWAPS.has(r.type) || (r.proposedValue == null && EXPLICIT_SALE.has(r.type)))).map((r) => r.relatedHoldingId!));
+  const sold = desk.positions.filter((p) => !p.synthetic && p.current != null && p.proposed != null && (p.proposed < p.current - EPSILON || soldByAction.has(p.id)));
+  const names: string[] = [];
+  const basisMissing: string[] = [];
+  const treatmentMissing = new Map<string, string>();
+  for (const p of sold) {
+    const h = byId.get(p.id);
+    if (!h || !hasCostBasisQuestion(h)) continue;
+    const account = accounts.find((a) => a.id === h.accountId);
+    if (!account) continue;
+    names.push(h.assetName);
+    const treatment = taxTreatmentStatus(account);
+    if (treatment.status !== "recorded") treatmentMissing.set(account.id, `${account.name}'s tax treatment ${treatment.status === "unknown" ? "is recorded as Unknown" : "isn't recorded"}`);
+    const sheltered = treatment.status === "recorded" && (treatment.value === "tax_deferred" || treatment.value === "tax_exempt");
+    const basis = costBasisStatus(h);
+    if (!sheltered && basis.status !== "recorded") basisMissing.push(`${h.assetName}'s cost basis ${basis.status === "unknown" ? "is recorded as Unknown" : "isn't recorded"}`);
+  }
+  return { sold: names, basisMissing, treatmentMissing: [...treatmentMissing.values()] };
+}
+
 export function approvalUncertainties(input: {
   holdings: NormalizedHolding[];
   accounts: Account[];
@@ -60,27 +94,10 @@ export function approvalUncertainties(input: {
   const blockedIds = new Set(desk.blocked.flatMap((b) => b.recommendationIds));
   const applied = deskActions(recommendations, draft, "approved").filter((r) => !blockedIds.has(r.id));
 
-  // 1. Tax: each holding the actions sell, with the facts its gain or loss and tax turn on (as actionTaxFacts reads them).
-  // A holding counts as sold when its value falls, and also when an action sells a lot without the value falling: a
-  // same-exposure swap (as actionTaxFacts treats it), or an explicit sale offset by a purchase of the same holding.
-  // Codex review of 88554c0.
-  const soldByAction = new Set(applied.filter((r) => r.relatedHoldingId && (SWAPS.has(r.type) || (r.proposedValue == null && EXPLICIT_SALE.has(r.type)))).map((r) => r.relatedHoldingId!));
-  const sold = desk.positions.filter((p) => !p.synthetic && p.current != null && p.proposed != null && (p.proposed < p.current - EPSILON || soldByAction.has(p.id)));
-  const basisMissing: string[] = [];
-  const treatmentMissing = new Map<string, string>();
-  for (const p of sold) {
-    const h = byId.get(p.id);
-    if (!h || !hasCostBasisQuestion(h)) continue;
-    const account = accounts.find((a) => a.id === h.accountId);
-    if (!account) continue;
-    const treatment = taxTreatmentStatus(account);
-    if (treatment.status !== "recorded") treatmentMissing.set(account.id, `${account.name}'s tax treatment ${treatment.status === "unknown" ? "is recorded as Unknown" : "isn't recorded"}`);
-    const sheltered = treatment.status === "recorded" && (treatment.value === "tax_deferred" || treatment.value === "tax_exempt");
-    const basis = costBasisStatus(h);
-    if (!sheltered && basis.status !== "recorded") basisMissing.push(`${h.assetName}'s cost basis ${basis.status === "unknown" ? "is recorded as Unknown" : "isn't recorded"}`);
-  }
-  if (basisMissing.length || treatmentMissing.size)
-    out.push({ kind: "tax", text: `Tax: ${list([...basisMissing, ...treatmentMissing.values()])}, so the gain or loss and its tax aren't known for the sales in this proposal.`, href: HOLDINGS_HREF });
+  // 1. Tax: each holding the actions sell, with the facts its gain or loss and tax turn on (saleTaxFacts).
+  const tax = saleTaxFacts({ desk, holdings, accounts, applied });
+  if (tax.basisMissing.length || tax.treatmentMissing.length)
+    out.push({ kind: "tax", text: `Tax: ${list([...tax.basisMissing, ...tax.treatmentMissing])}, so the gain or loss and its tax aren't known for the sales in this proposal.`, href: HOLDINGS_HREF });
 
   // 2. Remaining concentration: a single holding (not cash, not a fund) at or above the review level afterwards. A new
   // investment the proposal buys is a proposed-only position, read with the advisor's reviewed classification where

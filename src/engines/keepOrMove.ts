@@ -75,7 +75,7 @@ export interface KeepOrMove {
 export const modelKind = (targetSum: number): ModelKind => (targetSum > 100.05 ? "over" : targetSum < 99.95 ? "partial" : "complete");
 
 /** Why a reserve can't be checked, from the evaluator's own status; null when its eligible cash is measured. */
-function reserveUnverifiedReason(r: ReserveStatus): string | null {
+export function reserveUnverifiedReason(r: ReserveStatus): string | null {
   if (r.problem === "removed") return "its designated eligible cash was removed";
   if (r.problem === "not_cash") return "its designated eligible cash is no longer a cash line in this account";
   if (r.problem === "reserve_currency")
