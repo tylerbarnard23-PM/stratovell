@@ -199,6 +199,37 @@ download and both write the same files.
    returns an error, the browser records the job as failed, the version is not issued and its snapshot is unchanged.
 4. Repeat the burst against the preview with the fix. Any concern left unresolved is reported before merge.
 
+**Reproduced (29 December 2026, cloud container, fictional data).**
+
+- Library alone, real v148 pack, fresh temporary directory: a second `executablePath` call made while the first was
+  extracting returned `/tmp/chromium` at 2.0 s and its launch failed with `spawn ETXTBSY`; the first launched
+  Chromium 148 at 3.5 s. Three fully simultaneous calls: two `ETXTBSY`, one success.
+- The real route, unchanged code (`next dev` with `VERCEL=1`, so the serverless path with the real library and the
+  real pack from GitHub), cold instance, four simultaneous requests for one fictional approved version (two client
+  proposals, two advisor records): three returned HTTP 500 `Browser launch failed: spawn ETXTBSY`, one returned the PDF.
+  This is the production message exactly.
+- The Vercel preview of the docs-only commit is behind deployment protection and this session has no Vercel access
+  link, so the burst there was not run; protection was not weakened. The container run exercises the same code path.
+
+**Fixed** in `src/pdf/browserLaunch.ts`: one Chromium preparation per instance is shared by every request that arrives
+while it runs (`shareInFlight`). A failed preparation is reported to each waiting request as
+`Browser launch failed: Chromium could not be prepared: <cause>`, the partial file is removed and nothing is
+remembered, so the next request extracts again. `puppeteer-core` and the library load once per instance. No retries,
+no new infrastructure and no change to the pack, its version or the function configuration.
+
+**After the fix**, the same cold-instance burst with six simultaneous requests (three client proposals, three advisor
+records): all six returned their PDF with the matching `X-Document-Type`, from one extraction.
+
+**Regression coverage**: `tests/browserLaunch.test.ts` (shared preparation, failure reaches every waiter, clean-up
+once, not remembered) and `tests/pdfConcurrency.test.ts` (the route with a faithful model of the library: simultaneous
+client and advisor-record requests, a request arriving mid-extraction, a failed preparation returning JSON with no
+document type, recovery on the next request, the approved version and its fingerprint unchanged, and the browser
+recording a failure as failed and never as issued). Five of those route tests fail on the unchanged route.
+
+**Remaining concern**: a cold instance still pays one download and extraction (about 4 s here) before its first
+document; requests during that time now wait for it instead of failing. Instances are separate, so each new instance
+downloads once, as before.
+
 ## 6. Results
 
 Recorded after implementation: checks, PDFs with physical page counts and page inspection, the walkthrough, the

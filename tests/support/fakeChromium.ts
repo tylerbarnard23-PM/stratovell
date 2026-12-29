@@ -15,22 +15,28 @@ export const FAKE_PDF = new TextEncoder().encode("%PDF-1.7 fake");
  * worker: a mocked module outlives vi.resetModules(), so every copy of this
  * file reports the same boundary.
  */
-const shared = globalThis as { __fakeChromium?: { launches: number; closed: number; html: string[]; reset(): void } };
+const shared = globalThis as {
+  __fakeChromium?: { launches: number; closed: number; html: string[]; beforeLaunch: null | ((executablePath?: string) => void); reset(): void };
+};
 export const chromium = (shared.__fakeChromium ??= {
   launches: 0,
   closed: 0,
   /** The printable HTML each page was given. */
   html: [] as string[],
+  /** Runs at each launch with the executable asked for; a test can throw here as a real launch would. */
+  beforeLaunch: null as null | ((executablePath?: string) => void),
   reset() {
     this.launches = 0;
     this.closed = 0;
     this.html = [];
+    this.beforeLaunch = null;
   },
 });
 
 export const puppeteerModule = {
   default: {
-    launch: async () => {
+    launch: async (opts?: { executablePath?: string }) => {
+      chromium.beforeLaunch?.(opts?.executablePath);
       chromium.launches++;
       return {
         newPage: async () => ({

@@ -253,52 +253,12 @@ async function renderPdf(props: ProposalPdfTemplateProps, filename: string, id: 
   const bodyMarkup = renderToStaticMarkup(React.createElement(ProposalPdfTemplate, props));
   const html = buildPrintableHtml(props, bodyMarkup);
 
-  // Lazy-load puppeteer-core so the import isn't pulled into edge bundles.
-  const puppeteer = (await import("puppeteer-core")).default;
-
-  // Pick a Chromium binary based on environment:
-  //  - On Vercel / AWS Lambda, use @sparticuz/chromium-min and fetch the
-  //    binary tarball from the matching Sparticuz GitHub release. This keeps
-  //    the function bundle small and avoids the Node 24 + bundled-binary
-  //    extraction issues that produced cold-start 500s.
-  //  - Locally, find the host's installed Chrome via chromiumPath.ts.
-  const isServerless = !!process.env.AWS_LAMBDA_FUNCTION_NAME || !!process.env.VERCEL;
-  let executablePath: string | undefined;
-  let launchArgs: string[];
-  let headlessMode: boolean | "shell" = true;
-  if (isServerless) {
-    const chromium = (await import("@sparticuz/chromium-min")).default;
-    const tarball =
-      process.env.CHROMIUM_TARBALL_URL ??
-      "https://github.com/Sparticuz/chromium/releases/download/v148.0.0/chromium-v148.0.0-pack.x64.tar";
-    executablePath = await chromium.executablePath(tarball);
-    launchArgs = chromium.args;
-    // chromium-min v148 dropped the static `headless` property; "shell" is
-    // the recommended mode for the bundled binary.
-    headlessMode = "shell";
-  } else {
-    const { resolveChromiumExecutable, ChromiumNotFoundError } = await import("@/pdf/chromiumPath");
-    const local = resolveChromiumExecutable();
-    if (!local) {
-      return NextResponse.json({ error: new ChromiumNotFoundError().message }, { status: 500 });
-    }
-    executablePath = local;
-    launchArgs = ["--no-sandbox", "--disable-setuid-sandbox", "--font-render-hinting=none"];
-  }
-  let browser: Awaited<ReturnType<typeof puppeteer.launch>>;
-  try {
-    browser = await puppeteer.launch({
-      args: launchArgs,
-      headless: headlessMode,
-      executablePath,
-    });
-  } catch (err) {
-    console.error("[generate-pdf] puppeteer.launch failed", err);
-    return NextResponse.json(
-      { error: `Browser launch failed: ${(err as Error).message ?? "unknown"}` },
-      { status: 500 }
-    );
-  }
+  // Chromium is prepared and launched by browserLaunch.ts: one preparation is shared by the requests of an instance,
+  // so simultaneous documents never launch a half-extracted browser. A failure is a JSON error, never a document.
+  const { launchPdfBrowser } = await import("@/pdf/browserLaunch");
+  const launched = await launchPdfBrowser();
+  if (!launched.ok) return NextResponse.json({ error: launched.error }, { status: 500 });
+  const browser = launched.browser;
   try {
     const page = await browser.newPage();
     await page.emulateMediaType("print");
