@@ -320,7 +320,7 @@ function GroupTable({ c, group }: { c: ScenarioComparison; group: ScopeGroup }) 
               <Section title="Value">
                 <Row label="Valued scope" cells={(col) => <span className="font-serif text-[17px]">{money(col.figures.total)}</span>} testid="sc-row-total" />
                 {cols.some((col) => col.figures.unvalued.length > 0) && (
-                  <Row label="Without a value" cells={(col) => (col.figures.unvalued.length ? col.figures.unvalued.map((u) => u.name).join(", ") : none)} />
+                  <Row label="Without a value" hint="Not counted in any figure below" testid="sc-row-unvalued" cells={(col) => (col.figures.unvalued.length ? <span className="text-warning-600">{col.figures.unvalued.map((u) => u.name).join(", ")}</span> : none)} />
                 )}
               </Section>
 

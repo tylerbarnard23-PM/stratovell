@@ -406,6 +406,20 @@ describe("the Compare scenarios page", () => {
     expect(html).not.toContain('data-testid="sc-row-expense"');
   });
 
+  it("names a holding without a value and withholds the figures it would change", async () => {
+    const m = await load();
+    threeScenarios(m);
+    m.useAtlasStore.setState({ holdings: [...m.useAtlasStore.getState().holdings, holding({ id: "h_eur", accountId: "acc_ira", assetName: "Euro Bond Fund", assetClass: "fixed_income", nativeMarketValue: 8_000, currency: "EUR" })], fxRates: [] });
+    const html = await render(m);
+    const realloc = compare(m).scenarios.find((s) => s.name === "Reallocation")!.id;
+    for (const col of ["current", realloc]) {
+      expect(cell(html, "sc-row-unvalued", col)).toContain("Euro Bond Fund");
+      expect(cell(html, "sc-row-holding", col)).toContain("Withheld until every holding has a value");
+    }
+    expect(cell(html, "sc-row-offmodel", realloc)).toMatch(/Euro Bond Fund|no value/);
+    expect(html).toMatch(/Euro Bond Fund has no value in USD/);
+  });
+
   it("states the reserve shortfall and the scope difference, and renders nothing approved", async () => {
     const m = await load();
     threeScenarios(m);
