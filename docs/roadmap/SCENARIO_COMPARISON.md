@@ -57,6 +57,22 @@ Not available, so not shown: risk metrics (no validated risk calculation exists)
 | Money semantics | **Affected (display):** values in the reporting currency only. Scopes that differ are never differenced. Unvalued holdings withhold weights and concentration. Reserves stay in their own currency. **Evidence:** tests for differing scopes, a missing valuation, a reserve shortfall and a left-out unit. |
 | Privacy and authority | **N/A:** fictional data only; no new service, key, provider or dependency; the advisor alone approves. |
 
+## Corrections after review of `e9fa8e9` (impact note, written before the code)
+
+ChatGPT's review and Codex's second P2 found four gaps. Each is reproduced by a test that fails on `e9fa8e9` before it is fixed. The comparison stays read only. No shared engine, persisted shape, readiness gate, PDF, connector or backup changes.
+
+1. **Turnover for same-exposure swaps.** `tax_loss_harvest`, `replace_high_fee_fund` and `improve_asset_location` leave the holding's value unchanged in the evaluator, but `actionTaxFacts.SWAPS` treats them as selling the lot, so the tax row listed a sale while bought and sold showed none. Each applied swap now counts its own entered size on both sides: the sale of the lot and the purchase of the replacement. The size is an amount (converted once by the evaluator's `amountsInReporting`) or a percentage of the holding's value at that point. A swap with no amount, or one larger than the holding, has no turnover that can be stated. Bought and sold are then marked incomplete and name the holding; they are never shown as zero trading. Blocked units, cash lines, liabilities, holdings outside the scope and scenario isolation are unchanged.
+2. **Approved funding for the withdrawal.** `liquidityPlan` now gets the approved-only evaluation the Proposal workflow passes (`approved`). It contains only this scenario's approved members, not every approved recommendation. A reserve that this scenario's approved sale funds reads "funded once the approved trades are placed", even with an unrelated unapproved action. A reserve funded only by unapproved actions still reads as simulated, and another scenario's approval never counts. The PR #212 partial-withdrawal wording comes from the same `liquidityMessage` and is unchanged.
+3. **Drift with a missing valuation.** While any holding in the scope has no usable value, each asset class's drift is withheld, as concentration and the distance to target already are. The weights and the cash share say they cover valued holdings only. Targets are still shown.
+4. **Dates, rates and funding per scope.** Each table states the value dates and exchange rates of its own accounts' holdings, not the household's. Rates a scenario's actions add are shown in its column with their dates. Reserve rows cover the table's own accounts. A reserve outside them that is short, or can't be checked, is shown on its own line as outside these accounts; approval still checks it. The shared-controls list says which account rules fall inside each table.
+
+| Area | Impact |
+|---|---|
+| Engine and ordering | **Affected (read only):** `scenarioComparison.ts` only. It reads `amountsInReporting` and `applyWithActionRecord`, and passes `evaluateDesk(view: "approved")` on scenario-filtered recommendations to `liquidityPlan`. **Evidence:** four RED→GREEN tests; existing figures unchanged. |
+| Readiness, approvals, snapshots, fingerprints | **N/A:** no gate or recorded value changes; out-of-scope reserves still count where readiness counts them. |
+| Backups, store, Copilot, PDF | **N/A:** no persisted or shared shape changes. |
+| Money semantics | **Affected (display):** turnover is never understated as zero; drift is never shown over a partial denominator; dates and rates are per scope. |
+
 ## Results (29 December 2026)
 
 - **Built:** the engine (`src/engines/scenarioComparison.ts`), the Compare scenarios page, start-from-current and rename-any-scenario in the store, links from the desk and from Review and compare. No new dependency, schema, migration or infrastructure; `STORE_VERSION` 13; `MAX_CONNECTOR_CALLS` 30.
