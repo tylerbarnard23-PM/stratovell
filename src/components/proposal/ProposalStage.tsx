@@ -358,6 +358,10 @@ function Inner() {
           <Link href={sectionHref("proposal", "allocation")} className="font-medium text-navy-700 hover:underline" data-testid="open-allocation-desk">
             Adjust the allocation
           </Link>
+          {" "}or{" "}
+          <Link href={sectionHref("proposal", "compare")} className="font-medium text-navy-700 hover:underline" data-testid="open-scenario-comparison">
+            compare scenarios
+          </Link>
         </StepHeading>
         <Embedded.Provider value={true}>
           <RecommendationsPage />

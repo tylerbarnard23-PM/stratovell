@@ -1,0 +1,82 @@
+# Scenario comparison walkthrough after the review of e9fa8e9
+
+Fictional Harrow sample on an isolated *.localhost origin, production build of the branch, desktop 1440 px and phone 390 px.
+Same journey as ../walkthrough.txt, with three additions that exercise the corrections:
+
+- Reallocation gains "Replace a high-fee fund (fictional)", a same-exposure swap saved without a size (Review and compare, New recommendation).
+- Liquidity first gains an unrelated unapproved purchase (Apple Inc., +10,000), and its own reserve is 100,000 rather than 200,000.
+- In Review and compare the withdrawal reserve is confirmed (150,000 from Taxable Brokerage) and only the Microsoft sale is approved.
+
+Expected and actual:
+
+1. Bought and sold for Reallocation are marked "Incomplete: the size of the Vanguard Total Stock Market ETF swap isn't entered"; the tax row names the swap's holding. Actual: as expected (sections 4 and 5).
+2. Each table states its own dates and rates: the brokerage table "valued on Apr 30, 2026, with no exchange rate"; the all-accounts table its own range and five rates, each with its date. Actual: as expected (section 4 table headings).
+3. After approving only the sale, Liquidity first reads "Funded in the approved proposal: ... eligible cash after the approved actions is $334,200 ... funded only once those trades are placed", although the Apple purchase is still unapproved. On e9fa8e9 the comparison passed no approved-only evaluation, so the same case read as simulated ("Not funded yet ... funded only once those actions are approved"); the engine regression test reproduces that before the fix. Section 6 also shows the proposal page's message before approval, which is unchanged. Actual: as expected (section 6, screenshot 06).
+4. Nothing approved outside Liquidity first; the other two scenarios unchanged by edits; identical after reload; no page overflow on the phone; no console errors. Actual: as expected.
+
+Not exercised here, covered by tests/scenarioComparison.test.ts: a holding without a value (drift withheld, weights "of the valued holdings"), another account's reserve outside a table, and a rate a scenario's action adds. The Harrow sample has no such case and the page tests render them.
+
+Screenshots: 01 desktop page, 02 strip after approval, 03-05 phone, 06 the brokerage table after approving the sale.
+
+---
+
+## 1 strip after rename
+Name of this scenario Open on the allocation desk 14 accounts No actions: keeps the current holdings Use for review Edit on the desk Duplicate Start a scenario from current holdings Keeps the accounts and targets of “Keep current”, with no actions. Create scenario
+
+## 2 notice
+Created “Reallocation” with no actions. It is now the scenario open on the allocation desk.
+
+## 3 cash options
+No eligible cash chosen / Cash & Money Market (USD)
+
+## 4 notes
+Read these figures with care These scenarios cover different accounts: “Liquidity first” covers Harrow Family — Taxable Brokerage; “Keep current” and “Reallocation” cover all 14 accounts. Each is compared with the current portfolio of its own accounts; values and weights from different account scopes aren't compared with each other. “Keep current” and “Reallocation” have no chosen account scope, so every non-liability account is in the weights.
+
+## 4 shared
+Shared by every scenario Harrow Family — Taxable Brokerage funds purchases from Cash & Money Market and keeps $100,000.00 in reserve. This rule belongs to the account: changing it on the desk changes it for every scenario. The client's planned withdrawal: 150,000 USD, within 1 year.
+
+## 4 table 1 heading
+One account in the weights, valued on Apr 30, 2026, with no exchange rate.
+
+## 4 table 2 heading
+14 accounts in the weights, valued between Jan 31, 2026 and May 2, 2026, with CAD/USD 0.732 (Apr 30, 2026), CHF/USD 1.118 (Apr 30, 2026), EUR/USD 1.085 (Apr 30, 2026), GBP/USD 1.262 (Apr 30, 2026), JPY/USD 0.00638 (Apr 30, 2026).
+
+## 4 column Keep current
+$19,236,541.91 |  | 28.0% | 21.8% | 17.7% | 12.2% | 7.7% | 5.8% | 5.3% | 1.4% | No targets set | $277,944.00 1.4% of the scope | $84,200.00 above | A $150,000 withdrawal is planned within 1 year. The proposal holds $277,944 in cash. Confirm the reserve, the account it comes from and the timing. | Harrow Biotech Advisors LLC — 60% Equity 21.8% Harrow Biotech Advisors LLC | Harrow Biotech Advisors LLC — 60% Equity 21.8% same security, 1 holding | None | $0.00 | $0.00 | $0.00 | Nothing to fund | None | — | 0.15% across 13% of non-cash value (5 of 22 holdings); not supplied for the rest | $210,957.91 across 34% of non-cash value (10 of 22 holdings); not supplied for the rest | 4 open points: concentration, valuation, assumptions
+
+## 4 column Reallocation
+$19,236,541.91 |  | 30.1% target 30.0%, +0.1 pts | 21.8% | 17.7% | 12.2% | 7.7% target 15.0%, −7.3 pts | 5.8% | 5.3% | -0.6% | not shown for a partial model | -$122,056.00 -0.6% of the scope | $315,800.00 short | A $150,000 withdrawal is planned within 1 year. Recorded cash today is $277,944. With the draft's unapproved actions simulated, the proposal would hold $-122,056 in cash, $272,056 less. Confirm the reserve, the account it comes from and the timing. | Harrow Biotech Advisors LLC — 60% Equity 21.8% Harrow Biotech Advisors LLC | Harrow Biotech Advisors LLC — 60% Equity 21.8% same security, 1 holding | Replace: sell USD 100,000 of Apple Inc. Replace: buy USD 100,000 of Bond ETF B (fictional) (new) Increase Vanguard Total Stock Market ETF by USD 400,000 Replace a high-fee fund (fictional) | $400,000.00 Incomplete: the size of the Vanguard Total Stock Market ETF swap isn't entered | $0.00 Incomplete: the size of the Vanguard Total Stock Market ETF swap isn't entered | −$400,000.00 | Not funded Harrow Family — Taxable Brokerage short $215,800.00 Left out: Linked replacement not applied: it would leave the eligible cash in Harrow Family — Taxable Brokerage at USD -215,800, below its USD 100,000 reserve. | Vanguard Total Stock Market ETF | Harrow Family — Taxable Brokerage's tax treatment isn't recorded | 0.13% across 15% of non-cash value (5 of 22 holdings); not supplied for the rest | $215,757.91 across 35% of non-cash value (10 of 22 holdings); not supplied for the rest | 5 open points: concentration, targets, valuation, assumptions
+
+## 4 column Liquidity first
+$3,667,555.50 |  | 84.3% target 30.0%, +54.3 pts | 6.8% target 15.0%, −8.2 pts | 8.8% | not shown for a partial model | $324,200.00 8.8% of the scope | $224,200.00 above | A $150,000 withdrawal is planned within 1 year. Recorded cash today is $184,200. With the draft's unapproved actions simulated, the proposal would hold $324,200 in cash. Confirm the reserve, the account it comes from and the timing. | Apple Inc. 25.9% Harrow Family — Taxable Brokerage | Apple Inc. 25.9% same security, 1 holding | Reduce Microsoft Corporation by USD 150,000 Increase Apple Inc. by USD 10,000 | $10,000.00 | $150,000.00 | +$140,000.00 | Funded within each account's cash | Microsoft Corporation | Harrow Family — Taxable Brokerage's tax treatment isn't recorded | 0.03% across 27% of non-cash value (1 of 5 holdings); not supplied for the rest | $29,789.11 across 85% of non-cash value (4 of 5 holdings); not supplied for the rest | 5 open points: concentration, targets, valuation
+
+## 5 others unchanged after editing Reallocation
+Liquidity: true; Keep: true
+
+## 5 Reallocation after edit
+$19,236,541.91 |  | 29.8% target 35.0%, −5.2 pts | 21.8% | 17.7% | 12.2% | 7.7% target 15.0%, −7.3 pts | 5.8% | 5.3% | -0.4% | not shown for a partial model | -$72,056.00 -0.4% of the scope | $265,800.00 short | A $150,000 withdrawal is planned within 1 year. Recorded cash today is $277,944. With the draft's unapproved actions simulated, the proposal would hold $-72,056 in cash, $222,056 less. Confirm the reserve, the account it comes from and the timing. | Harrow Biotech Advisors LLC — 60% Equity 21.8% Harrow Biotech Advisors LLC | Harrow Biotech Advisors LLC — 60% Equity 21.8% same security, 1 holding | Replace: sell USD 100,000 of Apple Inc. Replace: buy USD 100,000 of Bond ETF B (fictional) (new) Increase Vanguard Total Stock Market ETF by USD 400,000 Replace a high-fee fund (fictional) Reduce Microsoft Corporation by USD 50,000 | $400,000.00 Incomplete: the size of the Vanguard Total Stock Market ETF swap isn't entered | $50,000.00 Incomplete: the size of the Vanguard Total Stock Market ETF swap isn't entered | −$350,000.00 | Not funded Harrow Family — Taxable Brokerage short $165,800.00 Left out: Linked replacement not applied: it would leave the eligible cash in Harrow Family — Taxable Brokerage at USD -165,800, below its USD 100,000 reserve. | Microsoft Corporation, Vanguard Total Stock Market ETF | Harrow Family — Taxable Brokerage's tax treatment isn't recorded | 0.13% across 15% of non-cash value (5 of 22 holdings); not supplied for the rest | $215,407.91 across 35% of non-cash value (10 of 22 holdings); not supplied for the rest | 6 open points: concentration, targets, valuation, assumptions, dependencies
+
+## 6 review url
+http://scn4.localhost:3231/engagement/proposal?step=review
+
+## 6 reserve
+A $150,000 withdrawal is planned within 1 year. Recorded cash today is $184,200. With the draft's unapproved actions simulated, the proposal would hold $324,200 in cash. Not funded yet: Harrow Family — Taxable Brokerage's recorded eligible cash is $184,200, below the $150,000 reserve. With the draft's unapproved actions simulated it would be $324,200 (recorded today: $184,200); the withdrawal is funded only once those actions are approved and their trades placed. Harrow Family — Taxable Brokerage's $250,000 reserve is $150,000 for the withdrawal and $100,000 of its own. Withdrawal, within 1 year $150,000 Recorded cash today $184,200 Draft cash (simulated, not approved) $324,200 Reserved on funding rules $250,000 Proposed allocation, before and after the withdrawal is paid from cash Asset class Before After Equity 84.3% 87.9% Fixed Income 6.8% 7.1% Cash & Equivalents 8.8% 5.0% Confirmed: $150,000 kept as a reserve in Harrow Family — Taxable Brokerage's eligible cash, for a withdrawal within 1 year. Change
+
+## 6 approve boxes
+2
+
+## 6 Liquidity first after approving the sale only
+$3,667,555.50 |  | 84.3% target 30.0%, +54.3 pts | 6.8% target 15.0%, −8.2 pts | 8.8% | not shown for a partial model | $324,200.00 8.8% of the scope | $74,200.00 above | A $150,000 withdrawal is planned within 1 year. Recorded cash today is $184,200. With the draft's unapproved actions simulated, the proposal would hold $324,200 in cash. Funded in the approved proposal: Harrow Family — Taxable Brokerage's eligible cash after the approved actions is $334,200, holding the $150,000 reserve. Its recorded cash today is $184,200, so the withdrawal is funded only once those trades are placed. Harrow Family — Taxable Brokerage's $250,000 reserve is $150,000 for the withdrawal and $100,000 of its own. | Apple Inc. 25.9% Harrow Family — Taxable Brokerage | Apple Inc. 25.9% same security, 1 holding | Reduce Microsoft Corporation by USD 150,000 Increase Apple Inc. by USD 10,000 | $10,000.00 | $150,000.00 | +$140,000.00 | Funded within each account's cash | Microsoft Corporation | Harrow Family — Taxable Brokerage's tax treatment isn't recorded | 0.03% across 27% of non-cash value (1 of 5 holdings); not supplied for the rest | $29,789.11 across 85% of non-cash value (4 of 5 holdings); not supplied for the rest | 6 open points: concentration, targets, valuation, assumptions
+
+## 6 strip after approving in Liquidity first
+Name of this scenario Open on the allocation desk Harrow Family — Taxable Brokerage 2 actions, 1 approved Use for review Edit on the desk Duplicate Name of this scenario Saved scenario 14 accounts No actions: keeps the current holdings 1 approved action belongs to another scenario. A version can be approved from this one only after it is unapproved in Review and compare. Use for review Edit on the desk Duplicate Name of this scenario Saved scenario 14 accounts 5 actions, none approved 1 approved action belongs to another scenario. A version can be approved from this one only after it is unapproved in Review and compare. Use for review Edit on the desk Duplicate Start a scenario from current holdings Keeps the accounts and targets of “Liquidity first”, with no actions. Create scenario
+
+## 7 identical after reload
+true
+
+## 8 page overflow on phone
+false
+
+## errors
+0 
+

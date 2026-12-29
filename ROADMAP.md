@@ -17,15 +17,17 @@ review. Findings, impact note, rulings and results: [ACCEPTANCE_CORRECTIONS.md](
 
 | # | Priority | Status | Starts from (existing capability, reused, not rebuilt) |
 |---|---|---|---|
-| 1 | Acceptance testing and material corrections | In review (draft PR) | The shared evaluator (`evaluateDesk`), readiness, the approved snapshot |
-| 2 | Side-by-side portfolio and proposal scenario comparisons | Not started | Alternatives (`WorkingDraft`) and `compareAlternatives`, which already evaluates each with the one evaluator; Review and compare's current-versus-proposed view |
+| 1 | Acceptance testing and material corrections | Released: [#212](https://github.com/tylerbarnard23-PM/stratovell/pull/212), merge `b9bfa51`, Vercel `dpl_3GwTwY4PRfLjiqafaw18nmq1pXmW`; independently verified by ChatGPT | The shared evaluator (`evaluateDesk`), readiness, the approved snapshot |
+| 2 | Side-by-side portfolio and proposal scenario comparisons | In review: draft [#213](https://github.com/tylerbarnard23-PM/stratovell/pull/213), [SCENARIO_COMPARISON.md](docs/roadmap/SCENARIO_COMPARISON.md); not merged or deployed | Alternatives (`WorkingDraft`) and `compareAlternatives`, which already evaluates each with the one evaluator; Review and compare's current-versus-proposed view |
 | 3 | A concise client meeting proposal of about 4–5 pages | Not started | The `executive-v3` client layout and its sections, from the approved version's frozen inputs |
 | 4 | Enhancing the existing interactive client presentation | Not started | The read-only meeting view (`/meeting/[id]`) of an approved version |
 | 5 | Claude marketplace readiness | Not started; nothing submitted | The connector, plugins 0.1.2 and 0.1.3 (0.1.3 not published), [MARKETPLACE_DISTRIBUTION.md](docs/roadmap/MARKETPLACE_DISTRIBUTION.md) |
 | 6 | ChatGPT integration | Not started | The same connector contract and share consent; second in the marketplace strategy |
 
 The comprehensive client proposal (about 19 pages) and the detailed internal advisor record stay available alongside
-any shorter document. Items 2–6 don't start during the correction phase. Each begins with an inventory of what exists
+any shorter document. Item 2 started on 29 December 2026 after the #212 release was verified; items 3–6 are not
+started. **Outstanding validation:** genuine claude.ai acceptance on production, by a real Claude.ai session (never
+simulated with Claude Code or a scripted client), remains open. Each item begins with an inventory of what exists
 and reuses it: no second evaluator, document pipeline, presentation or connector.
 
 ## Advisor workflow quality — 27 December 2026
@@ -194,7 +196,7 @@ The R01–R25 IDs preserve the original review numbering. GitHub issue numbers a
 | R02 (2) | [Define proposal scope and allocation denominators](docs/roadmap/R02-proposal-scope.md) | [#38](https://github.com/tylerbarnard23-PM/stratovell/issues/38) | D1 minimum; rest later | L | Planned (D1 minimum released: PR #72) |
 | R03 (3) | [Build current, proposed and target allocation workspace](docs/roadmap/R03-allocation-workspace.md) | [#17](https://github.com/tylerbarnard23-PM/stratovell/issues/17) | D1/D2/D2a minimum; rest later | L | Planned (D1 minimum released: PR #72; D2a minimum released: PR #79) |
 | R04 (4) | [Add proposed-only investments and linked sell/buy replacements](docs/roadmap/R04-proposed-investments-and-replacements.md) | [#39](https://github.com/tylerbarnard23-PM/stratovell/issues/39) | D2/D2a minimum; rest later | L | Planned (D2 minimum released: PR #75; D2a minimum released: PR #79) |
-| R05 (5) | [Compare named draft portfolio scenarios before approval](docs/roadmap/R05-draft-scenarios.md) | [#40](https://github.com/tylerbarnard23-PM/stratovell/issues/40) | D1/D2/D2a minimum; rest later | L | Planned (D1 minimum released: PR #72; D2 minimum released: PR #75) |
+| R05 (5) | [Compare named draft portfolio scenarios before approval](docs/roadmap/R05-draft-scenarios.md) | [#40](https://github.com/tylerbarnard23-PM/stratovell/issues/40) | D1/D2/D2a minimum; rest later | L | Planned (D1 minimum released: PR #72; D2 minimum released: PR #75; side-by-side comparison in review: PR #213) |
 | R06 (6) | [Make cash reserves, funding sources and transfers explicit](docs/roadmap/R06-funding-and-cash-controls.md) | [#41](https://github.com/tylerbarnard23-PM/stratovell/issues/41) | D1/D2/D2a minimum; rest later | L | Planned (D2 minimum released: PR #75) |
 | R07 (7) | [Separate financial changes from tasks and require explicit intent](docs/roadmap/R07-explicit-recommendation-intent.md) | [#42](https://github.com/tylerbarnard23-PM/stratovell/issues/42) | D1 minimum; rest later | M | Planned (D1 minimum released: PR #72) |
 | R08 (8) | [Open contextual portfolio changes with complete scenario effects](docs/roadmap/R08-contextual-holding-preview.md) | [#43](https://github.com/tylerbarnard23-PM/stratovell/issues/43) | D1/D2 minimum; rest later | M | Planned (D1 minimum released: PR #72) |

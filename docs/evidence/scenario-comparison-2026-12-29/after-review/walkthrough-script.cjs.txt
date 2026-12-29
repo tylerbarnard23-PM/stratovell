@@ -1,0 +1,123 @@
+// Scenario comparison walkthrough on the fictional Harrow sample, isolated *.localhost origin. Approves one action only,
+// in the Liquidity scenario, to show that choosing a scenario for approval leaves the others untouched.
+const { open, txt } = require("../../acf/br/lib.cjs");
+const D = process.argv[2];
+const log = (k, v) => console.log(`## ${k}\n${v}\n`);
+const wait = (p, ms = 900) => p.waitForTimeout(ms);
+(async () => {
+  const { b, p, O } = await open();
+  const compare = async () => { await p.goto(O + "/engagement/proposal/compare", { waitUntil: "networkidle" }); await wait(p, 1500); };
+  const card = (name) => p.locator('[data-testid^="scenario-card-"]').filter({ has: p.locator(`input[value="${name}"]`) });
+  const create = async (name) => { await p.locator("#sc-new-name").fill(name); await p.getByTestId("scenario-new-create").click(); await wait(p); };
+  const editPos = async (name) => { await p.locator("tr", { has: p.locator("div.text-ink-900", { hasText: new RegExp(`^${name.replace(/[.()]/g, "\\$&")}$`) }) }).first().getByRole("button", { name: "Edit position" }).click(); await wait(p, 600); };
+  const columnText = async (name) => {
+    const id = (await card(name).getAttribute("data-testid")).replace("scenario-card-", "");
+    const cells = p.locator(`td[data-col="${id}"]`); const n = await cells.count(); const out = [];
+    for (let i = 0; i < n; i++) out.push((await cells.nth(i).innerText()).replace(/\s+/g, " "));
+    return out.join(" | ");
+  };
+
+  // 1. Keep current: the sample's working draft, renamed on the comparison page.
+  await compare();
+  const first = p.getByTestId("scenario-name").first();
+  await first.fill("Keep current"); await first.press("Enter"); await wait(p);
+  log("1 strip after rename", await txt(p.getByTestId("scenario-strip")));
+
+  // 2. Reallocation: started from current holdings, targets set, Apple replaced into a bond fund, and an oversized purchase.
+  await create("Reallocation");
+  log("2 notice", await txt(p.getByTestId("scenario-notice")));
+  await card("Reallocation").getByTestId("scenario-edit").click(); await p.waitForURL(/allocation/); await wait(p, 1500);
+  for (const [cls, v] of [["Equity", "30"], ["Fixed Income", "15"]]) { const t = p.getByLabel(`Target weight for ${cls}, percent`); await t.fill(v); await t.press("Tab"); await wait(p, 300); }
+  await editPos("Apple Inc.");
+  await p.getByText("Replace into a new investment").first().click(); await wait(p, 400);
+  await p.getByLabel("Amount to sell in USD").fill("100000");
+  await p.getByLabel("New investment name").fill("Bond ETF B (fictional)");
+  await p.getByLabel("New investment asset class").selectOption("fixed_income");
+  await p.getByLabel("Amount to buy in USD").fill("100000");
+  await p.getByRole("button", { name: "Add to draft" }).click(); await wait(p, 1200);
+  await editPos("Vanguard Total Stock Market ETF");
+  await p.getByText("Increase by").first().click(); await p.getByLabel("Amount in USD").fill("400000");
+  await p.getByRole("button", { name: "Add to draft" }).click(); await wait(p, 1200);
+
+  // 2b. Review of e9fa8e9: a same-exposure swap without a size, written in Review and compare while Reallocation is open.
+  await p.goto(O + "/engagement/proposal", { waitUntil: "networkidle" }); await wait(p, 1500);
+  await p.getByTestId("more-actions").first().click(); await wait(p, 300);
+  await p.getByTestId("new-recommendation").first().click(); await wait(p, 800);
+  await p.getByLabel("Title").fill("Replace a high-fee fund (fictional)");
+  await p.getByTestId("rec-type").selectOption("replace_high_fee_fund");
+  const hsel = p.getByLabel("Linked holding");
+  const hopts = await hsel.locator("option").allInnerTexts();
+  await hsel.selectOption({ index: hopts.findIndex((o) => /Vanguard Total Stock Market ETF/.test(o)) });
+  await p.getByRole("button", { name: "Save", exact: true }).click(); await wait(p, 1200);
+
+  // 3. Liquidity first: Taxable Brokerage only, Microsoft trimmed for the planned withdrawal, a 200,000 reserve on its cash.
+  await compare(); await create("Liquidity first");
+  await card("Liquidity first").getByTestId("scenario-edit").click(); await p.waitForURL(/allocation/); await wait(p, 1500);
+  await p.getByRole("button", { name: "Edit accounts" }).click(); await wait(p, 500);
+  const boxes = p.locator('input[type=checkbox][aria-label^="Include "]');
+  for (let i = 0; i < (await boxes.count()); i++) { const bx = boxes.nth(i); const l = await bx.getAttribute("aria-label"); if (!/Taxable Brokerage/.test(l) && (await bx.isChecked())) { await bx.click(); await wait(p, 250); } }
+  await p.getByRole("button", { name: "Done" }).click(); await wait(p, 500);
+  await editPos("Microsoft Corporation");
+  await p.getByText("Reduce by").first().click(); await p.getByLabel("Amount in USD").fill("150000");
+  await p.getByRole("button", { name: "Add to draft" }).click(); await wait(p, 1200);
+  // An unrelated purchase that stays unapproved.
+  await editPos("Apple Inc.");
+  await p.getByText("Increase by").first().click(); await p.getByLabel("Amount in USD").fill("10000");
+  await p.getByRole("button", { name: "Add to draft" }).click(); await wait(p, 1200);
+  const sel = p.locator(`select[aria-label="Eligible cash for Harrow Family — Taxable Brokerage"]`);
+  const opts = await sel.locator("option").allInnerTexts(); log("3 cash options", opts.join(" / "));
+  await sel.selectOption({ index: opts.findIndex((o) => /USD/.test(o) && !/No eligible/.test(o)) });
+  await p.getByLabel(/Minimum reserve for Harrow Family — Taxable Brokerage/).fill("100000");
+  await p.getByRole("button", { name: "Set funding rule" }).first().click(); await wait(p, 1200);
+
+  // 4. The comparison: three scenarios, two account scopes.
+  await compare();
+  await p.screenshot({ path: `${D}/01-desktop-compare.png`, fullPage: true });
+  log("4 notes", await txt(p.getByTestId("scenario-comparability")));
+  log("4 shared", await txt(p.getByTestId("scenario-shared")));
+  const heads = p.locator('[data-testid="scenario-group"] > p');
+  for (let i = 0; i < (await heads.count()); i++) log(`4 table ${i + 1} heading`, await txt(heads.nth(i)));
+  for (const n of ["Keep current", "Reallocation", "Liquidity first"]) log(`4 column ${n}`, await columnText(n));
+  const liqBefore = await columnText("Liquidity first"), keepBefore = await columnText("Keep current");
+
+  // 5. Repeated editing of Reallocation leaves the others unchanged.
+  await card("Reallocation").getByTestId("scenario-edit").click(); await p.waitForURL(/allocation/); await wait(p, 1500);
+  const t = p.getByLabel("Target weight for Equity, percent"); await t.fill("35"); await t.press("Tab"); await wait(p, 400);
+  await editPos("Microsoft Corporation"); await p.getByText("Reduce by").first().click(); await p.getByLabel("Amount in USD").fill("50000");
+  await p.getByRole("button", { name: "Add to draft" }).click(); await wait(p, 1200);
+  await compare();
+  log("5 others unchanged after editing Reallocation", `Liquidity: ${liqBefore === (await columnText("Liquidity first"))}; Keep: ${keepBefore === (await columnText("Keep current"))}`);
+  log("5 Reallocation after edit", await columnText("Reallocation"));
+
+  // 6. Choose Liquidity first for review and approve its one action there.
+  await card("Liquidity first").getByTestId("scenario-use").click(); await p.waitForURL(/proposal/); await wait(p, 2500);
+  log("6 review url", p.url());
+  const confirmBtn = p.getByTestId("liquidity-confirm-button");
+  if (await confirmBtn.count()) { await confirmBtn.first().click(); await wait(p, 1200); }
+  log("6 reserve", await txt(p.getByTestId("prepare-liquidity").first()));
+  const approve = p.locator('#review [data-testid="rec-approve"] input[type=checkbox]');
+  log("6 approve boxes", String(await approve.count()));
+  await p.locator('#review input[aria-label^="Approve “Reduce Microsoft"]').first().check(); await wait(p, 1500);
+  await compare();
+  log("6 Liquidity first after approving the sale only", await columnText("Liquidity first"));
+  await p.locator('[data-testid="scenario-group"]').first().screenshot({ path: `${D}/06-desktop-liquidity-approved.png` });
+  log("6 strip after approving in Liquidity first", await txt(p.getByTestId("scenario-strip")));
+  await p.getByTestId("scenario-strip").screenshot({ path: `${D}/02-strip-after-approval.png` });
+
+  // 7. Reload: names, scopes and figures survive.
+  const before = await txt(p.locator("main"));
+  await p.reload({ waitUntil: "networkidle" }); await wait(p, 2000);
+  log("7 identical after reload", String(before === (await txt(p.locator("main")))));
+
+  // 8. Phone.
+  await p.setViewportSize({ width: 390, height: 844 }); await wait(p, 800);
+  await p.screenshot({ path: `${D}/03-phone-top.png` });
+  await p.locator('[data-testid="scenario-group"]').first().scrollIntoViewIfNeeded();
+  await p.locator('[data-testid="scenario-group"]').first().screenshot({ path: `${D}/04-phone-table.png` });
+  const sc = p.locator('[data-testid="scenario-group"] .overflow-x-auto').first();
+  await sc.evaluate((e) => (e.scrollLeft = 260)); await wait(p, 400);
+  await p.locator('[data-testid="scenario-group"]').first().screenshot({ path: `${D}/05-phone-table-scrolled.png` });
+  log("8 page overflow on phone", String(await p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)));
+  log("errors", p.errs.length + " " + p.errs.join(" | "));
+  await b.close();
+})().catch((e) => { console.error("FAILED", String(e).slice(0, 600)); process.exit(1); });
