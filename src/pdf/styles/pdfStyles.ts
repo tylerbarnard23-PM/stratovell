@@ -246,4 +246,11 @@ export const MEETING_CSS = [
   ".pdf-meeting-figure-value{font-family:Georgia,serif;font-size:13.5pt;line-height:1.25;color:var(--ink-900);margin-top:2pt}",
   ".pdf-meeting-chart{display:block;margin:2pt 0 10pt;break-inside:avoid;page-break-inside:avoid}",
   ".pdf-meeting-note{font-size:8.5pt;color:var(--ink-500)}",
+  // Implementation steps are short lines; set them closer together than prose paragraphs.
+  ".pdf-meeting-steps p.pdf-text{margin:0 0 5pt}",
+  ".pdf-meeting-contact{margin:0 0 4pt}",
+  // Every disclosure is kept in full; set as two-column fine print so a typical proposal ends on its fifth page.
+  ".pdf-meeting-disclosures{columns:2;column-gap:16pt}",
+  ".pdf-meeting-disclosures .pdf-disclosure{break-inside:avoid;page-break-inside:avoid;font-size:8pt;line-height:1.4;margin:0 0 6pt}",
+  ".pdf-meeting-disclosures .pdf-disclosure h4{font-size:8.5pt;margin:0 0 2pt}",
 ].join("\n");

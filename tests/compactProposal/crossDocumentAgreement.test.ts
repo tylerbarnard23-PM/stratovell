@@ -83,6 +83,10 @@ describe("Case C: one approved version, four places, the same figures", () => {
     expect(meeting).toContain("Fixed Income: 10.0% to 26.0% (+16.0 points)");
     expect(meeting).toContain("Cash & Equivalents: 2.8% to 3.5% (+0.7 points)");
     expect(meeting).toContain("Holdings that change 5 of 5");
+    // Every holding changes, so the page says so instead of naming "the others".
+    expect(meeting).toContain("We recommend changing all 5 of your holdings in the investment scope. The pages");
+    expect(meeting).toContain("Every holding in the investment scope changes.");
+    expect(meeting).not.toMatch(/the others stay|No other holding/);
     // The advisor record's allocation, from the same frozen results.
     expect(record).toMatch(/Equity[^%]*87\.2%[^%]*70\.5%/);
     expect(record).toMatch(/Fixed Income[^%]*10\.0%[^%]*26\.0%/);

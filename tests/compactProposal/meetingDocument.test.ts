@@ -44,10 +44,11 @@ describe("the client meeting proposal (meeting-v1)", () => {
     const first = section(await draftDocument(m, "executive-v4", NOW, "draft", "meeting"), "meeting-summary");
     expect(first).toContain("Investment scope $500,000");
     expect(first).toContain("Holdings that change 2 of 3");
+    expect(first).toContain("We recommend changing 2 of your 3 holdings in the investment scope; the other stays as it is.");
     expect(first).toContain("Planned withdrawal None recorded");
   });
 
-  it("compares the allocation now and recommended in a chart and one table, with the material changes", async () => {
+  it("compares the allocation now and recommended in one chart, with the material changes and no table repeating it", async () => {
     standaloneTrim(m, { approvedByAdvisor: true, status: "approved" });
     const html = await draftDocument(m, "executive-v4", NOW, "draft", "meeting");
     const page = section(html, "meeting-portfolio");
@@ -57,33 +58,56 @@ describe("the client meeting proposal (meeting-v1)", () => {
     expect(page).toContain("Equity: 70.0% to 10.0% (−60.0 points)");
     expect(page).toContain("Cash & Equivalents: 5.0% to 65.0% (+60.0 points)");
     expect(page).toContain("Fixed Income stays at 25.0%.");
+    // The brief removes duplicated tables: the chart's labels carry every figure.
+    expect(page).not.toContain("<table");
     expect(html).toMatch(/<svg[^>]*role="img"[^>]*aria-label="Allocation now and recommended: Equity 70.0% now, 10.0% recommended; Fixed Income 25.0% now, 25.0% recommended; Cash &amp; Equivalents 5.0% now, 65.0% recommended"/);
   });
 
-  it("lists each change with its amounts and reason, then the trade-offs, fees and tax position", async () => {
+  it("prints the advisor's target for each class in the chart, since no table repeats the figures", async () => {
+    standaloneTrim(m, { approvedByAdvisor: true, status: "approved" });
+    // Hand-set targets: equity 60%, fixed income 30%, cash 10%; the recommended 10.0% / 25.0% / 65.0% differs from them.
+    store(m).setDraftTarget("equity", 60);
+    store(m).setDraftTarget("fixed_income", 30);
+    store(m).setDraftTarget("cash", 10);
+    const page = section(await draftDocument(m, "executive-v4", NOW, "draft", "meeting"), "meeting-portfolio");
+    expect(page).toContain("Equity Target 60.0% 70.0% 10.0%");
+    expect(page).toContain("Fixed Income Target 30.0% 25.0% 25.0%");
+    expect(page).toContain("Cash & Equivalents Target 10.0% 5.0% 65.0%");
+    expect(page).toContain("The recommended mix differs from the target mix.");
+    expect(page).not.toContain("<table");
+  });
+
+  it("lists each change with its amounts, reason and implementation steps, then the trade-offs, fees and tax position", async () => {
     standaloneTrim(m, { approvedByAdvisor: true, status: "approved", includeInPdf: true, rationale: "Fictional: reduce equity risk before retirement." });
     const html = await draftDocument(m, "executive-v4", NOW, "draft", "meeting");
     const changes = section(html, "meeting-changes");
     expect(changes).toContain("Fictional Equity Fund in Fictional Taxable Account: from $350,000 to $50,000.");
     expect(changes).toContain("Cash in Fictional Taxable Account: from $25,000 to $325,000.");
     expect(changes).toContain("Fictional: reduce equity risk before retirement.");
+    expect(changes).toContain("No trade has been placed");
     const trade = section(html, "meeting-considerations");
     expect(trade).toContain("The largest single holding is Fictional Equity Fund at 70.0% of the investment scope now. After the proposed changes it is 10.0%, and Fictional Core Bond Fund (Fictional Taxable Account) becomes the largest single holding at 25.0%.");
     expect(trade).toContain("Weighted expense ratio, current: Unavailable: not supplied for any of the 2 valued non-cash holdings");
     expect(trade).toContain("No tax analysis is included in this proposal");
-    expect(trade).not.toMatch(/held in 1 holdings|forecast return|tax saving/i);
+    expect(trade).not.toMatch(/held in 1 holdings|tax saving|expected return/i);
   });
 
-  it("ends with implementation, the advisor's contact details, data limitations and every disclosure", async () => {
+  it("ends with the data limitations, the advisor's contact details and every disclosure", async () => {
     standaloneTrim(m, { approvedByAdvisor: true, status: "approved" });
     const html = await draftDocument(m, "executive-v4", NOW, "draft", "meeting");
     const last = section(html, "meeting-next");
     const s = store(m);
-    expect(last).toContain("No trade has been placed");
+    expect(last).toContain("3 of 3 holdings valued");
+    expect(textOf(last)).toContain("Risk scores, forecast returns, tax results and income aren't estimated in this proposal.");
     expect(last).toContain(s.advisor.name);
     expect(last).toContain(s.advisor.email);
-    expect(last).toContain("3 of 3 holdings valued");
-    for (const d of s.disclosures.filter((x) => s.proposal.disclosureIds.includes(x.id) || x.required)) expect(textOf(html)).toContain(textOf(d.title));
+    for (const d of s.disclosures.filter((x) => s.proposal.disclosureIds.includes(x.id) || x.required)) expect(textOf(last)).toContain(textOf(d.title));
+    // Every disclosure is printed whole on the last page: the same blocks, word for word, as the full client proposal.
+    const blocks = (h: string) => [...h.matchAll(/<div class="pdf-disclosure">[\s\S]*?<\/div><\/div>/g)].map((x) => textOf(x[0]));
+    const full = await draftDocument(m, "executive-v4", NOW, "draft");
+    const meetingBlocks = blocks(html.slice(html.indexOf('data-testid="meeting-disclosures"')));
+    expect(meetingBlocks.length).toBeGreaterThan(5);
+    expect(meetingBlocks).toEqual(blocks(full));
   });
 
   it("agrees with the comprehensive proposal's allocation figures for the same inputs", async () => {

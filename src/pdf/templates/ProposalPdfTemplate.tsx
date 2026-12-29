@@ -133,6 +133,7 @@ function MeetingAllocationChart({ rows, target }: { rows: { label: string; now: 
         return (
           <g key={r.label} fontSize="11">
             <text x={0} y={y + barH + 4} fill="#2B3142">{r.label}</text>
+            {t != null && <text x={0} y={y + 2 * barH + 8} fontSize="9.5" fill="#6E5A1F">{`Target ${t.toFixed(1)}%`}</text>}
             <line x1={labelW} x2={labelW} y1={y - 2} y2={y + 2 * barH + 6} stroke="#E7EAEF" />
             <rect x={labelW} y={y} width={Math.max(0, x(r.now) - labelW)} height={barH} rx={2} fill="#A4ADBD" />
             <rect x={labelW} y={y + barH + 4} width={Math.max(0, x(r.proposed) - labelW)} height={barH} rx={2} fill="#2A538E" />
@@ -1166,6 +1167,9 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
               const t = /\b(?:Inc|Corp|Co|Ltd|Plc|LLC|L\.P|N\.A|S\.A|Jr|Sr|No|etc)\.$/i.test(raw) ? raw : raw.replace(/\.+$/, "");
               return j === 0 ? t : t.charAt(0).toLowerCase() + t.slice(1);
             });
+            // meeting-v1: a linked step's legs share their verb ("Replace: sell … and buy …"), printed once.
+            const lead = /^([A-Z][a-z]+): /.exec(titles[0] ?? "")?.[1];
+            if (meetingLayout && lead) for (let j = 1; j < titles.length; j++) if (titles[j].startsWith(`${lead.toLowerCase()}: `)) titles[j] = titles[j].slice(lead.length + 2);
             const line = `${i + 1}. ${names.length ? `In ${joinAnd(names)}: ` : ""}${joinAnd(titles)}${g.length > 1 ? ", carried out together" : ""}`;
             return (
               <p className="pdf-text" key={g[0].id}>
@@ -1284,8 +1288,11 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
                 ))}
               </ul>
               <p className="pdf-text" data-testid="story-unchanged">
-                {corrected
-                  ? unchangedText(story.unchanged.lines, story.unchanged.cash)
+                {meetingLayout && story.unchanged.lines === 0
+                  ? // meeting-v1: when every holding changes, say so rather than "No other holding stays as it is."
+                    `Every holding${desk ? " in the investment scope" : ""} changes.`
+                  : corrected
+                    ? unchangedText(story.unchanged.lines, story.unchanged.cash)
                   : story.unchanged.count === 0
                     ? "No other holding stays as it is."
                     : story.unchanged.count === 1
@@ -1335,7 +1342,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
       const scopeAccounts = desk ? desk.scope.accounts.map((a) => a.name).join(", ") || "no account" : null;
       const recommendation =
         story.outcome === "change"
-          ? `We recommend changing ${changedLines} of your ${lineTotal} holding${lineTotal === 1 ? "" : "s"}${desk ? " in the investment scope" : ""}; the others stay as they are. The pages that follow compare your allocation now and recommended, and set out each change and the reason for it.`
+          ? `We recommend changing ${changedLines === lineTotal ? (lineTotal === 1 ? "your one holding" : `all ${lineTotal} of your holdings`) : `${changedLines} of your ${lineTotal} holdings`}${desk ? " in the investment scope" : ""}${changedLines === lineTotal ? "" : changedLines === lineTotal - 1 ? "; the other stays as it is" : "; the others stay as they are"}. The pages that follow compare your allocation now and recommended, and set out each change and the reason for it.`
           : story.outcome === "keep_current"
             ? "We recommend keeping your current holdings. The reasons are set out in this proposal."
             : story.outcome === "no_modeled_change"
@@ -1376,8 +1383,9 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
         </PageWrap>,
         <PageWrap key="m_portfolio" title="Your portfolio now and recommended">
           <div data-section="meeting-portfolio">
+            {/* The chart prints now, recommended and any target for each class, so no table repeats them. */}
             <MeetingAllocationChart rows={rows} target={targetOf} />
-            {beforeAfterBlock}
+            {offTarget && <p className="pdf-text">The recommended mix differs from the target mix.</p>}
             <h3 style={h3}>Material changes</h3>
             {moved.length === 0 ? (
               <p className="pdf-text">The allocation by asset class doesn&apos;t change.</p>
@@ -1392,8 +1400,12 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
             <p className="pdf-text pdf-meeting-note">Percentages are of the investment scope, from {snap ? `approved version ${snap.version}` : "the current draft"}.</p>
           </div>
         </PageWrap>,
-        <PageWrap key="m_changes" title="Recommended changes">
-          <div data-section="meeting-changes">{outcomeBlock(whyList)}</div>
+        <PageWrap key="m_changes" title="Recommended changes and implementation">
+          <div data-section="meeting-changes">
+            {outcomeBlock(whyList)}
+            <h3 style={h3}>Implementation</h3>
+            <div className="pdf-meeting-steps">{implementationBody}</div>
+          </div>
         </PageWrap>,
         <PageWrap key="m_considerations" title="Trade-offs and considerations">
           <div data-section="meeting-considerations">
@@ -1416,38 +1428,9 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
             </p>
           </div>
         </PageWrap>,
-        <PageWrap key="m_next" title="Next steps and disclosures">
+        <PageWrap key="m_next" title="Data limitations, your advisor and disclosures">
           <div data-section="meeting-next">
-            <h3 style={{ ...h3, marginTop: 0 }}>Implementation</h3>
-            {implementationBody}
-            <h3 style={h3}>Your advisor</h3>
-            <dl className="pdf-kv" data-testid="meeting-advisor">
-              <dt>Advisor</dt>
-              <dd>{advisor.name}</dd>
-              <dt>Firm</dt>
-              <dd>{advisor.firmName}</dd>
-              <dt>Email</dt>
-              <dd>{advisor.email}</dd>
-              {advisor.phone?.trim() && (
-                <>
-                  <dt>Phone</dt>
-                  <dd>{advisor.phone}</dd>
-                </>
-              )}
-              {!!advisor.licenseNumbers?.length && (
-                <>
-                  <dt>Registrations</dt>
-                  <dd>{advisor.licenseNumbers.join(", ")}</dd>
-                </>
-              )}
-              {!!advisor.jurisdictions?.length && (
-                <>
-                  <dt>Jurisdictions</dt>
-                  <dd>{advisor.jurisdictions.join(", ")}</dd>
-                </>
-              )}
-            </dl>
-            <h3 style={h3}>Data limitations</h3>
+            <h3 style={{ ...h3, marginTop: 0 }}>Data limitations</h3>
             <ul className="pdf-text" style={{ paddingLeft: 18 }} data-testid="meeting-limitations">
               <li>{`${valuedText(basis)}${desk ? " in the investment scope" : ""}; ${costBasisText(basis)}.`}</li>
               <li>
@@ -1473,8 +1456,25 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
               )}
               <li>Risk scores, forecast returns, tax results and income aren&apos;t estimated in this proposal.</li>
             </ul>
+            <h3 style={h3}>Your advisor</h3>
+            {/* Contact details in two lines, so a typical proposal's disclosures finish on its last page. */}
+            <div className="pdf-text pdf-meeting-contact" data-testid="meeting-advisor">
+              <div>
+                <strong>{advisor.name}</strong>, {advisor.firmName}
+              </div>
+              <div>
+                {[
+                  `Email ${advisor.email}`,
+                  advisor.phone?.trim() ? `Phone ${advisor.phone}` : null,
+                  advisor.licenseNumbers?.length ? `Registrations ${advisor.licenseNumbers.join(", ")}` : null,
+                  advisor.jurisdictions?.length ? `Jurisdictions ${advisor.jurisdictions.join(", ")}` : null,
+                ]
+                  .filter(Boolean)
+                  .join("; ")}
+              </div>
+            </div>
             <h3 style={h3}>Disclosures</h3>
-            <div data-testid="meeting-disclosures">{disclosureBlocks()}</div>
+            <div data-testid="meeting-disclosures" className="pdf-meeting-disclosures">{disclosureBlocks()}</div>
           </div>
         </PageWrap>,
       ];

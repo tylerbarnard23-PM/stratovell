@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { BONDS, EQUITY, holding, load, store, type M } from "../support/allocationFixture";
+import { ACC, BONDS, CASH, EQUITY, holding, load, portfolio, store, type M } from "../support/allocationFixture";
 import { draftDocument, section, standaloneTrim, textOf } from "../acceptanceCorrections/support";
 
 // COMPACT_CLIENT_PROPOSAL.md §4, "Other cases", for the meeting proposal. The fixture is one USD taxable account:
@@ -10,6 +10,8 @@ import { draftDocument, section, standaloneTrim, textOf } from "../acceptanceCor
 //   tax:  cost basis recorded on the bond fund only: "cost basis recorded for 1 of 3"; no gain is stated.
 //   euro: a 100,000 EUR fund at EUR/USD 1.10 adds 110,000: scope 610,000; equity 460,000 = 75.4% -> 160,000 = 26.2%;
 //         fixed income 125,000 = 20.5%; cash 25,000 = 4.1% -> 325,000 = 53.3%.
+//   linked: sell 100,000 of the fund and buy 100,000 of a new Treasury fund in one group: equity 350,000 = 70.0% ->
+//         250,000 = 50.0%; fixed income 125,000 = 25.0% -> 225,000 = 45.0%; cash 25,000 = 5.0% unchanged.
 
 vi.mock("zustand", async (orig) => ({ ...(await orig<typeof import("zustand")>()), create: (await import("../support/liveStore")).liveCreate }));
 vi.hoisted(() => {
@@ -78,5 +80,22 @@ describe("meeting proposal: the cases the plan names", () => {
     expect(text).toContain("Cash & Equivalents 4.1% 53.3%");
     // The meeting proposal has no holdings appendix, so it names each rate it used, with its date (the standard's FX rule).
     expect(text).toContain("Exchange rates used: advisor-entered (manual) rates: EUR to USD at 1.1, dated Dec 20, 2026.");
+  });
+
+  it("prints a linked replacement as one step carried out together, with its verb once", async () => {
+    portfolio(m, "growth");
+    store(m).setAccountFunding(ACC, { cashHoldingId: CASH, reserve: 0, reserveCurrency: "USD" });
+    const { replacementRecommendations } = await import("@/engines/allocationDesk");
+    const fund = store(m).holdings.find((x) => x.id === EQUITY)!;
+    const legs = replacementRecommendations({ holding: fund, sellAmount: 100_000, buyAmount: 100_000, destination: { id: "dest_treas", name: "Fictional Treasury Fund", assetClass: "fixed_income" }, currency: "USD", ids: { sell: "rec_sell", buy: "rec_buy", group: "grp_t" }, now: NOW } as never);
+    store(m).addDraftEdit((legs as { id: string }[]).map((r) => ({ ...r, status: "approved", approvedByAdvisor: true, includeInPdf: true })) as never);
+    const html = await meeting();
+    const portfolioText = section(html, "meeting-portfolio");
+    expect(portfolioText).toContain("Equity: 70.0% to 50.0% (−20.0 points)");
+    expect(portfolioText).toContain("Fixed Income: 25.0% to 45.0% (+20.0 points)");
+    expect(portfolioText).toContain("Cash & Equivalents stays at 5.0%.");
+    const steps = textOf(section(html, "meeting-changes"));
+    expect(steps).toMatch(/1\. In [^:]+: Replace: sell USD 100,000 of [^.]+ and buy USD 100,000 of Fictional Treasury Fund \(new\), carried out together\./);
+    expect(steps).not.toMatch(/and replace:/);
   });
 });
