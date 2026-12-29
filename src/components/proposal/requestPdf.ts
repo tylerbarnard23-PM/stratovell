@@ -15,6 +15,8 @@ export async function requestPdf(input: {
   snapshot?: { id: string; version: number };
   /** Proposal delivery: the version's internal advisor record instead of the client document. */
   document?: "advisor_record";
+  /** COMPACT_CLIENT_PROPOSAL.md §2: the client meeting proposal instead of the comprehensive one. */
+  layout?: "meeting";
 }): Promise<{ ok: true; fileName: string } | { ok: false; error: string }> {
   // Task 7b: every entry records which document it is; a success only once the server confirms it.
   const documentType: PdfDocumentType = input.document ?? "client_proposal";
@@ -30,7 +32,7 @@ export async function requestPdf(input: {
   const record = input.record;
   record(job);
   try {
-    const query = `variant=${input.variant}${input.document ? `&document=${input.document}` : ""}`;
+    const query = `variant=${input.variant}${input.document ? `&document=${input.document}` : ""}${input.layout ? `&layout=${input.layout}` : ""}`;
     const res = await fetch(`/api/proposals/${input.proposalId}/generate-pdf?${query}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -47,6 +49,8 @@ export async function requestPdf(input: {
     }
     const confirmed = res.headers.get("X-Document-Type");
     if (confirmed !== documentType) throw new Error("The server didn't confirm which document it produced, so nothing was downloaded. Try again.");
+    if (input.layout === "meeting" && !/^meeting-v\d+$/.test(res.headers.get("X-Client-Layout") ?? ""))
+      throw new Error("The server didn't confirm the meeting proposal, so nothing was downloaded. Try again.");
     const blob = await res.blob();
     const fileName = res.headers.get("X-Filename") ?? `proposal_${input.variant}.pdf`;
     const url = URL.createObjectURL(blob);

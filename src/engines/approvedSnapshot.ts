@@ -1,7 +1,7 @@
 import { ACCOUNT_WORDING } from "@/domain/accountTaxonomy";
 import { CLIENT_SECTIONS } from "@/domain/clientSections";
 import { CLIENT_WORDING } from "@/domain/clientWording";
-import { CLIENT_PROPOSAL, hasExecutiveSections } from "@/domain/clientProposal";
+import { CLIENT_PROPOSAL, hasExecutiveSections, type ClientLayout } from "@/domain/clientProposal";
 import type { SecurityClassification } from "@/domain/classification";
 import { DELIVERY_LAYOUT } from "@/domain/deliveryLayout";
 import { HOLDING_CURRENCY_LABELS } from "@/domain/holdingCurrencyLabels";
@@ -415,8 +415,9 @@ export function snapshotTemplateProps(
 }
 
 /** The name a document from a version is saved under. */
-export function snapshotFileName(s: ApprovedSnapshot, variant: "draft" | "final", issuedAt: Date, document: "client" | "advisor_record" = "client"): string {
+export function snapshotFileName(s: ApprovedSnapshot, variant: "draft" | "final", issuedAt: Date, document: "client" | "advisor_record" = "client", layout: ClientLayout = "full"): string {
   const name = (s.inputs.client.householdName ?? s.inputs.client.fullName).replace(/[^A-Za-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
   if (document === "advisor_record") return `SAMPLE_${name}_Advisor_Record_v${s.version}_${issuedAt.toISOString().slice(0, 10)}.pdf`;
-  return `SAMPLE_${name}_${variant === "draft" ? "Draft_" : ""}Wealth_Proposal_v${s.version}_${issuedAt.toISOString().slice(0, 10)}.pdf`;
+  // COMPACT_CLIENT_PROPOSAL.md §2: the meeting proposal is named apart from the comprehensive one.
+  return `SAMPLE_${name}_${variant === "draft" ? "Draft_" : ""}${layout === "meeting" ? "Meeting" : "Wealth"}_Proposal_v${s.version}_${issuedAt.toISOString().slice(0, 10)}.pdf`;
 }

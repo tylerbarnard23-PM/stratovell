@@ -27,6 +27,7 @@ import { NEXT_PROPOSAL_HREF } from "@/engines/nextAction";
 import { sectionHref } from "@/lib/legacyRoutes";
 import { StopSharingButton, stoppedLine } from "@/components/connector/StopSharingDialog";
 import { cn } from "@/utils/cn";
+import { meetingLayoutOf } from "@/domain/clientProposal";
 import { formatDateTime } from "@/utils/formatting";
 import { versionOrigins, versionOriginsText } from "@/engines/recommendationOrigin";
 import { VersionExposure } from "@/components/review/VersionExposure";
@@ -43,7 +44,7 @@ import type { ApprovedSnapshot, PdfGenerationJob } from "@/domain/types";
 // The screen reads in order: what is outstanding, approve the working proposal, the latest version's documents, and the
 // earlier versions' reprints. Every document is rendered from its version's own snapshot by the final-PDF route.
 
-type Doc = "client_proposal" | "advisor_record" | "draft";
+type Doc = "client_proposal" | "meeting_proposal" | "advisor_record" | "draft";
 
 export default function ReviewPage() {
   return (
@@ -112,9 +113,10 @@ function Inner() {
       record: state.recordPdfJob,
       snapshot: { id: s.id, version: s.version },
       document: doc === "advisor_record" ? "advisor_record" : undefined,
+      ...(doc === "meeting_proposal" ? { layout: "meeting" as const } : {}),
     });
     setBusy(null);
-    const what = doc === "client_proposal" ? "client proposal" : doc === "advisor_record" ? "advisor record" : "watermarked draft copy";
+    const what = doc === "client_proposal" ? "client proposal" : doc === "meeting_proposal" ? "meeting proposal" : doc === "advisor_record" ? "advisor record" : "watermarked draft copy";
     setMessage(r.ok ? { tone: "positive", text: `${r.fileName} downloaded: the ${what} of version ${s.version}, exactly as approved.` } : { tone: "negative", text: `The ${what} of version ${s.version} wasn't produced. ${r.error}` });
   }
 
@@ -278,6 +280,9 @@ function VersionEntry({
   // available below to reprint and present, unchanged.
   const next = primary && issue.kind === "issued" && status.kind === "matches";
   const downloadPrimary = primary && !next;
+  // COMPACT_CLIENT_PROPOSAL.md §2: a version approved with the meeting layout offers the meeting proposal first and the
+  // full client proposal beside it; an earlier version keeps the one client proposal it was approved with.
+  const meeting = !!meetingLayoutOf(s.inputs.clientProposal);
   return (
     <div className="space-y-3" data-testid={`version-${s.version}`}>
       <div className="flex flex-wrap items-center gap-2">
@@ -316,17 +321,31 @@ function VersionEntry({
         </div>
       )}
       <div className="flex flex-wrap gap-2">
+        {meeting && (
+          <Button
+            size="sm"
+            data-resolve={downloadPrimary || undefined}
+            onClick={() => onDownload(s, "meeting_proposal")}
+            loading={busy === `${s.id}:meeting_proposal`}
+            iconLeft={<Download className="h-3.5 w-3.5" />}
+            className={downloadPrimary ? "bg-positive-600 hover:bg-positive-500 active:bg-positive-600" : undefined}
+            variant={downloadPrimary ? "primary" : "secondary"}
+            data-testid={`meeting-proposal-${s.version}`}
+          >
+            {primary ? "Download the meeting proposal" : "Reprint the meeting proposal"}
+          </Button>
+        )}
         <Button
           size="sm"
-          data-resolve={downloadPrimary || undefined}
+          data-resolve={(!meeting && downloadPrimary) || undefined}
           onClick={() => onDownload(s, "client_proposal")}
           loading={busy === `${s.id}:client_proposal`}
           iconLeft={<Download className="h-3.5 w-3.5" />}
-          className={downloadPrimary ? "bg-positive-600 hover:bg-positive-500 active:bg-positive-600" : undefined}
-          variant={downloadPrimary ? "primary" : "secondary"}
+          className={!meeting && downloadPrimary ? "bg-positive-600 hover:bg-positive-500 active:bg-positive-600" : undefined}
+          variant={!meeting && downloadPrimary ? "primary" : "secondary"}
           data-testid={`client-proposal-${s.version}`}
         >
-          {primary ? "Download the client proposal" : "Reprint the client proposal"}
+          {meeting ? (primary ? "Download the full client proposal" : "Reprint the full client proposal") : primary ? "Download the client proposal" : "Reprint the client proposal"}
         </Button>
         <Button
           size="sm"
