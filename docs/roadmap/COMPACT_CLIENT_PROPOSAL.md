@@ -52,16 +52,24 @@ in [CALCULATION_INVENTORY.md](CALCULATION_INVENTORY.md).
 
 ### Content (design direction, not a page rule)
 
-1. **Objectives and recommendation:** firm identity band (logo, firm, advisor), proposal identity (household, version,
-   prepared date), the reviewed objectives, the recommendation in plain language and three key figures from the desk
-   (investment scope value, actions, the largest change in weight).
-2. **Current and proposed portfolio:** two allocation charts (current and recommended), one table with now,
-   recommended and target, and the material changes.
-3. **Recommended changes:** each group or action with its amount, its rationale and its intended outcome.
-4. **Trade-offs:** concentration (corrected wording), liquidity and funding, tax considerations (only recorded facts;
-   unknown basis or treatment said so), known fees (supplied only, with coverage) and uncertainties.
-5. **Implementation and limitations:** implementation steps, advisor contact details, material data limitations
-   (valuation dates, manual values, exchange rates and their dates, unvalued holdings), and every required disclosure.
+As delivered in `meeting-v1` (each item starts a new page; a long item continues onto the next):
+
+1. **Objectives and recommendation:** firm identity band (logo, firm, proposal identity, version, prepared date), the
+   issue line with the fingerprint, three key figures from the desk (investment scope value, holdings that change,
+   planned withdrawal and how it is funded), the reviewed objectives and the recommendation in plain language. No
+   cover-only page.
+2. **Your portfolio now and recommended:** one allocation chart with now and recommended for each class, the advisor's
+   target printed under the class when one is recorded, and the material changes in points. No table repeats the
+   chart's figures.
+3. **Recommended changes and implementation:** what changes for each holding (from and to), why (each action's or
+   group's rationale and intended outcome), then the implementation steps, linked legs as one step carried out
+   together, cost-basis and tax-timing cautions, reserves to keep and "No trade has been placed".
+4. **Trade-offs and considerations:** risks, trade-offs and uncertainties (concentration in the corrected wording),
+   liquidity and funding, tax (only recorded facts; no tax analysis), known fees (supplied only, with coverage; no
+   saving derived).
+5. **Data limitations, your advisor and disclosures:** valuation coverage and cost-basis coverage, each exchange rate
+   used with its date and any caution, the accounts covered and household context, what is not estimated; the
+   advisor's contact details; every disclosure in full, set as two-column fine print.
 
 Long descriptions wrap; a complex household may take more pages. Disclosures, sample labels, caveats and
 uncertainties are never removed to meet a page count. Nothing is invented: no risk score, forecast, tax saving, fee or
@@ -82,8 +90,8 @@ choice, meeting proposal first. Earlier versions are unchanged.
   the formula, the actual inputs per column, the result, the dates and rates used, what is excluded and the
   limitations. It formats the engine's numbers; it calculates nothing new.
 - The Compare scenarios page shows it on request below each comparison table (a closed disclosure, one per table).
-- The meeting proposal's last page states the basis of its figures in plain language (scope, value dates, rates,
-  unknowns) from the same values.
+- The meeting proposal's last page states the basis of its figures in plain language (scope, valuation and cost-basis
+  coverage, each rate and its date, unknowns) from the same values.
 - AI: the Copilot and connector already return Stratovell's figures and the plugin skill forbids parallel
   calculation. No tool, `TOOLS_VERSION`, plugin or call-budget change in this slice; a formula block in tool results
   is gap 5 of the inventory (P2).
@@ -232,5 +240,52 @@ downloads once, as before.
 
 ## 6. Results
 
-Recorded after implementation: checks, PDFs with physical page counts and page inspection, the walkthrough, the
-reliability results and the rulings.
+Recorded 29 December 2026 in the cloud container, fictional data only. Evidence (PDFs, page strips, screenshots):
+[docs/compact-proposal-2026-12-29](../compact-proposal-2026-12-29/evidence.md).
+
+**Physical page counts** (Chromium print, Letter, counted with `pdfinfo`; every meeting page inspected for
+readability, clipping and pagination):
+
+| Household | Meeting proposal (`meeting-v1`) | Full client proposal | Advisor record |
+|---|---|---|---|
+| Okafor (typical: one account, 4 actions) | **5** | 16 | 8 |
+| Lindqvist-Adeyemi (complex: long names and rationale, a linked replacement, EUR manual rate, partial cost basis, planned withdrawal with a reserve) | **5** | 17 | 9 |
+| Okafor, same version reprinted as `executive-v3` (historical) | n/a (refused, 422) | 16 | n/a |
+
+The first meeting drafts printed 6 and 7 pages. They reached 5 without removing anything: the allocation table that
+repeated the chart was dropped (the chart prints now, recommended and the target), implementation moved beside the
+changes, and every disclosure is kept in full as two-column fine print. Disclosure blocks are identical to the full
+proposal's (tested).
+
+**Agreement (Case C, hand-calculated):** the meeting proposal, the full proposal, the advisor record and the
+application's "How calculated" all print equity 87.2% → 70.5%, fixed income 10.0% → 26.0%, cash 2.8% → 3.5%, bought
+550,000 and change in cash +25,000, for fingerprint `b5d2b47435859a76`. The application shows the unrounded
+87.18% / 70.54%, 10.03% / 25.95%, 2.79% / 3.51% with each division written out.
+
+**Wording rulings (meeting-v1 only; v3 and v4 full unchanged):** "all N of your holdings" when every holding changes;
+a linked replacement prints its verb once ("Replace: sell … and buy …, carried out together"); concentration in the
+v2 singular/plural grammar.
+
+**Browser walkthrough** (production build of this branch on an isolated `cp.localhost` origin, fresh browser):
+Compare scenarios shows one closed "How calculated" per table; opened, it lists the actual inputs, formula and result
+per column (Harrow sample and a restored Okafor workspace). The PDF preview offers Meeting proposal (selected) and Full
+client proposal. A backup holding the approved `executive-v4` version restored through Clients with its fingerprint
+unchanged; Deliver offered Download the meeting proposal, the full client proposal and the advisor record; all three
+downloaded through the real route (HTTP 200; `X-Client-Layout` `meeting-v1` / `full`; 5, 16 and 8 pages), and the
+history recorded "Meeting proposal issued" and "Client proposal issued" separately. Phone width: no horizontal
+overflow. No page errors.
+
+**Checks:** typecheck passed. Full suite (Node 24): 3,430 passed, 44 skipped, 4 failed; the 4 are the real-Chromium
+`pdfPageNotice` tests that fail only in this container and pass on CI. Extraction evaluation passed (recall 100%,
+label 100%, currency 87.5%, wrong currency 0, spurious 0). Production build passed. PostgreSQL connector suites (the
+seven CI runs, real PostgreSQL 16): 154 passed, 0 skipped. Historical hash tests (`executive-v1` to `v3`, advisor
+record, meeting view) pass unchanged.
+
+**Compatibility:** backups and PDF jobs gain only the optional values in section 3; a v13 backup without them
+restores unchanged. No connector tool, `TOOLS_VERSION`, plugin or call-budget change; plugin 0.1.2 is unaffected.
+
+**Limitations and follow-ups:** the full proposal still prints a linked step as "… and replace: buy …" (v3 is frozen;
+a change there would be a new marker). Page 2 of a simple household leaves deliberate whitespace. Page 1 can show
+"Planned withdrawal: None recorded" beside the objective "No planned withdrawals". A cold serverless instance still
+spends about 4 s preparing Chromium before its first document (requests now wait instead of failing). The Vercel
+preview is behind deployment protection, which was not weakened; only its build status was checked.
