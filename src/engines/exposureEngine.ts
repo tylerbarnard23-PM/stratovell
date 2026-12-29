@@ -612,7 +612,7 @@ const pctText = (n: number | null) => (n == null ? "not available" : `${n.toFixe
  * The concentration in words, for the advisor's review, the client proposal and the meeting view alike. The largest
  * single holding first; the combined exposure only where it adds several holdings or a recorded issuer's securities.
  */
-export function concentrationSentences(s: ConcentrationSummary): string[] {
+export function concentrationSentences(s: ConcentrationSummary, opts: { grammar?: "v1" | "v2" } = {}): string[] {
   // Codex review of 6b97924: a share of a partly valued scope is not its share of the scope; withhold it.
   if (s.unvalued?.length) {
     const names = s.unvalued.map((u) => u.name);
@@ -628,6 +628,12 @@ export function concentrationSentences(s: ConcentrationSummary): string[] {
   else if (ha) out.push(`After the proposed changes the largest single holding is ${ha.name} at ${pctText(ha.pct)} of the investment scope.`);
   const { before: eb, after: ea } = s.exposure;
   const combined = (e: ExposureShare | null) => !!e && (e.lines > 1 || e.basis === "issuer");
+  // COMPACT_CLIENT_PROPOSAL.md (executive-v4): a single holding is never called a combined figure or "held in 1
+  // holdings"; it is already stated in the largest-holding sentence. The default keeps the wording earlier versions print.
+  if (opts.grammar === "v2") {
+    out.push(...combinedExposureV2(s.exposure, combined));
+    return out;
+  }
   if (combined(eb) || combined(ea)) {
     const what = (e: ExposureShare) => (e.basis === "issuer" ? `Securities of ${e.name}, held in ${e.lines} holding${e.lines === 1 ? "" : "s"},` : `${e.name}, held in ${e.lines} holdings,`);
     if (eb && !s.exposure.changed) out.push(`${what(eb)} together come to ${pctText(eb.pct)} of the investment scope now and ${pctText(ea?.pct ?? null)} after the proposed changes. This combined figure is not a single holding.`);
@@ -635,4 +641,25 @@ export function concentrationSentences(s: ConcentrationSummary): string[] {
     else if (ea) out.push(`After the proposed changes ${ea.name} is the largest combined exposure, at ${pctText(ea.pct)} of the investment scope across ${ea.lines} holding${ea.lines === 1 ? "" : "s"}.`);
   }
   return out;
+}
+
+function combinedExposureV2(x: ConcentrationSummary["exposure"], combined: (e: ExposureShare | null) => boolean): string[] {
+  const { before: eb, after: ea } = x;
+  const holdingsText = (n: number) => `${n} holding${n === 1 ? "" : "s"}`;
+  // A figure over several holdings is not a single holding; one issuer's securities in one holding is.
+  const several = (e: ExposureShare | null) => !!e && e.lines > 1;
+  const subject = (e: ExposureShare) => (e.basis === "issuer" ? `Securities of ${e.name}, held in ${holdingsText(e.lines)},` : `${e.name}, held in ${holdingsText(e.lines)},`);
+  const verb = (e: ExposureShare) => (e.lines > 1 ? "together come to" : "come to");
+  const caveat = (n: number) => (n === 0 ? "" : n === 1 ? " This combined figure is not a single holding." : " These combined figures are not single holdings.");
+  const largestAfter = (e: ExposureShare) =>
+    `After the proposed changes the largest combined exposure is ${e.basis === "issuer" ? `securities of ${e.name}` : e.name}, at ${pctText(e.pct)} of the investment scope across ${holdingsText(e.lines)}.${caveat(several(e) ? 1 : 0)}`;
+  if (eb && combined(eb)) {
+    if (!x.changed) return [`${subject(eb)} ${verb(eb)} ${pctText(eb.pct)} of the investment scope now and ${pctText(ea?.pct ?? null)} after the proposed changes.${caveat(several(eb) ? 1 : 0)}`];
+    if (ea) {
+      const after = combined(ea) ? `${ea.basis === "issuer" ? `securities of ${ea.name}` : ea.name} is the largest combined exposure` : `${ea.name} is the largest exposure`;
+      return [`${subject(eb)} ${verb(eb)} ${pctText(eb.pct)} of the investment scope now and ${pctText(x.formerAfterPct)} after the proposed changes, when ${after} at ${pctText(ea.pct)}.${caveat([eb, ea].filter((e) => combined(e) && several(e)).length)}`];
+    }
+    return [];
+  }
+  return ea && combined(ea) ? [largestAfter(ea)] : [];
 }

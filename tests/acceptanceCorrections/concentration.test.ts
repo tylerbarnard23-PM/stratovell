@@ -136,3 +136,40 @@ describe("proposal concentration with an unvalued investment", () => {
   });
 });
 
+// COMPACT_CLIENT_PROPOSAL.md: the recorded wording defect ("Apple Inc., held in 1 holdings, together come to"). The
+// largest exposure before the changes is one holding and a combined exposure is largest after them. Hand calculation:
+// the fund is 60,000 of a 220,000 scope (27.3%); trimming it by 35,000 leaves 25,000 (11.4%); Acme Corp's two holdings
+// (30,000 and 25,000) come to 55,000 (25.0%), and Acme Corp in Fictional Joint (30,000, 13.6%) is the largest holding.
+describe("concentration wording v2 (executive-v4)", () => {
+  const BIG_FUND = HOLDINGS.map((x) => (x.id === "fund" ? { ...x, nativeMarketValue: 60_000 } : x));
+  function bigFund(recs: Recommendation[]) {
+    const holdings = normalizeHoldings(BIG_FUND, [], "USD");
+    const draft = { ...newWorkingDraft(T, recs.map((r) => r.id)), scopeAccountIds: null };
+    const desk = evaluateDesk({ holdings, accounts: ACCOUNTS, recommendations: recs, draft, fx, view: "draft" });
+    return concentrationSummary({ desk, holdings, classifications: [] });
+  }
+  const trim = [rec({ relatedHoldingId: "fund", actionAmount: 35_000 })];
+  const HOLDING_SENTENCE =
+    "The largest single holding is Fictional Total Market Fund at 27.3% of the investment scope now. After the proposed changes it is 11.4%, and Acme Corp (Fictional Joint) becomes the largest single holding at 13.6%.";
+
+  it("keeps the earlier wording byte for byte by default, for documents of earlier versions", () => {
+    expect(concentrationSentences(bigFund(trim))).toEqual([
+      HOLDING_SENTENCE,
+      "Fictional Total Market Fund, held in 1 holdings, together come to 27.3% of the investment scope now and 11.4% after the proposed changes, when Acme Corp is the largest combined exposure at 25.0%. These combined figures are not single holdings.",
+    ]);
+  });
+
+  it("states a single holding once and names the combined exposure that becomes the largest", () => {
+    expect(concentrationSentences(bigFund(trim), { grammar: "v2" })).toEqual([
+      HOLDING_SENTENCE,
+      "After the proposed changes the largest combined exposure is Acme Corp, at 25.0% of the investment scope across 2 holdings. This combined figure is not a single holding.",
+    ]);
+  });
+
+  it("words an unchanged combined exposure as before, and never says 1 holdings", () => {
+    const v1 = concentrationSentences(summary([]));
+    const v2 = concentrationSentences(summary([]), { grammar: "v2" });
+    expect(v2).toEqual(v1);
+    for (const s of [bigFund([]), bigFund(trim), summary([])]) expect(concentrationSentences(s, { grammar: "v2" }).join(" ")).not.toMatch(/\b1 holdings\b|held in 1 holding, together/);
+  });
+});

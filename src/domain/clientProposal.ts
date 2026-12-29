@@ -9,14 +9,26 @@
 // ACCEPTANCE_CORRECTIONS.md findings 2, 3 and 5: "executive-v3" keeps executive-v2's sections and adds the corrected
 // concentration and liquidity wording and the advisor record's page layout. A version approved with "executive-v2"
 // keeps its own wording and layout, byte for byte.
-export const CLIENT_PROPOSAL = "executive-v3" as const;
-export const CLIENT_PROPOSALS = ["executive-v1", "executive-v2", "executive-v3"] as const;
+// COMPACT_CLIENT_PROPOSAL.md: "executive-v4" keeps everything executive-v3 prints and adds the client meeting proposal
+// (layout "meeting-v1") and the corrected concentration wording. A version approved with an earlier marker offers no
+// meeting proposal and reprints its documents byte for byte. A later change to the meeting layout is a new marker.
+export const CLIENT_PROPOSAL = "executive-v4" as const;
+export const CLIENT_PROPOSALS = ["executive-v1", "executive-v2", "executive-v3", "executive-v4"] as const;
 export type ClientProposal = (typeof CLIENT_PROPOSALS)[number];
 
 /** The layouts with executive-v2's executive sections (C4), and every later one. */
-export const hasExecutiveSections = (layout: ClientProposal | undefined): boolean => layout === "executive-v2" || layout === "executive-v3";
-/** The layouts with the acceptance corrections (findings 2, 3 and 5). */
-export const hasAcceptanceCorrections = (layout: ClientProposal | undefined): boolean => layout === "executive-v3";
+export const hasExecutiveSections = (layout: ClientProposal | undefined): boolean => layout === "executive-v2" || layout === "executive-v3" || layout === "executive-v4";
+/** The layouts with the acceptance corrections (findings 2, 3 and 5), and every later one. */
+export const hasAcceptanceCorrections = (layout: ClientProposal | undefined): boolean => layout === "executive-v3" || layout === "executive-v4";
+
+/** The meeting proposal's layout version for a client proposal marker; null where the marker offers none. */
+export type MeetingLayout = "meeting-v1";
+export const meetingLayoutOf = (layout: ClientProposal | undefined): MeetingLayout | null => (layout === "executive-v4" ? "meeting-v1" : null);
+/** The concentration wording a marker prints (engines/exposureEngine concentrationSentences). */
+export const concentrationGrammarOf = (layout: ClientProposal | undefined): "v1" | "v2" => (layout === "executive-v4" ? "v2" : "v1");
+
+/** Which client document to render: the comprehensive proposal or the meeting proposal. */
+export type ClientLayout = "full" | "meeting";
 
 /** The required discovery questions at approval (requiredDiscovery): how many, and how many were answered and reviewed. */
 export interface RequiredDiscoveryCount {

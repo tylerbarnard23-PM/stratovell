@@ -91,7 +91,7 @@ const underV2 = (v: ApprovedSnapshot): ApprovedSnapshot => ({ ...v, inputs: { ..
 describe("finding 5: advisor record layout", () => {
   it("executive-v3 prints the record as one flow with physical page numbers and one watermark per page", async () => {
     const { m, v } = await version();
-    expect(v.inputs.clientProposal).toBe("executive-v3");
+    expect(v.inputs.clientProposal).toBe("executive-v4");
     const html = record(m, v);
     expect(html).toContain('class="pdf-document pdf-record-flow"');
     expect(html).toContain('"Page " counter(page)');

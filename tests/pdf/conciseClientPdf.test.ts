@@ -746,7 +746,7 @@ describe("C4: executive-v2's Contents names exactly what it leaves out, and what
     expect(m.contentsInclusion(store(m).proposalSections, m.clientTopicFindings({ client: store(m).client, accounts: store(m).accounts, holdings: m.normalizeHoldings(store(m).holdings, store(m).fxRates, "USD"), proposedHoldings: [], approved: [], classifications: store(m).classifications })).sections.find((x) => x.key === "executive_summary")?.included).toBe(false);
     const v = approveNow(m);
     // ACCEPTANCE_CORRECTIONS.md (intended update): a version approved now freezes executive-v3, which keeps executive-v2's sections.
-    expect(v.inputs.clientProposal).toBe("executive-v3");
+    expect(v.inputs.clientProposal).toBe("executive-v4");
     const html = markup(m, v, "issued");
     const t = textOf(html);
     expect(inc.topics.every((x) => !x.included)).toBe(true);

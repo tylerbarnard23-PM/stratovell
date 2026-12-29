@@ -178,7 +178,7 @@ describe("C4: the executive-v2 marker", () => {
   it("a version approved now freezes executive-v2; the fingerprint covers it; a backup restores it", async () => {
     const { m, v2 } = await okaforV2();
     // ACCEPTANCE_CORRECTIONS.md (intended update): a version approved now freezes executive-v3, which keeps executive-v2's sections.
-    expect((v2.inputs as { clientProposal?: string }).clientProposal).toBe("executive-v3");
+    expect((v2.inputs as { clientProposal?: string }).clientProposal).toBe("executive-v4");
     expect(m.snapshotIntegrity(v2)).toBeNull();
     expect(m.snapshotStatus(v2, store(m) as never, NOW)).toEqual({ kind: "matches" });
     const parsed = m.parseBackup(m.serializeBackup(m.createBackup(store(m), NOW)), { disclosureIds: m.DISCLOSURE_LIBRARY.map((d) => d.id) });

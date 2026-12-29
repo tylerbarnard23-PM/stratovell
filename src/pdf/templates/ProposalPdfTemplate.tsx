@@ -26,7 +26,7 @@ import type { HoldingCurrencyLabels } from "@/domain/holdingCurrencyLabels";
 import type { RecordLayout } from "@/domain/recordLayout";
 import type { ClientSections } from "@/domain/clientSections";
 import type { ClientWording } from "@/domain/clientWording";
-import { hasAcceptanceCorrections, hasExecutiveSections, type ClientProposal, type RequiredDiscoveryCount } from "@/domain/clientProposal";
+import { hasAcceptanceCorrections, hasExecutiveSections, type ClientProposal, type RequiredDiscoveryCount, concentrationGrammarOf, meetingLayoutOf } from "@/domain/clientProposal";
 import { costBasisText, dataCompleteness, requiredDiscoveryText, valuedText } from "@/engines/dataCompleteness";
 import { typeLabel } from "@/domain/recommendationTypes";
 import { HELD_STRATEGY_HEADING, claudeWords, clientProse, clientTitle, heldAcross, heldOutcomes, joinedTitles, plannedWithdrawal, withdrawalApart } from "@/engines/clientWording";
@@ -1016,7 +1016,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
       if (corrected && execDesk) {
         // ACCEPTANCE_CORRECTIONS.md finding 2: from the shared desk, cash left out, a new largest holding named, and a
         // combined exposure to one security or issuer kept apart from a single holding.
-        execRisks.push(...concentrationSentences(concentrationSummary({ desk: execDesk, holdings, classifications: props.classifications ?? [], recommendations: desk ? approvedRecs : proposedRecs })));
+        execRisks.push(...concentrationSentences(concentrationSummary({ desk: execDesk, holdings, classifications: props.classifications ?? [], recommendations: desk ? approvedRecs : proposedRecs }), { grammar: concentrationGrammarOf(props.clientProposal) }));
       } else if (top && total > 0 && totalAfter > 0) {
         const a = after.find((h) => h.id === top.id);
         execRisks.push(`The largest single holding, ${top.name}, is ${((top.v / total) * 100).toFixed(1)}% of the investment scope now and ${(((a ? reportingValue(a) ?? 0 : 0) / totalAfter) * 100).toFixed(1)}% after the proposed changes.`);
