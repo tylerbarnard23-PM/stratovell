@@ -1,6 +1,7 @@
 import type { Account, AssetClass, ClientProfile, CurrencyCode, DraftInputRate, FxRate, Recommendation, WorkingDraft } from "@/domain/types";
 import type { SecurityClassification } from "@/domain/classification";
 import { deskActions, evaluateDesk, inputBasisOf, inputsChanged, scopeAccountIds, type DeskResult } from "./allocationDesk";
+import { SWAPS } from "./actionTaxFacts";
 import { approvalUncertainties, saleTaxFacts, type ApprovalUncertainty } from "./approvalUncertainties";
 import { costIncomeCoverage, type CoverageFigure } from "./costIncome";
 import { concentrationSummary, type ExposureShare, type HoldingShare } from "./exposureEngine";
@@ -9,6 +10,7 @@ import { liquidityMessage, liquidityPlan, type LiquidityPlan } from "./liquidity
 import type { NormalizedHolding } from "./normalizationEngine";
 import { applyRecommendationsToProposed, applyWithActionRecord, type CashShortfall, type FxContext } from "./proposalEngine";
 import { sleeveRefs } from "./strategyProposals";
+import { amountsInReporting } from "./recommendationAmounts";
 import { valueProvenance } from "./valuationProvenance";
 
 // docs/roadmap/SCENARIO_COMPARISON.md: named scenarios (the workspace's alternatives) side by side with the current
@@ -20,15 +22,28 @@ import { valueProvenance } from "./valuationProvenance";
 export interface ScenarioFigures {
   /** The valued scope total, in the reporting currency. */
   total: number;
+  /** Shares of the valued total. `driftPts` is withheld (null) for every class while `valuedOnly`. */
   rows: { assetClass: AssetClass; label: string; value: number; pct: number | null; targetPct: number | null; driftPts: number | null }[];
+  /** A scope holding has no value: every share here is of the valued holdings only, and no drift is stated. */
+  valuedOnly: boolean;
   cash: { total: number; pct: number | null; accounts: { accountId: string; accountName: string; value: number }[] };
-  /** Each funding rule's reserve against its eligible cash, in the reserve's own currency; `unverified` says why it can't be checked. */
-  reserves: { accountId: string; accountName: string; reserve: number; currency: CurrencyCode | null; headroom: number | null; breached: boolean; unverified: string | null }[];
+  /** The reserves of this scope's own accounts against their eligible cash, in the reserve's own currency; `unverified` says why one can't be checked. */
+  reserves: ScenarioReserve[];
   /** The largest single holding and combined exposure; `withheld` while a scope holding has no value (no share is stated). */
   concentration: { holding: HoldingShare | null; exposure: ExposureShare | null; withheld: boolean };
   unvalued: { id: string; name: string }[];
   /** Supplied expense ratios and yields only, with their coverage (costIncome); never extrapolated. */
   fees: { expense: CoverageFigure; income: CoverageFigure };
+}
+
+export interface ScenarioReserve {
+  accountId: string;
+  accountName: string;
+  reserve: number;
+  currency: CurrencyCode | null;
+  headroom: number | null;
+  breached: boolean;
+  unverified: string | null;
 }
 
 export interface ScopeGroup {
@@ -41,6 +56,10 @@ export interface ScopeGroup {
   /** The current portfolio of these accounts: the evaluator with no actions. */
   current: ScenarioFigures;
   scenarioIds: string[];
+  /** The earliest and latest value dates of these accounts' holdings. */
+  valueDates: { earliest: string; latest: string } | null;
+  /** The exchange rates these accounts' holdings are valued with, each with its own date. */
+  rates: DraftInputRate[];
 }
 
 export interface ScenarioColumn {
@@ -63,9 +82,14 @@ export interface ScenarioColumn {
   };
   transactions: {
     actions: { id: string; title: string }[];
-    /** Value bought and sold across in-scope investments (cash lines excluded), in the reporting currency. */
+    /**
+     * Value bought and sold across in-scope investments (cash lines excluded), in the reporting currency, one applied
+     * action at a time. A same-exposure swap counts its entered size on both sides (the lot sold, its replacement bought).
+     */
     purchases: number;
     sales: number;
+    /** Holdings swapped with no size that can be stated: bought and sold leave them out, so they are incomplete. */
+    turnoverUnknown: string[];
     /** Proposed minus current cash in the scope. */
     netCash: number;
     leftOut: KeepOrMoveSide["leftOut"];
@@ -74,7 +98,14 @@ export interface ScenarioColumn {
     fundingStatus: KeepOrMoveSide["fundingStatus"];
     unverifiedReasons: string[];
   };
-  liquidity: { status: LiquidityPlan["status"]; message: string | null };
+  liquidity: {
+    status: LiquidityPlan["status"];
+    message: string | null;
+    /** What funds a confirmed reserve: recorded cash, this scenario's approved actions, or its unapproved (simulated) ones. */
+    fundingBasis: "recorded" | "approved" | "simulated" | null;
+  };
+  /** Account-level checks outside this scenario's accounts that approval still applies: reserves short or unverifiable there. */
+  outsideScope: { reserves: ScenarioReserve[] };
   /** The holdings it sells (with a tax question) and the facts their tax turns on that aren't recorded. */
   tax: { sold: string[]; gaps: string[] };
   /** The material uncertainties approval would list, tax excepted (shown in `tax`). */
@@ -93,16 +124,13 @@ export interface ScenarioComparison {
   scenarios: ScenarioColumn[];
   comparability: {
     scopesDiffer: boolean;
-    /** Plain sentences: what isn't comparable, or isn't fully known, and why. */
+    /** Plain sentences: what isn't comparable, or isn't fully known, and why. Dates and rates are per scope group. */
     notes: string[];
-    /** The earliest and latest value dates in the scopes compared. */
-    valueDates: { earliest: string; latest: string } | null;
-    /** The exchange rates the current holdings are valued with. */
-    rates: DraftInputRate[];
   };
   /** Controls every scenario shares: each account's funding rule, and the client's planned withdrawal. */
   shared: {
-    fundingRules: { accountId: string; accountName: string; cashName: string | null; reserve: number; currency: CurrencyCode | null }[];
+    /** Each rule with the scope groups (keys) whose accounts include it. */
+    fundingRules: { accountId: string; accountName: string; cashName: string | null; reserve: number; currency: CurrencyCode | null; scopeKeys: string[] }[];
     withdrawal: string | null;
   };
 }
@@ -114,6 +142,31 @@ const quoted = (names: string[]) => list(names.map((n) => `“${n}”`));
 const accountsPhrase = (g: { accountNames: string[]; chosen: boolean }) =>
   g.accountNames.length <= 3 ? list(g.accountNames) : g.chosen ? `${g.accountNames.length} chosen accounts` : `all ${g.accountNames.length} accounts`;
 
+const reserveOf = (r: DeskResult["reserves"][number]): ScenarioReserve => ({ accountId: r.accountId, accountName: r.accountName, reserve: r.reserve, currency: r.reserveCurrency ?? r.currency, headroom: r.headroom, breached: r.breached, unverified: reserveUnverifiedReason(r) });
+
+/** Value dates of a set of holdings, earliest and latest. */
+function datesOf(hs: NormalizedHolding[]) {
+  const dates = hs.map((h) => valueProvenance(h).date).filter((x): x is string => !!x).sort();
+  return dates.length ? { earliest: dates[0], latest: dates[dates.length - 1] } : null;
+}
+
+/**
+ * The size of a same-exposure swap the evaluator applied, in the reporting currency: its entered amount (converted by
+ * the evaluator's own rule) or percentage of the holding's value at that point. Null when none can be stated: no
+ * amount, an explicit target, or more than the holding held.
+ */
+function swapSize(rec: Recommendation, before: number, fx: FxContext): number | null {
+  if (rec.proposedValue != null || rec.actionAmount == null || !(before > 0)) return null;
+  let size: number;
+  if (rec.actionAmountUnit === "percent") size = before * (Math.abs(rec.actionAmount) / 100);
+  else {
+    const a = amountsInReporting(rec, fx);
+    if (!a.ok || a.amounts.actionAmount == null) return null;
+    size = Math.abs(a.amounts.actionAmount);
+  }
+  return size > before + 0.005 ? null : size;
+}
+
 function figuresOf(input: {
   desk: DeskResult;
   side: "current" | "proposed";
@@ -122,23 +175,26 @@ function figuresOf(input: {
   classifications: readonly SecurityClassification[];
   actions: Recommendation[];
   sleeveIds: ReadonlySet<string>;
+  scopeIds: ReadonlySet<string>;
 }): ScenarioFigures {
   const { desk, side } = input;
   const total = desk.totals[side];
+  const withheld = desk.unvalued.length > 0;
   const rows = desk.rows.map((r) => {
     const value = side === "current" ? r.current : r.proposed;
     const share = side === "current" ? r.currentPct : r.proposedPct;
-    return { assetClass: r.assetClass, label: r.label, value, pct: share, targetPct: side === "current" ? null : r.targetPct, driftPts: side === "current" ? null : r.driftPts };
+    // Review of e9fa8e9: a class's drift over a partial denominator would mislead, as the whole-scope distance would.
+    return { assetClass: r.assetClass, label: r.label, value, pct: share, targetPct: side === "current" ? null : r.targetPct, driftPts: side === "current" || withheld ? null : r.driftPts };
   });
   const cashAccounts = desk.cash.map((c) => ({ accountId: c.accountId, accountName: c.accountName, value: side === "current" ? c.current : c.proposed }));
   const cashTotal = cashAccounts.reduce((a, c) => a + c.value, 0);
   const conc = concentrationSummary({ desk, holdings: input.holdings, classifications: input.classifications, recommendations: input.actions });
-  const withheld = desk.unvalued.length > 0;
   return {
     total,
     rows,
+    valuedOnly: withheld,
     cash: { total: cashTotal, pct: pct(cashTotal, total), accounts: cashAccounts },
-    reserves: desk.reserves.map((r) => ({ accountId: r.accountId, accountName: r.accountName, reserve: r.reserve, currency: r.reserveCurrency ?? r.currency, headroom: r.headroom, breached: r.breached, unverified: reserveUnverifiedReason(r) })),
+    reserves: desk.reserves.filter((r) => input.scopeIds.has(r.accountId)).map(reserveOf),
     concentration: {
       holding: withheld ? null : side === "current" ? conc.holding.before : conc.holding.after,
       exposure: withheld ? null : side === "current" ? conc.exposure.before : conc.exposure.after,
@@ -191,14 +247,15 @@ export function compareScenarios(input: {
       accountIds: ids,
       accountNames: ids.map((id) => names.get(id) ?? id),
       chosen: d.scopeAccountIds != null,
-      current: figuresOf({ desk, side: "current", holdings, scopeHoldings: { current: scoped, proposed: scoped }, classifications, actions: [], sleeveIds }),
+      current: figuresOf({ desk, side: "current", holdings, scopeHoldings: { current: scoped, proposed: scoped }, classifications, actions: [], sleeveIds, scopeIds: new Set(ids) }),
       scenarioIds: [d.id],
+      // Review of e9fa8e9: each table's own dates and rates, not the household's.
+      valueDates: datesOf(scoped),
+      rates: inputBasisOf({ holdings: scoped, accounts, actions: [], fxRates: input.fxRates, reportingCurrency }).rates,
     });
   }
 
-  const baseRates = inputBasisOf({ holdings, accounts, actions: [], fxRates: input.fxRates, reportingCurrency }).rates;
   const rateKey = (r: DraftInputRate) => `${r.base}/${r.quote}@${r.rate}@${r.asOf}`;
-  const baseKeys = new Set(baseRates.map(rateKey));
   const plans: LiquidityPlan[] = [];
 
   const scenarios: ScenarioColumn[] = drafts.map((d, i) => {
@@ -207,6 +264,8 @@ export function compareScenarios(input: {
     const km = compareKeepAndMove({ holdings, accounts, recommendations, draft: d, fx });
     const desk = evaluateDesk({ holdings, accounts, recommendations, draft: d, fx, view: "draft" });
     const actions = deskActions(recommendations, d, "draft");
+    const group = groups.find((g) => g.key === keyOf(d))!;
+    const members = new Set(d.memberIds);
     const proposed = applyRecommendationsToProposed(holdings, actions, accounts, fx).holdings as NormalizedHolding[];
     const after = figuresOf({
       desk,
@@ -216,6 +275,7 @@ export function compareScenarios(input: {
       classifications,
       actions,
       sleeveIds,
+      scopeIds: ids,
     });
 
     // Bought and sold: each applied action's own movement, from the evaluator's action record, so a reduction and an
@@ -224,11 +284,26 @@ export function compareScenarios(input: {
     const blocked = new Set(desk.blocked.flatMap((b) => b.recommendationIds));
     const run = applyWithActionRecord(holdings, actions, accounts, fx);
     const lineById = new Map([...holdings, ...(run.holdings as NormalizedHolding[])].map((x) => [x.id, x] as const));
+    const actionById = new Map(actions.map((r) => [r.id, r] as const));
     let purchases = 0;
     let sales = 0;
+    const turnoverUnknown: string[] = [];
     for (const a of run.applied) {
       const line = lineById.get(a.holdingId);
       if (!line || blocked.has(a.recommendationId) || line.assetClass === "cash" || !inScope(ids)(line)) continue;
+      // Review of e9fa8e9 (Codex): a same-exposure swap leaves the value where it is, but sells the lot and buys its
+      // replacement (actionTaxFacts.SWAPS). Its entered size counts on both sides; without one the totals are incomplete.
+      const r = actionById.get(a.recommendationId);
+      if (r && SWAPS.has(r.type)) {
+        const size = swapSize(r, a.before, fx);
+        if (size == null) {
+          if (!turnoverUnknown.includes(line.assetName)) turnoverUnknown.push(line.assetName);
+        } else {
+          purchases += size;
+          sales += size;
+        }
+        continue;
+      }
       const move = a.after - a.before;
       if (move > 0) purchases += move;
       else sales -= move;
@@ -242,12 +317,19 @@ export function compareScenarios(input: {
     const projected = recommendations.map((r) => (r.approvedByAdvisor === chosen.has(r.id) ? r : { ...r, approvedByAdvisor: chosen.has(r.id) }));
     const uncertainties = approvalUncertainties({ holdings, accounts, recommendations: projected, draft: d, fx, classifications, client: input.client, others }).filter((u) => u.kind !== "tax");
 
-    const plan: LiquidityPlan = input.client ? liquidityPlan({ client: input.client, accounts, holdings, draft: d, others, fxRates: input.fxRates, desk }) : { status: "none" };
+    // Review of e9fa8e9: the approved-only evaluation the Proposal workflow passes, limited to this scenario's own approved
+    // actions (the shared approved view applies every approved recommendation, another scenario's included).
+    const approvedHere = input.client
+      ? evaluateDesk({ holdings, accounts, recommendations: recommendations.filter((r) => !r.approvedByAdvisor || members.has(r.id)), draft: d, fx, view: "approved" })
+      : null;
+    const plan: LiquidityPlan = input.client ? liquidityPlan({ client: input.client, accounts, holdings, draft: d, others, fxRates: input.fxRates, desk, approved: approvedHere! }) : { status: "none" };
     plans.push(plan);
+    const funding = plan.status === "planned" ? plan.funding : null;
+    const fundingBasis = funding && (funding.state === "funded" || funding.state === "partial") ? funding.basis : null;
 
-    const members = new Set(d.memberIds);
     const memberRecs = recommendations.filter((r) => members.has(r.id));
     const basisInputs = { holdings, accounts, actions, fxRates: input.fxRates, reportingCurrency };
+    const groupRates = new Set(group.rates.map(rateKey));
     return {
       id: d.id,
       name: d.name,
@@ -266,6 +348,7 @@ export function compareScenarios(input: {
         actions: km.move.actions,
         purchases,
         sales,
+        turnoverUnknown,
         netCash,
         leftOut: km.move.leftOut,
         shortfalls: km.move.shortfalls,
@@ -273,12 +356,14 @@ export function compareScenarios(input: {
         fundingStatus: km.move.fundingStatus,
         unverifiedReasons: km.move.unverifiedReasons,
       },
-      liquidity: { status: plan.status, message: plan.status === "none" ? null : liquidityMessage(plan) },
+      liquidity: { status: plan.status, message: plan.status === "none" ? null : liquidityMessage(plan), fundingBasis },
+      outsideScope: { reserves: desk.reserves.filter((r) => !ids.has(r.accountId)).map(reserveOf).filter((r) => r.breached || r.unverified) },
       tax: { sold: tax.sold, gaps: [...tax.basisMissing, ...tax.treatmentMissing] },
       uncertainties,
       inputs: {
         changedSinceRecorded: inputsChanged(d.inputBasis, basisInputs),
-        extraRates: inputBasisOf(basisInputs).rates.filter((r) => !baseKeys.has(rateKey(r))),
+        // Review of e9fa8e9: rates its actions add to those its own accounts' holdings are valued with.
+        extraRates: inputBasisOf({ ...basisInputs, holdings: holdings.filter(inScope(ids)) }).rates.filter((r) => !groupRates.has(rateKey(r))),
       },
     };
   });
@@ -296,22 +381,20 @@ export function compareScenarios(input: {
     const missing = g.current.unvalued.map((u) => u.name);
     if (missing.length)
       notes.push(
-        `${list(missing)} ${missing.length === 1 ? "has" : "have"} no value in ${reportingCurrency}, so the weights for ${accountsPhrase(g)} cover only the valued holdings, and the largest holding, its share and the distance to target are withheld.`
+        `${list(missing)} ${missing.length === 1 ? "has" : "have"} no value in ${reportingCurrency}, so the weights for ${accountsPhrase(g)} cover only the valued holdings, and each class's drift, the largest holding, its share and the distance to target are withheld.`
       );
   }
   const changed = scenarios.filter((s) => s.inputs.changedSinceRecorded).map((s) => s.name);
   if (changed.length)
     notes.push(`The accepted values or exchange rates have changed since ${changed.length === 1 ? "it was" : "they were"} last edited: ${quoted(changed)}. Every scenario here is evaluated with today's.`);
 
-  const scoped = holdings.filter((h) => groups.some((g) => g.accountIds.includes(h.accountId)) && !h.isLiability);
-  const dates = scoped.map((h) => valueProvenance(h).date).filter((x): x is string => !!x).sort();
   const inAnyScope = new Set(groups.flatMap((g) => g.accountIds));
   const planned = plans.find((p): p is Extract<LiquidityPlan, { status: "planned" }> => p.status === "planned");
   return {
     reportingCurrency,
     groups,
     scenarios,
-    comparability: { scopesDiffer, notes, valueDates: dates.length ? { earliest: dates[0], latest: dates[dates.length - 1] } : null, rates: baseRates },
+    comparability: { scopesDiffer, notes },
     shared: {
       fundingRules: accounts
         .filter((a) => a.funding && inAnyScope.has(a.id))
@@ -321,6 +404,7 @@ export function compareScenarios(input: {
           cashName: holdings.find((h) => h.id === a.funding!.cashHoldingId && h.accountId === a.id)?.assetName ?? null,
           reserve: a.funding!.reserve,
           currency: a.funding!.reserveCurrency ?? null,
+          scopeKeys: groups.filter((g) => g.accountIds.includes(a.id)).map((g) => g.key),
         })),
       withdrawal: planned ? `${planned.withdrawal.amount.toLocaleString("en-US", { maximumFractionDigits: 2 })} ${planned.withdrawal.currency}, ${planned.withdrawal.timingLabel}` : null,
     },

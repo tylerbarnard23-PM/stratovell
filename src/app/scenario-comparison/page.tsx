@@ -230,6 +230,9 @@ function SharedControls({ c }: { c: ScenarioComparison }) {
         {c.shared.fundingRules.map((r) => (
           <li key={r.accountId}>
             {r.accountName} funds purchases from {r.cashName ?? "its eligible cash"} and keeps {money(r.reserve, r.currency)} in reserve. This rule belongs to the account: changing it on the desk changes it for every scenario.
+            {c.groups.length > 1 && r.scopeKeys.length < c.groups.length && (
+              <> Applies in the table for {r.scopeKeys.map((k) => groupTitle(c.groups.find((g) => g.key === k)!)).join(" and ")} only; elsewhere it is shown as another account&apos;s reserve.</>
+            )}
           </li>
         ))}
         {c.shared.withdrawal && <li>The client&apos;s planned withdrawal: {c.shared.withdrawal}.</li>}
@@ -259,6 +262,10 @@ function GroupTable({ c, group }: { c: ScenarioComparison; group: ScopeGroup }) 
     return i >= 0 && i < SERIES.length ? SERIES[i] : OTHER;
   };
   const anyTargets = scenarios.some((s) => s.model.hasModel);
+  // Review of e9fa8e9: a holding without a value leaves every share partial; drift is withheld and the label says so.
+  const valuedOnly = cols.some((col) => col.figures.valuedOnly);
+  const outside = scenarios.some((sc) => sc.outsideScope.reserves.length > 0);
+  const addedRates = scenarios.some((sc) => sc.inputs.extraRates.length > 0);
   const reserveRules = [...new Map(cols.flatMap((col) => col.figures.reserves.map((r) => [r.accountId, r] as const))).values()];
   const feesShown = cols.some((col) => col.figures.fees.expense.value != null || col.figures.fees.income.value != null);
 
@@ -298,8 +305,11 @@ function GroupTable({ c, group }: { c: ScenarioComparison; group: ScopeGroup }) 
       )}
       <p className="mt-0.5 text-[12px] text-ink-500">
         {group.accountNames.length === 1 ? "One account" : `${group.accountNames.length} accounts`} in the weights
-        {c.comparability.valueDates && `, valued between ${formatCalendarDate(c.comparability.valueDates.earliest)} and ${formatCalendarDate(c.comparability.valueDates.latest)}`}
-        {c.comparability.rates.length > 0 && `, with ${c.comparability.rates.map((r) => `${r.base}/${r.quote} ${r.rate}`).join(", ")}`}.
+        {group.valueDates &&
+          (group.valueDates.earliest === group.valueDates.latest
+            ? `, valued on ${formatCalendarDate(group.valueDates.earliest)}`
+            : `, valued between ${formatCalendarDate(group.valueDates.earliest)} and ${formatCalendarDate(group.valueDates.latest)}`)}
+        {group.rates.length > 0 ? `, with ${rateList(group.rates)}` : ", with no exchange rate"}.
       </p>
       <Card className="mt-3">
         <CardBody className="px-0 py-0">
@@ -327,7 +337,12 @@ function GroupTable({ c, group }: { c: ScenarioComparison; group: ScopeGroup }) 
               <Section title="Allocation">
                 <Row
                   label="Mix"
-                  hint={anyTargets ? "Upper bar: the portfolio. Lower bar: the scenario's targets." : undefined}
+                  hint={
+                    <>
+                      {valuedOnly && <span className="block text-warning-600">Shares of the valued holdings only</span>}
+                      {anyTargets && "Upper bar: the portfolio. Lower bar: the scenario's targets."}
+                    </>
+                  }
                   cells={(col) => <AllocationBars figures={col.figures} colour={colour} showTarget={col.s?.model.hasModel ?? false} />}
                   testid="sc-row-bars"
                 />
@@ -349,7 +364,7 @@ function GroupTable({ c, group }: { c: ScenarioComparison; group: ScopeGroup }) 
                           {r.targetPct != null && (
                             <span className="block text-[12px] text-ink-500">
                               target {pct1(r.targetPct)}
-                              {r.driftPts != null && `, ${pts(r.driftPts)}`}
+                              {col.figures.valuedOnly ? ", drift withheld" : r.driftPts != null && `, ${pts(r.driftPts)}`}
                             </span>
                           )}
                         </>
@@ -379,7 +394,7 @@ function GroupTable({ c, group }: { c: ScenarioComparison; group: ScopeGroup }) 
               </Section>
 
               <Section title="Cash and reserves">
-                <Row label="Cash" cells={(col) => <>{money(col.figures.cash.total)}<span className="block text-[12px] text-ink-500">{pct1(col.figures.cash.pct)} of the scope</span></>} testid="sc-row-cash" />
+                <Row label="Cash" cells={(col) => <>{money(col.figures.cash.total)}<span className="block text-[12px] text-ink-500">{pct1(col.figures.cash.pct)} {col.figures.valuedOnly ? "of the valued holdings" : "of the scope"}</span></>} testid="sc-row-cash" />
                 {reserveRules.map((rule) => (
                   <Row
                     key={rule.accountId}
@@ -399,6 +414,27 @@ function GroupTable({ c, group }: { c: ScenarioComparison; group: ScopeGroup }) 
                     testid={`sc-row-reserve-${rule.accountId}`}
                   />
                 ))}
+                {outside && (
+                  <Row
+                    label="Other accounts' reserves"
+                    hint="Outside this table's accounts; approval still checks them"
+                    cells={(col) => {
+                      if (!col.s) return none;
+                      const xs = col.s.outsideScope.reserves;
+                      if (xs.length === 0) return <span className="text-ink-500">None short</span>;
+                      return (
+                        <ul className="space-y-0.5 whitespace-normal text-warning-600">
+                          {xs.map((r) => (
+                            <li key={r.accountId}>
+                              {r.unverified ? `${r.accountName}: can't be checked (${r.unverified})` : `${r.accountName} ${formatCurrency(-(r.headroom ?? 0), r.currency ?? cur)} short`}
+                            </li>
+                          ))}
+                        </ul>
+                      );
+                    }}
+                    testid="sc-row-outside"
+                  />
+                )}
                 {scenarios.some((s) => s.liquidity.message) && (
                   <Row label="Planned withdrawal" cells={(col) => (col.s?.liquidity.message ? <span className="block max-w-[34ch] whitespace-normal">{col.s.liquidity.message}</span> : none)} testid="sc-row-liquidity" />
                 )}
@@ -454,8 +490,16 @@ function GroupTable({ c, group }: { c: ScenarioComparison; group: ScopeGroup }) 
                   }
                   testid="sc-row-actions"
                 />
-                <Row label="Bought" cells={(col) => (col.s ? money(col.s.transactions.purchases) : none)} testid="sc-row-bought" />
-                <Row label="Sold" cells={(col) => (col.s ? money(col.s.transactions.sales) : none)} testid="sc-row-sold" />
+                <Row label="Bought" cells={(col) => (col.s ? <Turnover s={col.s} value={money(col.s.transactions.purchases)} /> : none)} testid="sc-row-bought" />
+                <Row label="Sold" cells={(col) => (col.s ? <Turnover s={col.s} value={money(col.s.transactions.sales)} /> : none)} testid="sc-row-sold" />
+                {addedRates && (
+                  <Row
+                    label="Exchange rates added"
+                    hint="Used by the scenario's actions, beyond this table's holdings"
+                    cells={(col) => (!col.s ? none : col.s.inputs.extraRates.length === 0 ? <span className="text-ink-500">None</span> : <span className="block whitespace-normal">{rateList(col.s.inputs.extraRates)}</span>)}
+                    testid="sc-row-rates"
+                  />
+                )}
                 <Row label="Change in cash" cells={(col) => (col.s ? signedMoney(col.s.transactions.netCash) : none)} testid="sc-row-netcash" />
                 <Row label="Funding" cells={(col) => (col.s ? <FundingCell s={col.s} cur={cur} /> : none)} testid="sc-row-funding" />
               </Section>
@@ -535,6 +579,25 @@ function groupTitle(g: ScopeGroup) {
   if (g.accountNames.length === 1) return g.accountNames[0];
   if (g.accountNames.length <= 3) return g.accountNames.join(", ");
   return `${g.chosen ? "" : "All "}${g.accountNames.length} accounts`;
+}
+
+/** Exchange rates with their own dates, e.g. "EUR/USD 1.1 (Dec 10, 2026)". */
+function rateList(rates: { base: string; quote: string; rate: number; asOf: string }[]) {
+  return rates.map((r) => `${r.base}/${r.quote} ${r.rate} (${formatCalendarDate(r.asOf)})`).join(", ");
+}
+
+/** Bought or sold, marked incomplete when a swap's size can't be stated (never shown as no trading). */
+function Turnover({ s, value }: { s: ScenarioColumn; value: string }) {
+  const unknown = s.transactions.turnoverUnknown;
+  if (unknown.length === 0) return <>{value}</>;
+  return (
+    <span className="block whitespace-normal">
+      {value}
+      <span className="block text-[12px] text-warning-600">
+        Incomplete: the size of the {unknown.join(" and ")} {unknown.length === 1 ? "swap isn't" : "swaps aren't"} entered
+      </span>
+    </span>
+  );
 }
 
 function FundingCell({ s, cur }: { s: ScenarioColumn; cur: string }) {

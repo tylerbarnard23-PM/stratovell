@@ -108,6 +108,28 @@ function threeScenarios(m: M) {
   st.addDraftEdit(edit(m, "rec_raise", "h_bd", "reduce", 15_000));
 }
 
+/**
+ * Three scenarios where the IRA is valued on 1 December, partly in EUR, and the brokerage on 15 December in USD.
+ * Liquidity covers the brokerage only and adds a purchase entered in GBP; the IRA keeps an 8,000 reserve on 5,000 of cash.
+ */
+function scopedInputs(m: M) {
+  threeScenarios(m);
+  const st = m.useAtlasStore.getState();
+  m.useAtlasStore.setState({
+    holdings: [
+      ...st.holdings.map((x) => (x.accountId === "acc_ira" ? { ...x, valuationDate: "2026-12-01", valuationSource: { ...x.valuationSource, asOf: "2026-12-01" } } : x)),
+      holding({ id: "h_eur", accountId: "acc_ira", assetName: "Euro Bond Fund", assetClass: "fixed_income", nativeMarketValue: 8_000, currency: "EUR", valuationDate: "2026-12-01", valuationSource: { kind: "statement", asOf: "2026-12-01", confidence: "high" } }),
+    ],
+    fxRates: [
+      { base: "EUR", quote: "USD", rate: 1.1, asOf: "2026-12-10", source: "Manual" },
+      { base: "GBP", quote: "USD", rate: 1.25, asOf: "2026-12-12", source: "Manual" },
+    ],
+  });
+  m.useAtlasStore.getState().setDraftScope(["acc_brk"]);
+  addToOpen(m, [rec({ id: "rec_gbp", type: "increase", relatedHoldingId: "h_eq", relatedAccountId: "acc_brk", actionAmount: 1_000, currency: "GBP" })]);
+  m.useAtlasStore.getState().setAccountFunding("acc_ira", { cashHoldingId: "h_ira_cash", reserve: 8_000, reserveCurrency: "USD" });
+}
+
 function compare(m: M) {
   const s = m.useAtlasStore.getState();
   const fx = { reportingCurrency: "USD" as const, rates: s.fxRates, now: new Date(NOW) };
@@ -123,6 +145,13 @@ function compare(m: M) {
   });
 }
 const byName = (c: ReturnType<typeof compare>, name: string) => c.scenarios.find((x) => x.name === name)!;
+const rec = (r: Pick<Recommendation, "id" | "type" | "relatedHoldingId"> & Partial<Recommendation>): Recommendation =>
+  ({ title: r.id, rationale: "Fictional", priority: "medium", approvedByAdvisor: false, status: "draft", includeInPdf: false, currency: "USD", createdAt: NOW, updatedAt: NOW, ...r }) as Recommendation;
+/** Adds actions to the open scenario, as the desk's own edits do. */
+const addToOpen = (m: M, recs: Recommendation[]) => {
+  const s = m.useAtlasStore.getState();
+  m.useAtlasStore.setState({ recommendations: [...s.recommendations, ...recs], workingDraft: { ...s.workingDraft, memberIds: [...s.workingDraft.memberIds, ...recs.map((r) => r.id)] } });
+};
 const pcts = (rows: { assetClass: string; pct: number | null }[]) => Object.fromEntries(rows.filter((r) => r.pct != null).map((r) => [r.assetClass, Math.round(r.pct! * 10) / 10]));
 
 describe("three scenarios side by side", () => {
@@ -201,11 +230,61 @@ describe("three scenarios side by side", () => {
     expect(byName(c, "Liquidity").transactions).toMatchObject({ purchases: 0, sales: 15_000 });
   });
 
+  it("counts a same-exposure swap's entered size as sold and bought, and says when a swap's size isn't known (review of e9fa8e9)", async () => {
+    const m = await load();
+    threeScenarios(m);
+    const st = m.useAtlasStore.getState();
+    st.duplicateDraft("Swaps", { withActions: false });
+    addToOpen(m, [
+      rec({ id: "rec_tlh", type: "tax_loss_harvest", relatedHoldingId: "h_eq", relatedAccountId: "acc_brk", actionAmount: 8_000 }),
+      rec({ id: "rec_loc", type: "improve_asset_location", relatedHoldingId: "h_ira_eq", relatedAccountId: "acc_ira", actionAmount: 50, actionAmountUnit: "percent" }),
+    ]);
+    m.useAtlasStore.getState().duplicateDraft("Unsized swap", { withActions: false });
+    addToOpen(m, [rec({ id: "rec_fee", type: "replace_high_fee_fund", relatedHoldingId: "h_bd", relatedAccountId: "acc_brk" })]);
+    const c = compare(m);
+    // 8,000 of Equity ETF A and half of the 40,000 Global Equity Fund: each lot sold and its replacement bought.
+    expect(byName(c, "Swaps").transactions).toMatchObject({ purchases: 28_000, sales: 28_000, netCash: 0, turnoverUnknown: [] });
+    expect(byName(c, "Swaps").tax.sold).toContain("Equity ETF A");
+    // No amount: the lot is sold (the tax row says so) but its size isn't known, so the totals are marked incomplete.
+    const unsized = byName(c, "Unsized swap");
+    expect(unsized.tax.sold).toEqual(["Bond ETF A"]);
+    expect(unsized.transactions.turnoverUnknown).toEqual(["Bond ETF A"]);
+    // The other scenarios are unchanged, and complete.
+    expect(byName(c, "Reallocation").transactions).toMatchObject({ purchases: 25_000, sales: 25_000, turnoverUnknown: [] });
+    expect(byName(c, "Liquidity").transactions).toMatchObject({ purchases: 0, sales: 15_000, turnoverUnknown: [] });
+  });
+
+  it("calls a reserve funded by this scenario's approved sale approved, never by another scenario's (review of e9fa8e9)", async () => {
+    const m = await load();
+    threeScenarios(m); // Liquidity is open: it raises 15,000 from Bond ETF A in the brokerage.
+    const st = m.useAtlasStore.getState();
+    st.setDiscoveryAnswer("liquidity", { need: "planned", amount: 20_000, currency: "USD", timing: "within_1_year" });
+    m.useAtlasStore.getState().recordDiscoveryReview();
+    // 5,000 of the brokerage's own reserve plus 20,000 for the withdrawal: 25,000, held once the raise is done.
+    expect(m.useAtlasStore.getState().confirmLiquidityReserve({ accountId: "acc_brk", reserve: 20_000 })).toEqual({ ok: true });
+    const raise = m.useAtlasStore.getState().recommendations.find((r) => r.id === "rec_raise")!;
+    m.useAtlasStore.getState().upsertRecommendation({ ...raise, approvedByAdvisor: true, status: "approved" });
+    // An unrelated action in the IRA, not yet approved.
+    m.useAtlasStore.getState().addDraftEdit(edit(m, "rec_ira_trim", "h_ira_eq", "reduce", 1_000));
+    // A copy that raises the same cash with its own, unapproved action.
+    m.useAtlasStore.getState().duplicateDraft("Liquidity B", { withActions: false });
+    m.useAtlasStore.getState().addDraftEdit(edit(m, "rec_raise_b", "h_bd", "reduce", 15_000));
+    const c = compare(m);
+    const liq = byName(c, "Liquidity");
+    expect(liq.liquidity.message).toMatch(/Funded in the approved proposal: Linden Brokerage's eligible cash after the approved actions is \$25,000/);
+    expect(liq.liquidity.fundingBasis).toBe("approved");
+    const b = byName(c, "Liquidity B");
+    expect(b.liquidity.fundingBasis).toBe("simulated");
+    expect(b.liquidity.message).toMatch(/Not funded yet: Linden Brokerage's recorded eligible cash is \$10,000.*funded only once those actions are approved/);
+    // Nothing was approved by comparing.
+    expect(m.useAtlasStore.getState().recommendations.filter((r) => r.approvedByAdvisor).map((r) => r.id)).toEqual(["rec_raise"]);
+  });
+
   it("names the shared funding controls and each scenario's approval state", async () => {
     const m = await load();
     threeScenarios(m);
     const c = compare(m);
-    expect(c.shared.fundingRules).toEqual([{ accountId: "acc_brk", accountName: "Linden Brokerage", cashName: "Brokerage cash", reserve: 5_000, currency: "USD" }]);
+    expect(c.shared.fundingRules).toEqual([{ accountId: "acc_brk", accountName: "Linden Brokerage", cashName: "Brokerage cash", reserve: 5_000, currency: "USD", scopeKeys: [c.groups[0].key] }]);
     for (const x of c.scenarios) expect(x.approval).toMatchObject({ approved: 0, approvedElsewhere: 0 });
     expect(byName(c, "Reallocation").approval).toMatchObject({ members: 2, pending: 2 });
   });
@@ -259,6 +338,40 @@ describe("comparability", () => {
       expect(x.model.offModel).toBeNull();
     }
     expect(c.comparability.notes.join(" ")).toMatch(/Euro Bond Fund has no value in USD/);
+    // Review of e9fa8e9: no asset class's drift is stated over a partial denominator, and the weights say so.
+    for (const x of c.scenarios) {
+      expect(x.after.rows.filter((r) => r.driftPts != null)).toEqual([]);
+      expect(x.after.valuedOnly).toBe(true);
+      expect(x.after.rows.find((r) => r.assetClass === "equity")!.targetPct).toBe(50);
+    }
+    expect(c.groups[0].current.valuedOnly).toBe(true);
+  });
+
+  it("states each table's own value dates, rates and reserves, and a scenario's extra rates with their dates (review of e9fa8e9)", async () => {
+    const m = await load();
+    scopedInputs(m);
+    const c = compare(m);
+    const [brk, both] = c.groups;
+    expect(brk.accountIds).toEqual(["acc_brk"]);
+    expect(byName(c, "Liquidity").after.reserves.map((r) => r.accountId)).toEqual(["acc_brk"]);
+    expect(brk.valueDates).toEqual({ earliest: DATE, latest: DATE });
+    expect(brk.rates).toEqual([]);
+    expect(both.valueDates).toEqual({ earliest: "2026-12-01", latest: DATE });
+    expect(both.rates.map((r) => `${r.base}/${r.quote}@${r.asOf}`)).toEqual(["EUR/USD@2026-12-10"]);
+    const liq = byName(c, "Liquidity");
+    expect(liq.inputs.extraRates.map((r) => `${r.base}/${r.quote}@${r.asOf}`)).toEqual(["GBP/USD@2026-12-12"]);
+    // Reserves: each table its own accounts; the IRA's shortfall is named as outside the brokerage table.
+    expect(liq.after.reserves.map((r) => r.accountId)).toEqual(["acc_brk"]);
+    expect(liq.outsideScope.reserves).toEqual([expect.objectContaining({ accountName: "Linden IRA", headroom: -3_000, breached: true })]);
+    expect(brk.current.reserves.map((r) => r.accountId)).toEqual(["acc_brk"]);
+    const keep = byName(c, "Keep current");
+    expect(keep.after.reserves.map((r) => r.accountId).sort()).toEqual(["acc_brk", "acc_ira"]);
+    expect(keep.outsideScope.reserves).toEqual([]);
+    // The shared rules say which tables they fall in.
+    expect(c.shared.fundingRules.map((r) => [r.accountName, r.scopeKeys])).toEqual([
+      ["Linden Brokerage", [brk.key, both.key]],
+      ["Linden IRA", [both.key]],
+    ]);
   });
 
   it("reports a reserve shortfall and a unit left out whole, and an action recorded against other inputs", async () => {
@@ -434,6 +547,47 @@ describe("the Compare scenarios page", () => {
     }
     expect(cell(html, "sc-row-offmodel", realloc)).toMatch(/Euro Bond Fund|no value/);
     expect(html).toMatch(/Euro Bond Fund has no value in USD/);
+    // Review of e9fa8e9: no class drift, and the weights say whose they are.
+    expect(cell(html, "sc-row-class-equity", realloc)).toMatch(/target 50\.0%, drift withheld/);
+    expect(cell(html, "sc-row-class-equity", realloc)).not.toMatch(/pts/);
+    expect(html.split('data-testid="sc-row-bars"')[1].split("</th>")[0]).toContain("Shares of the valued holdings only");
+    expect(cell(html, "sc-row-cash", "current")).toContain("of the valued holdings");
+  });
+
+  it("shows each table's own dates and rates, a scenario's added rate with its date, and other accounts' reserves apart (review of e9fa8e9)", async () => {
+    const m = await load();
+    scopedInputs(m);
+    const { formatCalendarDate } = await import("@/utils/formatting");
+    const html = await render(m);
+    const c = compare(m);
+    const [brk, both] = c.groups;
+    const section = (key: string) => html.split(`data-scope="${key}"`)[1].split("</section>")[0];
+    const head = (key: string) => section(key).split("<table")[0];
+    expect(head(brk.key)).toContain(formatCalendarDate(DATE));
+    expect(head(brk.key)).not.toContain(formatCalendarDate("2026-12-01"));
+    expect(head(brk.key)).not.toContain("EUR/USD");
+    expect(head(both.key)).toContain(`EUR/USD 1.1 (${formatCalendarDate("2026-12-10")})`);
+    const liq = byName(c, "Liquidity").id;
+    expect(cell(section(brk.key), "sc-row-rates", liq)).toContain(`GBP/USD 1.25 (${formatCalendarDate("2026-12-12")})`);
+    // The brokerage table shows its own reserve; the IRA's shortfall is named apart, as outside it.
+    expect(section(brk.key)).toContain('data-testid="sc-row-reserve-acc_brk"');
+    expect(section(brk.key)).not.toContain('data-testid="sc-row-reserve-acc_ira"');
+    expect(cell(section(brk.key), "sc-row-outside", liq)).toMatch(/Linden IRA[^<]*\$3,000\.00 short/);
+    expect(section(both.key)).toContain('data-testid="sc-row-reserve-acc_ira"');
+    // Shared rules say which table they apply in.
+    const shared = html.split('data-testid="scenario-shared"')[1].split("</section>")[0];
+    expect(shared).toMatch(/Linden IRA[^<]*Applies in the table for Linden Brokerage, Linden IRA only/);
+  });
+
+  it("marks bought and sold incomplete when a swap's size isn't entered (review of e9fa8e9)", async () => {
+    const m = await load();
+    threeScenarios(m);
+    m.useAtlasStore.getState().duplicateDraft("Unsized swap", { withActions: false });
+    addToOpen(m, [rec({ id: "rec_fee", type: "replace_high_fee_fund", relatedHoldingId: "h_bd", relatedAccountId: "acc_brk" })]);
+    const html = await render(m);
+    const id = byName(compare(m), "Unsized swap").id;
+    for (const row of ["sc-row-bought", "sc-row-sold"]) expect(cell(html, row, id)).toMatch(/Incomplete: the size of the Bond ETF A swap isn&#x27;t entered/);
+    expect(cell(html, "sc-row-bought", byName(compare(m), "Reallocation").id)).not.toMatch(/Incomplete/);
   });
 
   it("states the reserve shortfall and the scope difference, and renders nothing approved", async () => {
