@@ -6,6 +6,7 @@ Data: the fictional Harrow sample, opened with Try a sample proposal in a fresh,
 profile. No saved workspace, production data or user browser was touched. The script
 (walkthrough-script.cjs.txt) drives the app's own controls, the way an advisor would.
 Viewports: desktop 1440x900, phone 390x844. Page errors during the run: 0.
+Rerun after the Codex fix to bought and sold totals (per applied action): identical output.
 
 Steps, expected and actual
 

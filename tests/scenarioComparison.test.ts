@@ -185,6 +185,22 @@ describe("three scenarios side by side", () => {
     expect(re.after.concentration.withheld).toBe(false);
   });
 
+  it("counts each applied trade in bought and sold, so opposite trades on one holding don't cancel (Codex, #213)", async () => {
+    const m = await load();
+    threeScenarios(m);
+    const st = m.useAtlasStore.getState();
+    st.duplicateDraft("Round trip", { withActions: false });
+    st.addDraftEdit(edit(m, "rec_rt_sell", "h_eq", "reduce", 10_000));
+    st.addDraftEdit(edit(m, "rec_rt_buy", "h_eq", "increase", 10_000));
+    const c = compare(m);
+    const rt = byName(c, "Round trip");
+    expect(rt.transactions.actions).toHaveLength(2);
+    expect(rt.transactions).toMatchObject({ purchases: 10_000, sales: 10_000, netCash: 0 });
+    // The other scenarios are unchanged.
+    expect(byName(c, "Reallocation").transactions).toMatchObject({ purchases: 25_000, sales: 25_000 });
+    expect(byName(c, "Liquidity").transactions).toMatchObject({ purchases: 0, sales: 15_000 });
+  });
+
   it("names the shared funding controls and each scenario's approval state", async () => {
     const m = await load();
     threeScenarios(m);

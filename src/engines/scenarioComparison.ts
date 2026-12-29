@@ -7,7 +7,7 @@ import { concentrationSummary, type ExposureShare, type HoldingShare } from "./e
 import { compareKeepAndMove, reserveUnverifiedReason, type KeepOrMoveSide, type ModelKind } from "./keepOrMove";
 import { liquidityMessage, liquidityPlan, type LiquidityPlan } from "./liquidityPlan";
 import type { NormalizedHolding } from "./normalizationEngine";
-import { applyRecommendationsToProposed, type CashShortfall, type FxContext } from "./proposalEngine";
+import { applyRecommendationsToProposed, applyWithActionRecord, type CashShortfall, type FxContext } from "./proposalEngine";
 import { sleeveRefs } from "./strategyProposals";
 import { valueProvenance } from "./valuationProvenance";
 
@@ -218,18 +218,25 @@ export function compareScenarios(input: {
       sleeveIds,
     });
 
+    // Bought and sold: each applied action's own movement, from the evaluator's action record, so a reduction and an
+    // increase of one holding both count rather than netting to nothing. Blocked or left-out units, cash lines,
+    // liabilities and holdings outside the scenario's accounts are not trades here.
+    const blocked = new Set(desk.blocked.flatMap((b) => b.recommendationIds));
+    const run = applyWithActionRecord(holdings, actions, accounts, fx);
+    const lineById = new Map([...holdings, ...(run.holdings as NormalizedHolding[])].map((x) => [x.id, x] as const));
     let purchases = 0;
     let sales = 0;
-    for (const p of desk.positions) {
-      if (p.assetClass === "cash" || p.synthetic || p.current == null || p.proposed == null) continue;
-      if (p.proposed > p.current) purchases += p.proposed - p.current;
-      else sales += p.current - p.proposed;
+    for (const a of run.applied) {
+      const line = lineById.get(a.holdingId);
+      if (!line || blocked.has(a.recommendationId) || line.assetClass === "cash" || !inScope(ids)(line)) continue;
+      const move = a.after - a.before;
+      if (move > 0) purchases += move;
+      else sales -= move;
     }
     const netCash = desk.cash.reduce((a, c) => a + c.proposed - c.current, 0);
 
     // Tax and the other uncertainties, from the records as they'd be if exactly this scenario's actions were approved.
     // An in-memory projection only: nothing is written.
-    const blocked = new Set(desk.blocked.flatMap((b) => b.recommendationIds));
     const tax = saleTaxFacts({ desk, holdings, accounts, applied: actions.filter((r) => !blocked.has(r.id)) });
     const chosen = new Set(actions.map((r) => r.id));
     const projected = recommendations.map((r) => (r.approvedByAdvisor === chosen.has(r.id) ? r : { ...r, approvedByAdvisor: chosen.has(r.id) }));
