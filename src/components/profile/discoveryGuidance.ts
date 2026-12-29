@@ -61,6 +61,8 @@ export interface DiscoveryGuidance {
   /** Required questions the evaluator no longer holds open. */
   complete: number;
   ready: boolean;
+  /** ACCEPTANCE_CORRECTIONS.md finding 7: complete required questions whose answer is Unknown or Declined. */
+  beyond: number;
 }
 
 /** The evaluator's sentence without "<Question>: " in front, starting with a capital. */
@@ -126,6 +128,24 @@ function explain(c: ClientProfile, q: OverviewQuestion, blocker: string | undefi
   return make("information", [issue], null);
 }
 
+/** A required question the evaluator counts as complete although the answer is Unknown or Declined. */
+const isBeyondDone = (q: Pick<OverviewQuestion, "requirement" | "issue" | "state">) => q.requirement === "required" && q.issue == null && (q.state === "unknown" || q.state === "declined");
+const beyondText = (n: number) => `${n} recorded as Unknown or Declined`;
+
+/**
+ * A section's header status (ACCEPTANCE_CORRECTIONS.md finding 7). "Complete" only when every required question is
+ * complete with the client's own answer and nothing else in the section is left to review; otherwise it says what
+ * "required complete" rests on. Wording only: requiredDone is the evaluator's count.
+ */
+export function sectionStateText(s: Pick<OverviewSection, "required" | "requiredDone" | "questions">): { text: string; tone: "complete" | "open" | "none" } {
+  if (s.required === 0) return { text: "Nothing required", tone: "none" };
+  if (s.requiredDone < s.required) return { text: `${s.requiredDone} of ${s.required} required complete`, tone: "open" };
+  const beyond = s.questions.filter(isBeyondDone).length;
+  const review = s.questions.filter((q) => q.requirement !== "required" && (q.status === "recorded" || q.status === "review_stale")).length;
+  const notes = [beyond ? beyondText(beyond) : "", review ? `${review} answer${review === 1 ? "" : "s"} to review` : ""].filter(Boolean);
+  return { text: notes.length ? `Required complete; ${notes.join("; ")}` : "Complete", tone: "complete" };
+}
+
 /** Every open required question for this client, in questionnaire order, with the evaluator's count. */
 export function outstandingDiscovery(c: ClientProfile, overview: { sections: OverviewSection[]; ready: boolean }, facts?: DiscoveryFacts): DiscoveryGuidance {
   const all = overview.sections.flatMap((s) => s.questions);
@@ -146,6 +166,7 @@ export function outstandingDiscovery(c: ClientProfile, overview: { sections: Ove
     required: overview.sections.reduce((n, s) => n + s.required, 0),
     complete: overview.sections.reduce((n, s) => n + s.requiredDone, 0),
     ready: overview.ready,
+    beyond: all.filter(isBeyondDone).length,
   };
 }
 
@@ -309,8 +330,9 @@ export function guidedConfirm(args: {
  * Final polish P2: the one discovery progress figure shown outside the questionnaire, from the evaluator's required
  * set (the same count the questionnaire shows). Replaces the legacy "N of 10 objectives answered / reviewed" figures.
  */
-export function discoveryCountText(g: Pick<DiscoveryGuidance, "ready" | "required" | "complete">): string {
-  return g.ready ? `All ${g.required} required discovery questions complete` : `${g.complete} of ${g.required} required discovery questions complete`;
+export function discoveryCountText(g: Pick<DiscoveryGuidance, "ready" | "required" | "complete"> & { beyond?: number }): string {
+  const beyond = g.beyond ? `; ${beyondText(g.beyond)}` : "";
+  return g.ready ? `All ${g.required} required discovery questions complete${beyond}` : `${g.complete} of ${g.required} required discovery questions complete${beyond}`;
 }
 
 /**

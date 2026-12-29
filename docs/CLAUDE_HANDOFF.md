@@ -1,6 +1,20 @@
 # Handoff
 
-## 28 December 2026 (latest): #193 release corrections, rollback rehearsal, controlled production release
+## 29 December 2026 (latest): acceptance corrections in review
+
+- **Baseline:** production `a32479c` (`dpl_FahYjnVnRCweGUM3DqneD55MakoL`), the #193 runtime; #211 merged; no rollback.
+- **Work:** ten corrections from ChatGPT's independent advisor walkthrough on `awq/acceptance-corrections`, draft
+  [#212](https://github.com/tylerbarnard23-PM/stratovell/pull/212). Findings, impact note, rulings R1–R16 and results:
+  [ACCEPTANCE_CORRECTIONS.md](roadmap/ACCEPTANCE_CORRECTIONS.md). Not merged or deployed: the owner authorizes that
+  after independent review.
+- **Contracts:** `STORE_VERSION` 13; no migration, infrastructure, environment variable, connector tool, plugin or call
+  budget change (`MAX_CONNECTOR_CALLS` 30). New documents use the `executive-v3` layout; v1 and v2 versions reprint
+  unchanged.
+- **Priority order (owner):** corrections, then side-by-side scenarios, a 4–5 page meeting proposal, the interactive
+  presentation, Claude marketplace readiness, ChatGPT integration. Items 2–6 are not started:
+  [ROADMAP.md](../ROADMAP.md#acceptance-corrections-and-approved-priority-order--29-december-2026).
+
+## 28 December 2026: #193 release corrections, rollback rehearsal, controlled production release
 
 - **Release:** [#193](https://github.com/tylerbarnard23-PM/stratovell/pull/193) (`feat/advisor-workflow-quality` to
   `main`), approved by the owner on 28 December for a controlled production release once Parts 1 and 2 passed and the

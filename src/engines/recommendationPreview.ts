@@ -44,7 +44,7 @@ export interface Scenario {
 }
 
 export interface PreviewWarning {
-  kind: "missing_rate" | "unvalued" | "funding" | "incomplete_import" | "currency_review" | "shortfall";
+  kind: "missing_rate" | "unvalued" | "funding" | "incomplete_import" | "currency_review" | "shortfall" | "needs_amount";
   message: string;
   /** Whether this keeps the final PDF blocked (now, or once approved and included). */
   blocksFinal: boolean;
@@ -282,7 +282,8 @@ export function previewRecommendation(input: {
   // Its account's funding rule can't fund it (D2): unapplied, for that reason.
   const unfunded = alone.blocked.find((b) => b.recommendationIds.includes(rec.id));
   if (unfunded) {
-    warnings.unshift({ kind: "funding", message: unfunded.reason, blocksFinal: true });
+    // ACCEPTANCE_CORRECTIONS.md finding 1: an unsized action previews no figures, only the amount it needs.
+    warnings.unshift({ kind: unfunded.cause === "unsized" ? "needs_amount" : "funding", message: unfunded.reason, blocksFinal: true });
     return { ...base, state: "cannot_apply", holding: holdingInfo, standalone: { applied: false, position: movement(linked, linked, () => holdingInfo.accountName), cash: [], shortfalls: [] }, combined: null, warnings, funding: null };
   }
   const unresolved = alone.unresolved.find((u) => u.recommendationId === rec.id);

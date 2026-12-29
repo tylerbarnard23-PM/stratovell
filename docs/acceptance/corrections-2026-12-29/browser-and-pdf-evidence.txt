@@ -1,0 +1,82 @@
+Acceptance corrections: browser and PDF evidence (29 December 2026)
+
+Everything here uses the fictional Harrow sample (browser) or the fictional Okafor household (PDF).
+Two production builds were served on isolated *.localhost origins in a cloud container:
+  before: baseline 65af992 (src identical to production a32479c), at http://c2.localhost:3218
+  after:  branch awq/acceptance-corrections, at http://acf.localhost:3217
+Each run used a fresh, throwaway Chromium profile. No saved workspace, production data or
+user browser was touched. The scripts drive the app's own controls, the same way an advisor would.
+
+1. Manual proposal: Reduce Apple Inc. saved without an amount, then with $100,000
+   (findings 1, 9 and 10; desktop 1440x900)
+
+   Editor, no amount entered
+     before: AMOUNT (OPTIONAL) ... preview SIMULATED, NOT SAVED Apple Inc.
+     after:  AMOUNT (REQUIRED) ... preview CAN'T BE APPLIED Apple Inc. ... "Trim Apple" doesn't say
+             how much of Apple Inc. ... Enter an explicit amount or percentage (100% for a full exit),
+             or a target value.
+   Review card after saving
+     before: Saved without an amount, so it has been calculated as a reduction of half the position.
+     after:  Needs an amount: "Trim Apple" doesn't say how much of Apple Inc. ... Saved without an
+             amount, so it isn't applied.
+   Proposal status line
+     before: 1 recommendation waits for your approval. Before you approve: ...
+     after:  1 recommendation can't be carried out as entered: "Trim Apple" doesn't say how much of
+             Apple Inc. to reduce, so it isn't applied. ... Correct it before approving. Before you
+             approve: ...
+   Step 1 once the advisor writes their own recommendation
+     before: "1 Prepare with Claude", with the Claude workspace open
+     after:  "1 Check the inputs"; Claude workspace folded behind "Prepare with Claude instead
+             (optional)", and it opens on one click
+   After entering $100,000
+     before and after: 1 recommendation waits for your approval. Before you approve: ...
+   Page errors: 0 (before), 0 (after)
+
+2. Reserve shortfall (finding 8)
+   Taxable brokerage cash confirmed as eligible; the $150,000 withdrawal reserve confirmed there;
+   then Increase Apple Inc. by $150,000.
+     Status line (both builds): ... has $34,200 of eligible cash, $115,800 below the $150,000
+       reserve kept there. Raise $115,800 there ..., keep the reserve in an account whose cash
+       holds it, or change the reserve.
+     before: no resolution panel
+     after:  "Raise $115,800 in Harrow Family — Taxable Brokerage for its $150,000 reserve", with
+             three choices: Add a sale in Harrow Family — Taxable Brokerage | Keep the reserve in
+             another account | Change the $150,000 reserve
+     Phone (390x844): panel fits with no horizontal overflow (0 px); Claude workspace folded.
+
+3. Missing cost basis in Review and compare (finding 6)
+   A sale in the private-credit account (tax treatment not recorded, not a brokerage account):
+     before: no action
+     first branch version: the action was offered, but it listed Shopify Inc. (CAD) and Toyota
+       Motor Corp. and left the private-credit basis unrecorded. Fixed in ba9a1f1, with a
+       regression test.
+     after:  no action; the missing basis stays in the tax facts and the open points
+   A sale of Shopify Inc. (CAD), in scope:
+     after:  "Record Unknown for these holdings? Shopify Inc. (CAD) Toyota Motor Corp. Cost bases
+             already recorded, as an amount or as Unknown, stay as they are." On "Record as
+             Unknown", the action is no longer offered. The tax line still lists Shopify's basis,
+             because an Unknown basis leaves gains unestimated (see the limitations).
+
+4. Discovery wording (finding 7)
+   The sample has no Unknown or Declined required answers, so both builds read "Complete" there.
+   The new wording is covered by tests/acceptanceCorrections/statusWording.test.ts and by the
+   updated tests/accounts/suggestions.test.ts. It was not exercised in the browser.
+
+5. Rendered PDFs (finding 5; real Chromium; fictional Okafor version approved on 16 Dec 2026)
+   Advisor record, new version (executive-v3):
+     before: 13 pages
+     after:  9 pages; one flow after the cover; physical page numbers 2-9 in the footer, cover
+             unnumbered; no heading ends a page (orphan check over every page)
+   Change line in the record
+     after:  "Change: 6 approved actions, changing 5 holding lines and leaving 3 unchanged (cash
+             lines included); 1 of them leaves the modeled values unchanged."
+   Historical versions: a version approved with executive-v2 reprints byte for byte
+     (tests/acceptanceCorrections/historicalVersions.test.ts). Fingerprints are unchanged.
+
+6. Automated checks on ba9a1f1 (local, cloud container)
+   Typecheck: clean.
+   Tests: 3339 passed, 44 skipped, 4 failed. The 4 failures are tests/pdfPageNotice.test.ts in
+     this container's Chromium; they fail identically on the baseline 65af992. CI is the
+     authority for that file.
+   Extraction eval: 2 of 2 passed.
+   Production build: passed.

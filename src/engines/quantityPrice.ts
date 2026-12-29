@@ -32,3 +32,20 @@ const BOND_TYPES = new Set(["bond", "treasury", "municipal_bond", "corporate_bon
  */
 export const quotedPer100 = (h: { assetClass?: string; assetType?: string; identifier?: { type: string } }) =>
   h.assetType ? BOND_TYPES.has(h.assetType) : h.assetClass === "fixed_income" && (h.identifier?.type === "cusip" || h.identifier?.type === "isin");
+
+/** How the advisor says a manually entered price is quoted. */
+export type PriceBasisChoice = "per_unit" | "per_100";
+
+/**
+ * ACCEPTANCE_CORRECTIONS.md finding 5: the value of a manually entered holding. An entered market value is used as
+ * given. Without one, the value comes from quantity × price, except that a fixed-income holding isn't valued that way
+ * until the advisor says whether its price is per unit (a fund or share) or per 100 of face value (a bond): Stratovell
+ * doesn't guess, since the two differ a hundredfold. With neither figure the value is 0, as before.
+ */
+export function enteredMarketValue(input: { quantity?: number; price?: number; marketValue?: number; assetClass: string; priceBasis?: PriceBasisChoice }): { value: number } | { error: "price_basis_required" } {
+  if (input.marketValue != null) return { value: input.marketValue };
+  if (input.quantity == null || input.price == null) return { value: 0 };
+  if (input.assetClass === "fixed_income" && !input.priceBasis) return { error: "price_basis_required" };
+  const gross = input.quantity * input.price;
+  return { value: input.priceBasis === "per_100" ? Math.round(gross) / 100 : gross };
+}

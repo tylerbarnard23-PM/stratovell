@@ -1,5 +1,8 @@
 "use client";
 
+import { approvalUncertainties } from "@/engines/approvalUncertainties";
+import { RecordMissingCostBasis } from "@/components/accounts/RecordMissingCostBasis";
+import { costBasisMissingIds } from "@/engines/taxFacts";
 import * as React from "react";
 import { holdingsFromIncompleteImports } from "@/engines/importCompleteness";
 import { linkTargets, linksNeedingReview, unresolvedRecommendationLinks } from "@/engines/recommendationLinks";
@@ -28,6 +31,7 @@ import { hasReason, isKeepCurrent, keepCurrentDraft } from "@/engines/keepCurren
 import { compareKeepAndMove, versionFigures } from "@/engines/keepOrMove";
 import { KeepOrMovePanel } from "@/components/recommendations/KeepOrMovePanel";
 import { draftMembership, evaluateDesk, joinsOpenDraft, restatementMessage } from "@/engines/allocationDesk";
+import { concentrationSentences, concentrationSummary, type ConcentrationSummary } from "@/engines/exposureEngine";
 import { liquidityPlan, liquidityReview, type LiquidityReview } from "@/engines/liquidityPlan";
 import { strategiesNeedingReview } from "@/engines/allocationBasis";
 import { ASSET_CLASS_LABELS } from "@/domain/assetTaxonomy";
@@ -114,10 +118,21 @@ function Inner() {
     [client, accounts, rawHoldings, fxRates, recs, activeDraft, otherDrafts]
   );
   // Correction C1: the liquidity and reserve checks for Before you approve, from the shared desk (draft view) and plan.
-  const liquidity = React.useMemo(() => {
-    const desk = evaluateDesk({ holdings: normalized, accounts, recommendations: recs, draft: activeDraft, fx, view: "draft" });
-    return liquidityReview(liquidityPlan({ client, accounts, holdings: rawHoldings, draft: activeDraft, others: otherDrafts, fxRates, desk }), desk, activeDraft);
-  }, [normalized, accounts, recs, activeDraft, otherDrafts, fx, client, rawHoldings, fxRates]);
+  const draftDesk = React.useMemo(
+    () => evaluateDesk({ holdings: normalized, accounts, recommendations: recs, draft: activeDraft, fx, view: "draft" }),
+    [normalized, accounts, recs, activeDraft, fx]
+  );
+  // Codex review of 9cf2515: the approved-only evaluation tells an approved reserve from a simulated one.
+  const approvedDesk = React.useMemo(
+    () => evaluateDesk({ holdings: normalized, accounts, recommendations: recs, draft: activeDraft, fx, view: "approved" }),
+    [normalized, accounts, recs, activeDraft, fx]
+  );
+  const liquidity = React.useMemo(
+    () => liquidityReview(liquidityPlan({ client, accounts, holdings: rawHoldings, draft: activeDraft, others: otherDrafts, fxRates, desk: draftDesk, approved: approvedDesk }), draftDesk, activeDraft),
+    [draftDesk, approvedDesk, accounts, activeDraft, otherDrafts, client, rawHoldings, fxRates]
+  );
+  // ACCEPTANCE_CORRECTIONS.md finding 2: the whole draft's concentration (standalone actions and trade groups together).
+  const concentration = React.useMemo(() => concentrationSummary({ desk: draftDesk, holdings: normalized, classifications, recommendations: recs }), [draftDesk, normalized, classifications, recs]);
   const isRejected = (r: Recommendation) => r.status === "excluded";
   const rejectRec = useAtlasStore((s) => s.rejectRecommendation);
   const reopenRec = useAtlasStore((s) => s.reopenRecommendation);
@@ -272,6 +287,11 @@ function Inner() {
   const figuresFor = React.useCallback(
     (planned: Recommendation[]) => versionFigures({ holdings: normalized, accounts, recommendations: planned, draft: activeDraft, alternatives, fx }),
     [normalized, accounts, activeDraft, alternatives, fx]
+  );
+  // ACCEPTANCE_CORRECTIONS.md finding 4: the open points the version would carry, on the same evaluation as its figures.
+  const uncertaintiesFor = React.useCallback(
+    (planned: Recommendation[]) => approvalUncertainties({ holdings: normalized, accounts, recommendations: planned, draft: activeDraft, fx, classifications, client, others: otherDrafts }),
+    [normalized, accounts, activeDraft, fx, classifications, client, otherDrafts]
   );
   // ADVISOR_WORKFLOW_QUALITY.md PR 4: an allocation strategy is a decision, not a trade; trades are counted with their groups.
   const approvedNow = React.useMemo(() => approvedNowText(recs), [recs]);
@@ -632,7 +652,7 @@ function Inner() {
             {nonSampleCount > 0 && <IncludeAllEligible />}
             {/* REPEAT_PROPOSALS.md: offered while the working proposal still holds an approved version's recommendations. */}
             <StartNewProposal onStarted={setNewProposal} variant={newProposalOffer ? "primary" : "secondary"} />
-            {nonSampleCount > 0 && <ApproveVersion onApproved={setVersionNotice} onNewProposal={setNewProposal} figuresFor={figuresFor} variant={newProposalOffer ? "secondary" : "primary"} />}
+            {nonSampleCount > 0 && <ApproveVersion onApproved={setVersionNotice} onNewProposal={setNewProposal} figuresFor={figuresFor} uncertaintiesFor={uncertaintiesFor} variant={newProposalOffer ? "secondary" : "primary"} />}
           </div>
         }
       />
@@ -795,7 +815,7 @@ function Inner() {
         (mainShown.length > 0 ? (
           <div className="space-y-3" data-testid="recs-main">
             {groups.length >= 2 && <ProposalOutline outline={proposalOutline(groups)} strategies={mainShown} />}
-            {(groups.length >= 1 || liquidity.lines.length > 0) && <ReviewChecksPanel liquidity={liquidity} checks={reviewChecks(groups, papers, standaloneSales(mainShown, groups, (r) => actionTaxFacts(r, { holdings: normalized, accounts, preview: previews[r.id] ?? null })), standaloneRestrictions(mainShown, groups, { client, holdings: rawHoldings, classifications }, (r) => previews[r.id] ?? null))} funding={keepOrMove.hasModel ? null : fundingText("move", keepOrMove.move, reportingCurrency)} />}
+            {(groups.length >= 1 || liquidity.lines.length > 0 || mainShown.some((r) => !!r.relatedHoldingId)) && <ReviewChecksPanel concentration={concentration} liquidity={liquidity} checks={reviewChecks(groups, papers, standaloneSales(mainShown, groups, (r) => actionTaxFacts(r, { holdings: normalized, accounts, preview: previews[r.id] ?? null })), standaloneRestrictions(mainShown, groups, { client, holdings: rawHoldings, classifications }, (r) => previews[r.id] ?? null))} funding={keepOrMove.hasModel ? null : fundingText("move", keepOrMove.move, reportingCurrency)} />}
             {mainShown.map(renderMain)}
           </div>
         ) : (
@@ -1026,7 +1046,10 @@ function ProposalOutline({ outline, strategies }: { outline: OutlineEntry[]; str
  * card. From the group papers the cards show; funding appears here only when the Keep or move panel (which states it)
  * isn't shown.
  */
-function ReviewChecksPanel({ checks, funding, liquidity }: { checks: ReviewChecks; funding: string | null; liquidity: LiquidityReview }) {
+function ReviewChecksPanel({ checks, funding, liquidity, concentration }: { checks: ReviewChecks; funding: string | null; liquidity: LiquidityReview; concentration: ConcentrationSummary }) {
+  const accounts = useAtlasStore((s) => s.accounts);
+  const holdings = useAtlasStore((s) => s.holdings);
+  const basisScope = React.useMemo(() => new Set(costBasisMissingIds({ accounts, holdings })), [accounts, holdings]);
   const link = (groupId: string, index: number) => (
     <a href={`#group-${groupId}`} className="text-navy-700 hover:underline">
       Trade group {index}
@@ -1112,16 +1135,26 @@ function ReviewChecksPanel({ checks, funding, liquidity }: { checks: ReviewCheck
           ))}
         {taxSummary(checks) == null && <span className="text-ink-600"> Gains and losses aren&apos;t estimated until they are recorded.</span>}
       </p>
+      {/* ACCEPTANCE_CORRECTIONS.md finding 6: the existing confirmed bulk action, offered where a missing cost basis is
+          reported and the action would record it. It names the holdings and asks first; recorded amounts and earlier
+          Unknowns stay as they are. A missing basis outside its scope is recorded on the holding itself. */}
+      {[...checks.tax, ...checks.standaloneTax].some((x) => x.facts.some((f) => f.kind === "cost_basis" && f.status === "not_recorded" && !!f.holdingId && basisScope.has(f.holdingId))) && <RecordMissingCostBasis compact />}
       <p data-testid="review-checks-concentration">
-        <span className="font-medium">Largest holding:</span>{" "}
-        {checks.concentration.length === 0
-          ? "no group changes the largest directly held position."
-          : checks.concentration.map((x, i) => (
+        {/* ACCEPTANCE_CORRECTIONS.md finding 2: the draft as a whole first (every action in it), then each group's own part. */}
+        <span className="font-medium">Concentration:</span> {concentrationSentences(concentration).join(" ") || "No investment other than cash is valued in the investment scope."}
+        {checks.concentration.length > 0 && (
+          <span className="text-ink-600">
+            {" "}
+            By trade group:{" "}
+            {checks.concentration.map((x, i) => (
               <span key={x.groupId}>
                 {i > 0 && "; "}
                 {link(x.groupId, x.index)}: {pctText(x.before)} → {pctText(x.after)}
               </span>
             ))}
+            .
+          </span>
+        )}
       </p>
     </section>
   );

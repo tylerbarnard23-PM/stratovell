@@ -232,7 +232,8 @@ describe("the advisor record traces the decision to its evidence and the exact v
     expect(r).toMatch(/Objectives Primary: Grow wealth Reviewed /);
     expect(r).toContain("Shown to the client as: Primary: Grow wealth; time horizon 20 years.");
     // The decision, each action and its evidence.
-    expect(r).toContain("Change: 1 approved action, changing 2 holding lines (cash lines included).");
+    // ACCEPTANCE_CORRECTIONS.md finding 5: a version approved now (executive-v3) also counts the unchanged lines.
+    expect(r).toContain("Change: 1 approved action, changing 2 holding lines and leaving 1 unchanged (cash lines included).");
     expect(r).toContain("Effect on its own: Fictional Core Bond Fund from $125,000.00 to $145,000.00.");
     expect(r).toContain("Funded from Fictional Taxable Account: Cash from $25,000.00 to $5,000.00.");
     expect(r).toContain("Rationale: Bonds are 25% against a 30% model weight; cash above the reserve can close part of the gap. Client benefit");
@@ -404,7 +405,11 @@ describe("debt paydown and approved actions with unchanged modeled values (revie
     expect(issued).toContain("Amount owed on Fictional Home Loan in Fictional Loan Account: from $50,000 to $40,000.");
     expect(issued).not.toContain("INTERNAL-PAYDOWN-CANARY");
     const r = render(m, v, "advisor_record");
-    expect(r).toContain("Change: 2 approved actions, changing 1 holding line (cash lines included) and 1 amount owed; 1 of them leaves the modeled values unchanged.");
+    expect(r).toContain("Change: 2 approved actions, changing 1 holding line and leaving 2 unchanged (cash lines included) and 1 amount owed; 1 of them leaves the modeled values unchanged.");
+    // A version approved under executive-v2 keeps the line it was approved with.
+    expect(render(m, { ...v, inputs: { ...v.inputs, clientProposal: "executive-v2" } } as ApprovedSnapshot, "advisor_record")).toContain(
+      "Change: 2 approved actions, changing 1 holding line (cash lines included) and 1 amount owed; 1 of them leaves the modeled values unchanged."
+    );
     expect(r).toContain(PAYDOWN_TITLE);
     for (const doc of [t, r, issued]) expect(doc).toContain(v.fingerprint);
   });

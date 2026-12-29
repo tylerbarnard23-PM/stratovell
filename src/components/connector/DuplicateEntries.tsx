@@ -13,7 +13,7 @@ const link = "text-navy-700 underline underline-offset-2";
 export function DuplicateEntries({ address }: { address: string }) {
   const other = otherConnectorEntry(address);
   if (!other) return null;
-  const which = (a: string) => (a === CONNECTOR_ADDRESSES.primary ? "plugin 0.1.2" : "plugin 0.1.1 or the connector added before the move");
+  const which = (a: string) => (a === CONNECTOR_ADDRESSES.primary ? "plugin 0.1.3 or 0.1.2" : "plugin 0.1.1 or the connector added before the move");
   return (
     <div className="rounded-md bg-slatey-50 px-3 py-2 text-[12px] text-ink-700 space-y-1" data-testid="use-in-claude-duplicates">
       <p className="font-medium text-ink-800">If Claude lists two Stratovell entries</p>

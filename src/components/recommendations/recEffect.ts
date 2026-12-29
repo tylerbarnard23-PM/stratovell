@@ -67,12 +67,16 @@ export function summarizePreview(p: RecommendationPreview, style: DirectionStyle
       return { headline: "Part of a linked replacement or a new investment: applied together with its other actions, or not at all. See its effect on the Allocation desk.", tone: "neutral", ...empty };
     case "missing_holding":
       return { headline: "The linked holding no longer exists, so this can't be applied.", tone: "warning", ...empty };
-    case "cannot_apply":
+    case "cannot_apply": {
+      // ACCEPTANCE_CORRECTIONS.md finding 1: an unsized action says what it needs, with no figures.
+      const need = p.warnings.find((w) => w.kind === "needs_amount");
+      if (need) return { headline: `Needs an amount: ${need.message}`, tone: "warning", ...empty };
       return {
         headline: `Can't be applied: ${p.warnings.find((w) => w.kind === "missing_rate" || w.kind === "unvalued" || w.kind === "funding")?.message ?? "a rate is missing."}`,
         tone: "warning",
         ...empty,
       };
+    }
     default:
       break;
   }

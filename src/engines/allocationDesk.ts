@@ -37,9 +37,9 @@ export function legacyWorkingDraft(recommendations: Recommendation[], now: strin
 // ---------------------------------------------------------------------------
 
 /**
- * How the engine sizes a linked action saved without an amount: the legacy
- * implicit interpretation (applyRecToValue), or null when the size is explicit.
- * The effect is kept as evidence; a new approval needs an explicit restatement.
+ * The size an earlier rule gave a linked action saved without an amount, or null when the size is explicit.
+ * ACCEPTANCE_CORRECTIONS.md finding 1: no new evaluation applies that size (the action is left out as needing an
+ * amount); only a version approved under the earlier rule is shown with it. A new approval needs an explicit size.
  */
 export function implicitIntent(r: Pick<Recommendation, "type" | "relatedHoldingId" | "actionAmount" | "proposedValue">): string | null {
   if (!r.relatedHoldingId || r.actionAmount != null || r.proposedValue != null) return null;
@@ -62,7 +62,7 @@ export const needsIntentRestatement = (r: Recommendation) => implicitIntent(r) !
 export function restatementMessage(r: Recommendation): string | null {
   const intent = implicitIntent(r);
   return intent
-    ? `Saved without an amount, so it has been calculated as ${intent}. Enter an explicit amount (100% for a full exit) before approving it.`
+    ? "Saved without an amount, so it isn't applied. Enter an explicit amount or percentage (100% for a full exit), or a target value, before approving it."
     : null;
 }
 
@@ -587,7 +587,8 @@ export function executionProblems(input: { holdings: NormalizedHolding[]; accoun
   const problems: string[] = [];
   for (const action of input.actions) {
     // Left out by the evaluator because it would take an investment below zero (a linked group is reported as a unit).
-    for (const b of run.blocked) if (b.cause === "below_zero" && b.recommendationIds.includes(action.id)) problems.push(b.reason);
+    // ACCEPTANCE_CORRECTIONS.md finding 1: or because it changes a holding's value with no amount entered.
+    for (const b of run.blocked) if ((b.cause === "below_zero" || b.cause === "unsized") && b.recommendationIds.includes(action.id)) problems.push(b.reason);
     const at = run.applied.findIndex((x) => x.recommendationId === action.id);
     const done = run.applied[at];
     if (!done || done.saleRequested == null || done.saleRequested - (done.before - done.after) <= 0.005) continue;

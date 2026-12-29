@@ -17,6 +17,8 @@ export function DiscoveryCount({ guide }: { guide: DiscoveryGuidance }) {
     <div className="space-y-1.5" data-testid="discovery-progress">
       <p className="text-[15px] font-medium text-ink-900" aria-live="polite">
         {guide.ready ? "Required discovery complete" : `${guide.complete} of ${guide.required} required questions complete`}
+        {/* ACCEPTANCE_CORRECTIONS.md finding 7: complete, but not every required answer is the client's own. */}
+        {guide.beyond > 0 && <span className="block text-[13px] font-normal text-ink-600" data-testid="discovery-beyond">{`${guide.beyond} required answer${guide.beyond === 1 ? " is" : "s are"} recorded as Unknown or Declined, with a note.`}</span>}
       </p>
       <div
         className="h-1.5 w-full overflow-hidden rounded-full bg-ink-100"

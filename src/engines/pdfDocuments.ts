@@ -1,5 +1,5 @@
 import type { SecurityClassification } from "@/domain/classification";
-import { CLIENT_PROPOSAL, type ClientProposal } from "@/domain/clientProposal";
+import { CLIENT_PROPOSAL, hasExecutiveSections, type ClientProposal } from "@/domain/clientProposal";
 import type { Account, ClientProfile, Holding, PdfDocumentType, PdfGenerationJob, ProposalSection, Recommendation, ValuationSource } from "@/domain/types";
 import { recordForHolding, usableRecords } from "./securityClassification";
 import { hasCostBasisQuestion, taxTreatmentStatus, unrealizedGainLoss } from "./taxFacts";
@@ -313,14 +313,14 @@ export function contentsInclusion(
   return {
     sections: sections.map((s) => {
       if (!s.enabled) return { key: s.key, included: false, reason: null };
-      if (layout === "executive-v2" && EXEC_OMITTED_SECTIONS[s.key]) return { key: s.key, included: false, reason: EXEC_OMITTED_SECTIONS[s.key] };
+      if (hasExecutiveSections(layout) && EXEC_OMITTED_SECTIONS[s.key]) return { key: s.key, included: false, reason: EXEC_OMITTED_SECTIONS[s.key] };
       if (!(EXPOSURE_SECTIONS as readonly string[]).includes(s.key)) return { key: s.key, included: true, reason: null };
       if (folds) return { key: s.key, included: false, reason: `${findings.crossBorder.reason}; its note prints on Current Portfolio` };
       if (!findings.crossBorder.applies) return { key: s.key, included: true, reason: "Kept: Current Portfolio, where its note would print, isn't included" };
       return { key: s.key, included: true, reason: findings.crossBorder.reason };
     }),
     topics: (Object.keys(TOPIC_TEXT) as (keyof ClientTopics)[]).map((key) => {
-      const text = (layout === "executive-v2" ? TOPIC_TEXT_EXEC : TOPIC_TEXT)[key];
+      const text = (hasExecutiveSections(layout) ? TOPIC_TEXT_EXEC : TOPIC_TEXT)[key];
       return { key, ...text, omits: [...text.omits], keeps: [...text.keeps], included: findings[key].applies, reason: findings[key].reason };
     }),
   };

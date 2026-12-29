@@ -13,6 +13,7 @@ import { linkToHolding } from "@/engines/recommendationLinks";
 import { hasReason, isKeepCurrent } from "@/engines/keepCurrent";
 import { previewRecommendation } from "@/engines/recommendationPreview";
 import { actionTaxFacts } from "@/engines/actionTaxFacts";
+import { unsizedAction } from "@/engines/proposalEngine";
 import { RecPreview } from "./RecPreview";
 import { RecCurrencyField } from "./RecCurrencyField";
 
@@ -72,6 +73,10 @@ export function RecForm({
     [value, holdings, savedRecs, accounts, fx, sourceDocuments]
   );
   const targetSet = value.proposedValue != null;
+  // ACCEPTANCE_CORRECTIONS.md finding 1: an action that changes the linked holding's value needs an explicit size.
+  const linkedHolding = holdings.find((h) => h.id === value.relatedHoldingId);
+  const sizeRequired = !!linkedHolding && unsizedAction({ type: value.type }, !!linkedHolding.isLiability);
+  const sizeMissing = !!linkedHolding && unsizedAction(value, !!linkedHolding.isLiability);
   const keep = isKeepCurrent(value);
   // An account-only recommendation whose account was removed: shown, so None can clear it.
   const removedAccountOnly = !value.relatedHoldingId && !!value.relatedAccountId && !accountById[value.relatedAccountId];
@@ -126,7 +131,7 @@ export function RecForm({
 
         <div className="grid grid-cols-1 gap-3 mt-3 sm:grid-cols-2">
           <div>
-            <Label htmlFor={`${id}-amount`}>Action amount (optional)</Label>
+            <Label htmlFor={`${id}-amount`}>{sizeRequired ? "Action amount (required)" : "Action amount (optional)"}</Label>
             <div className="flex gap-1.5">
               <Input
                 id={`${id}-amount`}
@@ -142,8 +147,10 @@ export function RecForm({
                 <option value="percent">%</option>
               </Select>
             </div>
-            <div className={`text-2xs mt-1 ${targetSet ? "text-warning-600 font-medium" : "text-ink-500"}`} data-testid="action-amount-note">
-              {targetSet
+            <div className={`text-2xs mt-1 ${targetSet || sizeMissing ? "text-warning-600 font-medium" : "text-ink-500"}`} data-testid="action-amount-note">
+              {sizeMissing
+                ? "Enter how much: an amount, a percentage (100% for a full exit), or a target value. Nothing is sized by default."
+                : targetSet
                 ? "Ignored while a target value is set: the target takes precedence. Clear the target to use an action amount."
                 : value.actionAmountUnit === "percent"
                 ? "Percent of the linked holding's current value."

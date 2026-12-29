@@ -45,8 +45,12 @@ export interface ProposalStory {
    */
   outcome: "change" | "keep_current" | "no_modeled_change" | "none";
   changes: StoryChangeRow[];
-  /** Holdings (not cash, not liabilities) that no approved action changes; a liability is never counted here. */
-  unchanged: { count: number };
+  /**
+   * Holdings (not cash, not liabilities) that no approved action changes; a liability is never counted here. `lines`:
+   * ACCEPTANCE_CORRECTIONS.md finding 5, every holding line no approved action changes, cash lines included (the same
+   * lines `changes` counts), of which `cash` are cash. Documents under executive-v3 state `lines`; earlier ones `count`.
+   */
+  unchanged: { count: number; lines: number; cash: number };
   /** Approved actions whose text is in the client PDF (`includeInPdf`), in saved order. */
   reasons: StoryReason[];
   /** Approved actions the advisor left out of the client PDF: counted, never named; their effect stays in `changes`. */
@@ -95,15 +99,17 @@ const hasValue = (h: Holding) => Math.abs(reportingValue(h) ?? 0) >= EPSILON || 
  * change in cash is a change the client sees. A liability the approved set changes (a debt paydown) follows, as the
  * amount owed before and after; liabilities are never counted as unchanged holdings.
  */
-export function storyChanges(current: Holding[], proposed: Holding[], accounts: Account[]): { changes: StoryChangeRow[]; unchanged: number } {
+export function storyChanges(current: Holding[], proposed: Holding[], accounts: Account[]): { changes: StoryChangeRow[]; unchanged: number; unchangedLines: number; unchangedCash: number } {
   const accountName = (id: string) => accounts.find((a) => a.id === id)?.name ?? id;
   const after = new Map(proposed.map((h) => [h.id, h] as const));
   const changes: StoryChangeRow[] = [];
   let unchanged = 0;
+  let unchangedCash = 0;
   for (const h of current.filter(isPosition)) {
     const p = after.get(h.id);
     if (p && !moved(h, p)) {
       if (h.assetClass !== "cash") unchanged += 1;
+      else unchangedCash += 1;
       continue;
     }
     changes.push({ holdingId: h.id, kind: "holding", name: h.assetName, accountName: accountName(h.accountId), before: reportingValue(h), after: p ? reportingValue(p) : 0 });
@@ -118,7 +124,7 @@ export function storyChanges(current: Holding[], proposed: Holding[], accounts: 
     if (!p || !moved(h, p)) continue;
     changes.push({ holdingId: h.id, kind: "owed", name: h.assetName, accountName: accountName(h.accountId), before: owed(reportingValue(h)), after: owed(reportingValue(p)) });
   }
-  return { changes, unchanged };
+  return { changes, unchanged, unchangedLines: unchanged + unchangedCash, unchangedCash };
 }
 
 export function proposalStory(input: {
@@ -138,12 +144,13 @@ export function proposalStory(input: {
   modeled: ReadonlySet<string> | null;
 }): ProposalStory {
   const goal = storyGoal(input.client, input.brief);
-  const { changes, unchanged } = storyChanges(input.holdings, input.proposedHoldings, input.accounts);
+  const { changes, unchanged: count, unchangedLines: lines, unchangedCash: cash } = storyChanges(input.holdings, input.proposedHoldings, input.accounts);
+  const unchanged = { count, lines, cash };
   const keep = input.approved.filter(isKeepCurrent);
   const actions = input.approved.filter((r) => !isKeepCurrent(r));
   const why = (r: Recommendation) => r.clientBenefit?.trim() || r.rationale.trim() || null;
   if (input.noChange && keep.length > 0) {
-    return { goal, outcome: "keep_current", changes: [], unchanged: { count: unchanged }, reasons: [], leftOut: 0, keepReasons: keep.filter((r) => r.includeInPdf).map((r) => r.rationale.trim()) };
+    return { goal, outcome: "keep_current", changes: [], unchanged, reasons: [], leftOut: 0, keepReasons: keep.filter((r) => r.includeInPdf).map((r) => r.rationale.trim()) };
   }
   // An action left out of the client PDF (includeInPdf: false) keeps its effect in the figures, but none of its
   // advisor-written text (title, benefit, rationale) reaches the client's copy.
@@ -152,7 +159,7 @@ export function proposalStory(input: {
     goal,
     outcome: changes.length > 0 ? "change" : actions.length > 0 ? "no_modeled_change" : "none",
     changes,
-    unchanged: { count: unchanged },
+    unchanged,
     reasons: shown.map((r) => ({ id: r.id, title: r.title, why: why(r), unchangedModel: input.modeled != null && !input.modeled.has(r.id) })),
     leftOut: actions.length - shown.length,
     keepReasons: [],

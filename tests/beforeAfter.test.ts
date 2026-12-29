@@ -106,7 +106,8 @@ describe("Before / After allocation in the proposal", () => {
 
   it("converts a sale of a non-USD holding at its reporting-currency value", () => {
     const nestle = holdings.find((h) => h.currency === "CHF" && h.assetClass === "equity")!;
-    const { current, proposed } = renderBeforeAfter([rec({ type: "sell", relatedHoldingId: nestle.id })]);
+    // ACCEPTANCE_CORRECTIONS.md finding 1 (intended update): a full exit is stated as 100%.
+    const { current, proposed } = renderBeforeAfter([rec({ type: "sell", relatedHoldingId: nestle.id, actionAmount: 100, actionAmountUnit: "percent" })]);
     near(proposed.rows.get("Equity")!.value, current.rows.get("Equity")!.value - nestle.reportingMarketValue!, TOL);
     near(proposed.rows.get("Cash & Equivalents")!.value, current.rows.get("Cash & Equivalents")!.value + nestle.reportingMarketValue!, TOL);
     near(proposed.total, current.total, TOL);

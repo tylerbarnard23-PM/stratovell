@@ -9,7 +9,7 @@ import { costBasisStatus, hasCostBasisQuestion, taxTreatmentStatus } from "./tax
 // "not recorded". Not a readiness gate.
 
 /** Same exposure, different vehicle or lot: the value doesn't move, but the lot is still sold. */
-const SWAPS = new Set<Recommendation["type"]>(["tax_loss_harvest", "replace_high_fee_fund", "improve_asset_location"]);
+export const SWAPS = new Set<Recommendation["type"]>(["tax_loss_harvest", "replace_high_fee_fund", "improve_asset_location"]);
 const EPSILON = 0.005;
 
 export interface MissingTaxFact {

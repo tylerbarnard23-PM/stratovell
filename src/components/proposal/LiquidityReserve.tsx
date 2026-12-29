@@ -29,8 +29,9 @@ export function LiquidityReserve() {
   const others = useAtlasStore((s) => s.alternatives);
   const fxRates = useAtlasStore((s) => s.fxRates);
   const plan = React.useMemo(() => {
-    const desk = evaluateDesk({ holdings: normalized.holdings, accounts, recommendations, draft, fx: { reportingCurrency: normalized.reportingCurrency, rates: fxRates, now }, view: "draft" });
-    return liquidityPlan({ client, accounts, holdings, draft, others, fxRates, desk });
+    const args = { holdings: normalized.holdings, accounts, recommendations, draft, fx: { reportingCurrency: normalized.reportingCurrency, rates: fxRates, now } };
+    const desk = evaluateDesk({ ...args, view: "draft" });
+    return liquidityPlan({ client, accounts, holdings, draft, others, fxRates, desk, approved: evaluateDesk({ ...args, view: "approved" }) });
   }, [normalized, accounts, holdings, recommendations, draft, others, fxRates, now, client]);
   const leftOver = plan.status === "none" || plan.status === "planned" || plan.status === "unusable" ? plan.leftOver : undefined;
   if (plan.status === "none" && !leftOver) return null;
@@ -89,7 +90,10 @@ function Figures({ p }: { p: Planned }) {
   const c = p.reportingCurrency;
   const rows: [string, string, string | null][] = [[`Withdrawal, ${p.withdrawal.timingLabel}`, money(p.withdrawal.reporting, c), null]];
   if (p.targetCash) rows.push([`Cash target (${p.targetCash.pct}%)`, money(p.targetCash.amount, c), p.targetCash.shortfall > 0 ? `${money(p.targetCash.shortfall, c)} short` : null]);
-  rows.push(["Proposed cash", money(p.proposedCash.amount, c), p.proposedCash.shortfall > 0 ? `${money(p.proposedCash.shortfall, c)} short` : null]);
+  // ACCEPTANCE_CORRECTIONS.md finding 3: recorded cash today, then the draft's cash, labelled as a simulation while any
+  // of its actions isn't approved.
+  rows.push(["Recorded cash today", money(p.recordedCash, c), null]);
+  rows.push([p.simulated ? "Draft cash (simulated, not approved)" : "Proposed cash (approved actions)", money(p.proposedCash.amount, c), p.proposedCash.shortfall > 0 ? `${money(p.proposedCash.shortfall, c)} short` : null]);
   rows.push(["Reserved on funding rules", p.reserved.amount == null ? "Can't convert" : money(p.reserved.amount, c), p.reserved.shortfall ? `${money(p.reserved.shortfall, c)} short` : null]);
   return (
     <table className="w-full max-w-md text-[12px] tabular" data-testid="liquidity-figures">

@@ -75,15 +75,34 @@ export function snapshotResults(s: Pick<ApprovedSnapshot, "approvedAt" | "altern
 
 const sameResults = (s: ApprovedSnapshot, evaluator?: EvaluatorOptions) => canonicalJson(snapshotResults(s, evaluator)) === canonicalJson(s.results);
 
+// The earlier evaluator rules a stored version may have been approved under, tried only when today's rule doesn't
+// reproduce its results.
+const EARLIER_RULES: EvaluatorOptions[] = [{ implicitSize: true }, { allowBelowZero: true }, { allowBelowZero: true, implicitSize: true }];
+
+/**
+ * The earlier evaluator rule this version's stored results match, or null when today's rule reproduces them (or none
+ * does). The version is checked and shown under that rule, exactly as approved.
+ */
+export function approvedUnderRule(s: ApprovedSnapshot): EvaluatorOptions | null {
+  if (sameResults(s)) return null;
+  return EARLIER_RULES.find((rule) => sameResults(s, rule)) ?? null;
+}
+
 /**
  * Whether this version's results come from before investments were kept at zero or more: they match only that rule.
  * Such a version stays on record and is shown as approved; readiness refuses to issue it.
  */
-export const approvedBeforeZeroFloor = (s: ApprovedSnapshot) => !sameResults(s) && sameResults(s, { allowBelowZero: true });
+export const approvedBeforeZeroFloor = (s: ApprovedSnapshot) => !!approvedUnderRule(s)?.allowBelowZero;
+
+/**
+ * ACCEPTANCE_CORRECTIONS.md finding 1: whether this version was approved while an action saved without an amount was
+ * sized implicitly. The advisor approved that size, so the version is shown, and checked, with it.
+ */
+export const approvedWithImplicitSizes = (s: ApprovedSnapshot) => !!approvedUnderRule(s)?.implicitSize;
 
 /** Why a stored version doesn't match its own contents, or null when it does. */
 export function snapshotIntegrity(s: ApprovedSnapshot): string | null {
   if (snapshotFingerprint(s) !== s.fingerprint) return `Approved version ${s.version}'s contents don't match its fingerprint.`;
-  if (!sameResults(s) && !sameResults(s, { allowBelowZero: true })) return `Approved version ${s.version}'s results don't match its inputs.`;
+  if (!sameResults(s) && !approvedUnderRule(s)) return `Approved version ${s.version}'s results don't match its inputs.`;
   return null;
 }

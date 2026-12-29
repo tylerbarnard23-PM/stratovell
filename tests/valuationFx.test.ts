@@ -23,6 +23,9 @@ import { SEED_RECOMMENDATIONS } from "@/data/seedRecommendations";
 import { DISCLOSURE_LIBRARY } from "@/domain/disclosureLibrary";
 import { formatCalendarDate } from "@/utils/formatting";
 import baseline from "./fixtures/sampleValuationBaseline.json";
+// ACCEPTANCE_CORRECTIONS.md finding 1 (intended update): the sample's unsized actions are approved with the size they used
+// to get, stated explicitly, so the baseline is unchanged.
+import { withImplicitSizeStated } from "@/engines/proposalEngine";
 import { withCompleteRequiredDiscovery } from "./support/requiredDiscovery";
 
 // Issue #23: a holding whose currency has no rate to the reporting currency
@@ -186,7 +189,7 @@ describe("readiness", () => {
   it("the final-PDF route blocks on the same logic, not on cached client values", async () => {
     const { POST } = await import("@/app/api/proposals/[id]/generate-pdf/route");
     const holdings = normalizeHoldings(SEED_HOLDINGS, SEED_FX_RATES, "USD").map((h) => ({ ...h, advisorVerification: "advisor_approved" as const }));
-    const recommendations = SEED_RECOMMENDATIONS.map((r) => ({ ...r, approvedByAdvisor: true, includeInPdf: true }));
+    const recommendations = SEED_RECOMMENDATIONS.map((r) => ({ ...withImplicitSizeStated(r), approvedByAdvisor: true, includeInPdf: true }));
     const state = { ...ws, holdings, recommendations, sections: [], proposal: { id: "p1" }, fxRates: NO_CHF };
     const res = await POST(new Request("http://localhost/api/proposals/p1/generate-pdf?variant=final", { method: "POST", body: JSON.stringify({ state }) }), {
       params: Promise.resolve({ id: "p1" }),
@@ -466,7 +469,7 @@ describe("the sample workspace is unchanged when every rate is present", () => {
 
   it("matches the baseline captured on main before #23", () => {
     const holdings = normalizeHoldings(SEED_HOLDINGS, SEED_FX_RATES, "USD");
-    const approved = SEED_RECOMMENDATIONS.map((r) => ({ ...r, approvedByAdvisor: true, includeInPdf: true, status: "approved" as const }));
+    const approved = SEED_RECOMMENDATIONS.map((r) => ({ ...withImplicitSizeStated(r), approvedByAdvisor: true, includeInPdf: true, status: "approved" as const }));
     const proposed = applyRecommendationsToProposed(holdings, approved, SEED_ACCOUNTS, { reportingCurrency: "USD", rates: SEED_FX_RATES });
     const s = valuationSummary(holdings);
     expect(s.complete).toBe(true);

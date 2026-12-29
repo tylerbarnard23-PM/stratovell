@@ -223,6 +223,8 @@ export function ClaudeConnection(p: ClaudeConnectionProps) {
             <li>
               In Claude&apos;s Connectors page, choose <strong>Add custom connector</strong>. Name it Stratovell and paste the address. If Claude asks how to set up the OAuth client, choose <strong>Register automatically</strong>, and leave <strong>Advanced settings</strong> (OAuth Client ID and Secret) empty: Stratovell registers Claude itself.
               <span className="block text-[12px] text-ink-500 mt-1">On a Claude Team or Enterprise plan, an owner may need to add it for your organization first.</span>
+              {/* ACCEPTANCE_CORRECTIONS.md finding 9: the plugins this release supports add this same connector. */}
+              <span className="block text-[12px] text-ink-500 mt-1" data-testid="use-in-claude-plugin-note">Using the Stratovell plugin (0.1.3, or 0.1.2) instead? It adds this connector itself: skip this step and choose Connect on the plugin&apos;s connector.</span>
             </li>
             <li>
               Choose <strong>Connect</strong>. Claude opens Stratovell in this browser: check the engagement and what will be shared, and choose <strong>Share with Claude</strong>. Signing in to Claude alone shares nothing.

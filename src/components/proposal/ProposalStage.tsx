@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ArrowRight, Bot, Check, ChevronRight, History, PenLine } from "lucide-react";
 import { ClientOnly } from "@/components/layout/ClientOnly";
+import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { Card, CardBody } from "@/components/ui/Card";
 import { Embedded } from "@/components/ui/stageContext";
@@ -163,6 +164,43 @@ export default function ProposalStage() {
   );
 }
 
+/**
+ * ACCEPTANCE_CORRECTIONS.md finding 8: where Choose how to resolve it lands. The shortfall in the evaluator's words,
+ * then its resolutions. Each opens the advisor's own edit (the recommendation editor, the reserve or the funding rule);
+ * nothing is changed here.
+ */
+function ReserveChoices({ step }: { step: NonNullable<ProposalFacts["liquidity"]> }) {
+  return (
+    <section id="reserve-choices" aria-labelledby="reserve-choices-h" tabIndex={-1} className="mt-4 scroll-mt-24 space-y-2 rounded-md bg-warning-50 px-4 py-3 ring-1 ring-inset ring-warning-500/30 outline-none" data-testid="reserve-choices">
+      <h2 id="reserve-choices-h" className="text-[14px] font-medium text-ink-900">{step.label}</h2>
+      <p className="text-[13px] text-ink-700">{step.detail}</p>
+      <div className="flex flex-wrap gap-2">
+        {step.choices!.map((c) =>
+          c.kind === "raise" ? (
+            <Button
+              key={c.kind}
+              size="sm"
+              variant="secondary"
+              className="h-11 sm:h-8"
+              data-testid="reserve-choice-raise"
+              onClick={() => {
+                focusAnchor("review");
+                window.dispatchEvent(new Event(NEW_RECOMMENDATION_EVENT));
+              }}
+            >
+              {c.label}
+            </Button>
+          ) : (
+            <Link key={c.kind} href={c.href} data-testid={`reserve-choice-${c.kind}`} className="inline-flex h-11 items-center rounded-md px-3 text-[13px] font-medium text-navy-700 ring-1 ring-inset ring-ink-200 hover:bg-white sm:h-8">
+              {c.label}
+            </Link>
+          )
+        )}
+      </div>
+    </section>
+  );
+}
+
 function Inner() {
   const params = useSearchParams();
   const share = useProposalShare();
@@ -206,6 +244,15 @@ function Inner() {
   // Task 4: with nothing added yet and no Claude work under way, the two ways to start lead the screen.
   const recommendationCount = useAtlasStore((s) => s.recommendations.length);
   const choices = startChoicesVisible({ recommendations: recommendationCount, status, share });
+  // ACCEPTANCE_CORRECTIONS.md finding 9: a proposal the advisor is writing by hand (their own recommendations in it,
+  // nothing shared with Claude, nothing Claude drafted) folds the Claude workspace behind one line, so Review is next.
+  const members = useAtlasStore((s) => s.workingDraft.memberIds.length);
+  const manual = members > 0 && !proposal.shared && !proposal.claudeDrafted && !linked && !share?.current;
+  const claudeRef = React.useRef<HTMLDetailsElement>(null);
+  React.useEffect(() => {
+    // Ask Claude about a portfolio check opens the folded workspace with the question in it.
+    if (prefill && claudeRef.current) claudeRef.current.open = true;
+  }, [prefill]);
 
   const items = view.byStage.proposal;
   const readyForDeliver = items.length === 0 && (status === "Approved" || status === "Ready to deliver" || status === "Delivered" || status === "Changed since approval");
@@ -223,6 +270,7 @@ function Inner() {
           {proposalStatusLine(status, proposal)}
         </p>
         <Strip strip={strip} />
+        {proposal.liquidity?.choices?.length ? <ReserveChoices step={proposal.liquidity} /> : null}
       </header>
 
       <section id="prepare" aria-labelledby="prepare-h" className="scroll-mt-24 outline-none" tabIndex={-1}>
@@ -231,9 +279,9 @@ function Inner() {
               window.dispatchEvent(new Event(NEW_RECOMMENDATION_EVENT));
             }} />}
         <div id="claude-start" className="scroll-mt-24 outline-none" tabIndex={-1}>
-          <StepHeading id="prepare" n={1} title="Prepare with Claude">
-            Connect Claude, share the engagement and answer its questions.{" "}
-            {!choices && (
+          <StepHeading id="prepare" n={1} title={manual ? "Check the inputs" : "Prepare with Claude"}>
+            {manual ? "You're writing this proposal yourself; Claude is optional. " : "Connect Claude, share the engagement and answer its questions. "}
+            {!choices && !manual && (
               <a
                 href="#review"
                 onClick={(e) => {
@@ -258,24 +306,40 @@ function Inner() {
             </div>
           )}
           <PrepareInputs />
-          {!hosted && (
-            <div className="mb-3">
-              <ClientBriefPanel variant="compact" />
-            </div>
-          )}
-          <Card>
-            <CardBody>
-              <CopilotWorkspace
-                initialQuestion={initialQuestion}
-                prefill={prefill}
-                shareId={opened}
-                jump={!!linked}
-                update={params?.get("update") === "1"}
-                connector={connector}
-                shares={share?.list}
-              />
-            </CardBody>
-          </Card>
+          {(() => {
+            const workspace = (
+              <>
+                {!hosted && (
+                  <div className="mb-3">
+                    <ClientBriefPanel variant="compact" />
+                  </div>
+                )}
+                <Card>
+                  <CardBody>
+                    <CopilotWorkspace
+                      initialQuestion={initialQuestion}
+                      prefill={prefill}
+                      shareId={opened}
+                      jump={!!linked}
+                      update={params?.get("update") === "1"}
+                      connector={connector}
+                      shares={share?.list}
+                    />
+                  </CardBody>
+                </Card>
+              </>
+            );
+            if (!manual) return workspace;
+            return (
+              <details ref={claudeRef} className="group/claude rounded-md ring-1 ring-inset ring-ink-100 bg-paper" data-testid="claude-optional">
+                <summary className="flex cursor-pointer list-none items-center gap-1.5 px-4 py-2.5 text-[13px] font-medium text-ink-700 hover:text-ink-900">
+                  <ChevronRight className="h-4 w-4 transition-transform group-open/claude:rotate-90" aria-hidden />
+                  Prepare with Claude instead (optional)
+                </summary>
+                <div className="px-4 pb-4">{workspace}</div>
+              </details>
+            );
+          })()}
         </div>
         <details ref={checksRef} id="portfolio-checks" className="group/checks mt-3 scroll-mt-24 rounded-md ring-1 ring-inset ring-ink-100 bg-paper" data-testid="portfolio-checks">
           <summary className="flex cursor-pointer list-none items-center gap-1.5 px-4 py-2.5 text-[13px] font-medium text-ink-700 hover:text-ink-900">
