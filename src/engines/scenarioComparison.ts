@@ -6,6 +6,7 @@ import { costIncomeCoverage, type CoverageFigure } from "./costIncome";
 import { concentrationSummary, type ExposureShare, type HoldingShare } from "./exposureEngine";
 import { compareKeepAndMove, reserveUnverifiedReason, type KeepOrMoveSide, type ModelKind } from "./keepOrMove";
 import { liquidityMessage, liquidityPlan, type LiquidityPlan } from "./liquidityPlan";
+import { clientLiquidity, type ClientLiquidity, type WithdrawalReserve } from "./clientLiquidity";
 import type { NormalizedHolding } from "./normalizationEngine";
 import { applyRecommendationsToProposed, type CashShortfall, type FxContext } from "./proposalEngine";
 import { grossTrades } from "./grossTrades";
@@ -107,6 +108,8 @@ export interface ScenarioColumn {
     message: string | null;
     /** What funds a confirmed reserve: recorded cash, this scenario's approved actions, or its unapproved (simulated) ones. */
     fundingBasis: "recorded" | "approved" | "simulated" | null;
+    /** Approved presentation only: the same frozen withdrawal coverage the formal document uses. */
+    frozen?: ClientLiquidity;
   };
   /** Account-level checks outside this scenario's accounts that approval still applies: reserves short or unverifiable there. */
   outsideScope: { reserves: ScenarioReserve[] };
@@ -208,6 +211,8 @@ export function compareScenarios(input: {
   fx: FxContext;
   fxRates: FxRate[];
   client?: ClientProfile;
+  /** Only supplied for an approved snapshot; null means no withdrawal reserve was confirmed in that version. */
+  frozenWithdrawalReserve?: WithdrawalReserve | null;
   classifications?: readonly SecurityClassification[];
   snapshots?: readonly { version: number; alternative: { id: string } }[];
 }): ScenarioComparison {
@@ -318,7 +323,12 @@ export function compareScenarios(input: {
         fundingStatus: km.move.fundingStatus,
         unverifiedReasons: km.move.unverifiedReasons,
       },
-      liquidity: { status: plan.status, message: plan.status === "none" ? null : liquidityMessage(plan), fundingBasis },
+      liquidity: {
+        status: plan.status, message: plan.status === "none" ? null : liquidityMessage(plan), fundingBasis,
+        ...(input.client && input.frozenWithdrawalReserve !== undefined
+          ? { frozen: clientLiquidity({ client: input.client, desk, fxRates: input.fxRates, withdrawalReserve: input.frozenWithdrawalReserve }) }
+          : {}),
+      },
       outsideScope: { reserves: desk.reserves.filter((r) => !ids.has(r.accountId)).map(reserveOf).filter((r) => r.breached || r.unverified) },
       tax: { sold: tax.sold, gaps: [...tax.basisMissing, ...tax.treatmentMissing] },
       uncertainties,
