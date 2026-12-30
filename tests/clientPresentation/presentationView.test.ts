@@ -25,7 +25,7 @@ beforeEach(async () => {
 afterEach(() => vi.useRealTimers());
 
 const noop = () => {};
-async function screen(v: ApprovedSnapshot, section: string, at?: string) {
+async function markup(v: ApprovedSnapshot, section: string, at?: string) {
   (globalThis as unknown as { window: { location: { hash: string } } }).window.location.hash = `#${section}`;
   const { content } = await contentOf(v, { at });
   const { meetingExplanation } = await import("@/engines/meetingExplanation");
@@ -34,7 +34,25 @@ async function screen(v: ApprovedSnapshot, section: string, at?: string) {
   const html = renderToStaticMarkup(
     React.createElement(ClientPresentation, { content: content!, explanation: meetingExplanation(v), documents: { download: noop, busy: null, message: null }, onShowDocument: noop, backHref: "/engagement/deliver" })
   );
-  return textOf(html);
+  return { html, content: content! };
+}
+async function screen(v: ApprovedSnapshot, section: string, at?: string) {
+  return textOf((await markup(v, section, at)).html);
+}
+/** The text of the element with this test id, and its tag, from static markup. */
+function part(html: string, testId: string): string {
+  const at = html.indexOf(`data-testid="${testId}"`);
+  if (at < 0) return "";
+  const open = html.lastIndexOf("<", at);
+  const tag = html.slice(open + 1).match(/^[a-z]+/)![0];
+  let depth = 0;
+  const re = new RegExp(`<(/?)${tag}\\b[^>]*>`, "g");
+  re.lastIndex = open;
+  for (let m = re.exec(html); m; m = re.exec(html)) {
+    depth += m[1] ? -1 : 1;
+    if (depth === 0) return html.slice(open, re.lastIndex);
+  }
+  return html.slice(open);
 }
 const persisted = () => JSON.stringify((m.useAtlasStore.getState() as unknown as Record<string, unknown>));
 
@@ -91,12 +109,45 @@ describe("the screen presentation of an approved version", () => {
     const atApproval = await screen(v, "portfolio", v.approvedAt);
     const later = await screen(v, "portfolio", "2026-12-30T09:00:00.000Z");
     expect(atApproval).not.toContain("final documents can't be issued");
-    expect(later).toContain("nothing has been refreshed");
+    expect(later).toContain("These figures are frozen as approved on");
     expect(later).toContain("As of Dec 30, 2026, 9:00 AM, final documents can't be issued from this version");
     expect(later).toMatch(/Exchange rates current/);
     expect(later).not.toMatch(/\d{4}-\d{2}-\d{2}T\d{2}:/);
     const figures = (t: string) => t.slice(t.indexOf("2 of 5"));
     expect(figures(later)).toBe(figures(atApproval));
+  });
+
+  it("keeps a SAMPLE / DEMONSTRATION ONLY label in the fixed footer on every section", async () => {
+    const v = await okafor(m);
+    for (const s of ["overview", "portfolio", "changes", "considerations", "next-steps"]) {
+      const { html } = await markup(v, s);
+      expect(textOf(part(part(html, "presentation-footer"), "presentation-sample")).trim(), s).toBe("SAMPLE / DEMONSTRATION ONLY");
+    }
+  });
+
+  it("says the figures are frozen as approved, apart from anything checked today", async () => {
+    const v = await okafor(m);
+    const { html, content } = await markup(v, "overview");
+    expect(textOf(part(html, "presentation-version"))).toContain(`Figures as approved on ${content.version!.approvedAt}.`);
+  });
+
+  it("a known issuance blocker: frozen figures, a new version as the remedy, and a route to Deliver instead of downloads", async () => {
+    const v = await lindqvist(m);
+    const later = "2026-12-30T09:00:00.000Z";
+    const { html, content } = await markup(v, "next-steps", later);
+    const note = textOf(part(html, "presentation-blocked"));
+    expect(note).toContain(`These figures are frozen as approved on ${content.version!.approvedAt} and don't reflect later changes in the workspace.`);
+    expect(note).toContain("As of Dec 30, 2026, 9:00 AM, final documents can't be issued from this version:");
+    expect(note).toContain("To issue documents, resolve this in the workspace and approve a new version. Refreshing data doesn't update or restore this version, which stays as approved.");
+    expect(part(html, "presentation-blocked")).toMatch(/<a [^>]*href="\/engagement\/deliver"[^>]*data-testid="presentation-blocked-deliver"/);
+    const docs = part(html, "presentation-documents");
+    expect(docs).not.toContain("presentation-download-");
+    expect(textOf(docs)).toContain("Final documents can't be issued from approved version 1 as of Dec 30, 2026, 9:00 AM.");
+    expect(docs).toMatch(/<a [^>]*href="\/engagement\/deliver"[^>]*data-testid="presentation-documents-deliver"/);
+    // Without a blocker the downloads are offered as before.
+    const fresh = await markup(v, "next-steps", v.approvedAt);
+    expect(part(fresh.html, "presentation-documents")).toContain("presentation-download-meeting_proposal");
+    expect(fresh.html).not.toContain("presentation-blocked");
   });
 
   it("rendering every section writes nothing to the store: versions, fingerprints and PDF history are unchanged", async () => {

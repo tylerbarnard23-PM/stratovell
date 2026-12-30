@@ -25,6 +25,15 @@ export function fitScale(available: number): number {
 export type MeetingFitMode = "fit" | "actual";
 
 /**
+ * Why the meeting view shows a version as its document, or null when it has the screen presentation. The rule is the
+ * layout the version was approved with (meetingLayoutOf its frozen client-proposal marker), not when it was approved:
+ * review of 9a4b8ee, finding 4.
+ */
+export function documentViewNote(presentable: boolean): string | null {
+  return presentable ? null : "This version was approved with an earlier document layout that has no screen presentation, so it opens as its approved document.";
+}
+
+/**
  * Screen-only rules. `zoom` (not a transform) so the scaled document also
  * takes less layout space: the page scrolls to its real end. Print ignores
  * all of this, so a printed meeting view is the document as it always was.

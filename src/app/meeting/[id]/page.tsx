@@ -12,7 +12,7 @@ import type { ApprovedSnapshot } from "@/domain/types";
 import { requestPdf } from "@/components/proposal/requestPdf";
 import { ClientPresentation } from "@/components/presentation/ClientPresentation";
 import type { PresentationDocument, PresentationDocuments } from "@/components/presentation/PresentationSections";
-import { MEETING_SCREEN_CSS, MeetingDocumentRegion, useFitScale, type MeetingFitMode } from "./meetingFit";
+import { MEETING_SCREEN_CSS, MeetingDocumentRegion, documentViewNote, useFitScale, type MeetingFitMode } from "./meetingFit";
 
 // D3: the read-only meeting view of one approved version. It renders the
 // shared template from the version's frozen inputs at its approval time,
@@ -21,7 +21,8 @@ import { MEETING_SCREEN_CSS, MeetingDocumentRegion, useFitScale, type MeetingFit
 //
 // CLIENT_PRESENTATION.md §3.2: a version with the meeting layout opens as the screen presentation, which the same
 // template hands its meeting content to (renderMeeting) instead of printing pages; "Show the document" returns to the
-// full proposal document below, with its fit controls. A version approved before that layout shows only the document.
+// full proposal document below, with its fit controls. A version approved with an earlier document layout, which has no
+// screen presentation, shows only its document, and the banner says so.
 
 export default function MeetingPage() {
   return (
@@ -126,7 +127,7 @@ function Inner() {
       <div style={bar} className="no-print" role="banner">
         <span>
           Approved version {snapshot.version} · read-only meeting view, not an issued document
-          {!presentable && <> · Approved before the screen presentation, so it is shown as its document.</>}
+          {!presentable && <> · <span data-testid="document-view-note">{documentViewNote(presentable)}</span></>}
         </span>
         <span style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
           {presentable && (

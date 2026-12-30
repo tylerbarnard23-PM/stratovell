@@ -13,24 +13,16 @@ export type PresentationSectionId = (typeof PRESENTATION_SECTIONS)[number]["id"]
 
 type KeyLike = { key: string; altKey?: boolean; ctrlKey?: boolean; metaKey?: boolean; shiftKey?: boolean };
 
-/** The section a key moves to from `index`, or null when the key is the browser's (any other key, or a modifier held). */
+/**
+ * The section a key moves to from `index`, or null when the key is the browser's. Only the Left and Right arrows move
+ * between sections (review of 9a4b8ee, finding 4): Page Up, Page Down, Home, End, Space and the Up and Down arrows
+ * scroll, so a long section can be read to its end. A key with a modifier held is always the browser's.
+ */
 export function stepForKey(e: KeyLike, index: number, count: number): number | null {
   if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return null;
-  const last = count - 1;
-  switch (e.key) {
-    case "ArrowRight":
-    case "PageDown":
-      return Math.min(index + 1, last);
-    case "ArrowLeft":
-    case "PageUp":
-      return Math.max(index - 1, 0);
-    case "Home":
-      return 0;
-    case "End":
-      return last;
-    default:
-      return null;
-  }
+  if (e.key === "ArrowRight") return Math.min(index + 1, count - 1);
+  if (e.key === "ArrowLeft") return Math.max(index - 1, 0);
+  return null;
 }
 
 /** The section a URL hash names; the overview for none or an unknown one. */

@@ -347,7 +347,7 @@ export function ConsiderationsSection({ content }: { content: MeetingContent }) 
 
 // ---- 5. Next steps and disclosures ----
 
-export function NextStepsSection({ content, documents }: { content: MeetingContent; documents: PresentationDocuments }) {
+export function NextStepsSection({ content, documents, backHref }: { content: MeetingContent; documents: PresentationDocuments; backHref: string }) {
   const steps = content.implementation;
   return (
     <div className="space-y-8">
@@ -373,38 +373,57 @@ export function NextStepsSection({ content, documents }: { content: MeetingConte
         {content.advisor.contact.length > 0 && <Lines items={content.advisor.contact} />}
       </Block>
       <Block title="The approved documents" testId="presentation-documents">
-        <p className="max-w-[68ch] text-[15px] leading-relaxed text-ink-700">
-          {`Download the documents of ${content.version ? `approved version ${content.version.number}` : "this version"}, exactly as approved. Each is checked before it is produced, as in Deliver, and recorded in the version's history.`}
-        </p>
-        <div className="flex flex-wrap gap-2">
-          {(
-            [
-              ["meeting_proposal", "Download the meeting proposal"],
-              ["client_proposal", "Download the full client proposal"],
-            ] as const
-          ).map(([doc, label]) => (
-            <button
-              key={doc}
-              type="button"
-              onClick={() => documents.download(doc)}
-              disabled={documents.busy !== null}
-              aria-busy={documents.busy === doc}
-              className="inline-flex h-10 items-center gap-2 rounded-md border border-ink-200 bg-white px-4 text-[14px] font-medium text-ink-900 hover:bg-slatey-50 disabled:cursor-wait disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy-600"
-              data-testid={`presentation-download-${doc}`}
+        {content.blocked ? (
+          // Review of 9a4b8ee, finding 2: a blocker known now is said here, with the way back to Deliver, rather than
+          // found by a download the final-PDF route would refuse (it still checks every request).
+          <>
+            <p className="max-w-[68ch] text-[15px] leading-relaxed text-ink-700">
+              {`Final documents can't be issued from ${content.version ? `approved version ${content.version.number}` : "this version"} as of ${content.blocked.checkedText}. The reason is shown at the top of the presentation. Resolve it in the workspace and approve a new version; Deliver shows what is outstanding.`}
+            </p>
+            <a
+              href={backHref}
+              className="inline-flex h-10 w-fit items-center rounded-md bg-navy-700 px-4 text-[14px] font-medium text-white hover:bg-navy-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy-600"
+              data-testid="presentation-documents-deliver"
             >
-              <Download className="h-4 w-4" aria-hidden />
-              {documents.busy === doc ? "Preparing…" : label}
-            </button>
-          ))}
-        </div>
-        {documents.message && (
-          <p
-            role="status"
-            className={`max-w-[68ch] rounded-md px-4 py-3 text-[14px] ring-1 ring-inset [overflow-wrap:anywhere] ${documents.message.tone === "positive" ? "bg-positive-50 text-positive-600 ring-positive-500/30" : "bg-negative-50 text-negative-600 ring-negative-500/30"}`}
-            data-testid="presentation-download-message"
-          >
-            {documents.message.text}
-          </p>
+              Go to Deliver
+            </a>
+          </>
+        ) : (
+          <>
+            <p className="max-w-[68ch] text-[15px] leading-relaxed text-ink-700">
+              {`Download the documents of ${content.version ? `approved version ${content.version.number}` : "this version"}, exactly as approved. Each is checked before it is produced, as in Deliver, and recorded in the version's history.`}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {(
+                [
+                  ["meeting_proposal", "Download the meeting proposal"],
+                  ["client_proposal", "Download the full client proposal"],
+                ] as const
+              ).map(([doc, label]) => (
+                <button
+                  key={doc}
+                  type="button"
+                  onClick={() => documents.download(doc)}
+                  disabled={documents.busy !== null}
+                  aria-busy={documents.busy === doc}
+                  className="inline-flex h-10 items-center gap-2 rounded-md border border-ink-200 bg-white px-4 text-[14px] font-medium text-ink-900 hover:bg-slatey-50 disabled:cursor-wait disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy-600"
+                  data-testid={`presentation-download-${doc}`}
+                >
+                  <Download className="h-4 w-4" aria-hidden />
+                  {documents.busy === doc ? "Preparing…" : label}
+                </button>
+              ))}
+            </div>
+            {documents.message && (
+              <p
+                role="status"
+                className={`max-w-[68ch] rounded-md px-4 py-3 text-[14px] ring-1 ring-inset [overflow-wrap:anywhere] ${documents.message.tone === "positive" ? "bg-positive-50 text-positive-600 ring-positive-500/30" : "bg-negative-50 text-negative-600 ring-negative-500/30"}`}
+                data-testid="presentation-download-message"
+              >
+                {documents.message.text}
+              </p>
+            )}
+          </>
         )}
       </Block>
       <Block title="Important information" testId="presentation-disclosures">

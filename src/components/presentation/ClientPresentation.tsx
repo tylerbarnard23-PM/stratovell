@@ -3,15 +3,17 @@
 import * as React from "react";
 import { ChevronLeft, ChevronRight, Maximize2, Minimize2 } from "lucide-react";
 import type { MeetingContent } from "@/domain/meetingContent";
+import { PRESENTATION_SAMPLE_LABEL } from "@/domain/legal";
 import type { ScopeExplanation } from "@/engines/calculationExplain";
 import { PRESENTATION_SECTIONS, sectionFromHash, stepForKey } from "./presentationNav";
 import { ChangesSection, ConsiderationsSection, NextStepsSection, OverviewSection, PortfolioSection, type PresentationDocuments } from "./PresentationSections";
 
 // CLIENT_PRESENTATION.md §3.4: the advisor-led, screen-first presentation of one approved version. A version band that
-// never scrolls away says which version is shown and that it is read-only; five sections are moved through with
-// Previous and Next, the section list, or the keyboard (arrows, Page Up and Page Down, Home and End). Moving, expanding,
-// switching to the document or entering full screen changes nothing but this view: the section is kept in the URL hash
-// only, and nothing is written to the workspace.
+// says which version is shown, that its figures are frozen as approved and that it is read-only; five sections are moved
+// through with Previous and Next, the section list, or the Left and Right arrows (every scrolling key scrolls). The fixed
+// footer keeps the sample label and the version in view at every width and in full screen. Moving, expanding, switching
+// to the document or entering full screen changes nothing but this view: the section is kept in the URL hash only, and
+// nothing is written to the workspace.
 
 const SHORT = ["Overview", "Portfolio", "Changes", "Considerations", "Next steps"] as const;
 
@@ -62,19 +64,28 @@ export function ClientPresentation({
   const foot = React.useRef<HTMLElement>(null);
   const steps = React.useRef<HTMLOListElement>(null);
 
-  // Keyboard focus and scrolled-to controls stay clear of the sticky band and the fixed footer (WCAG 2.4.11).
+  // Keyboard focus and scrolled-to controls stay clear of the sticky band and the fixed footer (WCAG 2.4.11), and the
+  // last lines of a section scroll clear of the footer: both follow the band's and footer's measured heights, which
+  // change with the width, the text size and the browser's zoom.
+  const page = React.useRef<HTMLElement>(null);
   React.useEffect(() => {
     const root = document.documentElement;
     const was = { top: root.style.scrollPaddingTop, bottom: root.style.scrollPaddingBottom };
     const fit = () => {
       const top = band.current && getComputedStyle(band.current).position === "sticky" ? band.current.offsetHeight : 0;
+      const bottom = foot.current?.offsetHeight ?? 0;
       root.style.scrollPaddingTop = `${top + 12}px`;
-      root.style.scrollPaddingBottom = `${(foot.current?.offsetHeight ?? 0) + 12}px`;
+      root.style.scrollPaddingBottom = `${bottom + 12}px`;
+      if (page.current) page.current.style.paddingBottom = `${bottom + 32}px`;
     };
     fit();
     window.addEventListener("resize", fit);
+    const watch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit);
+    if (watch && band.current) watch.observe(band.current);
+    if (watch && foot.current) watch.observe(foot.current);
     return () => {
       window.removeEventListener("resize", fit);
+      watch?.disconnect();
       root.style.scrollPaddingTop = was.top;
       root.style.scrollPaddingBottom = was.bottom;
     };
@@ -142,6 +153,7 @@ export function ClientPresentation({
           <div className="min-w-0 basis-full border-l-2 border-gold-300 pl-3 sm:basis-0 sm:flex-1" data-testid="presentation-version">
             <p className="text-[13px] font-semibold">{v ? `Approved version ${v.number}` : "Draft for advisor review"}</p>
             <p className="text-[12px] leading-snug text-navy-100">
+              {v && `Figures as approved on ${v.approvedAt}. `}
               Read-only view<span className="hidden md:inline">: not an issued document, a signed agreement or a trading authorization</span>
             </p>
           </div>
@@ -193,19 +205,23 @@ export function ClientPresentation({
 
       {content.blocked && (
         <div className="mx-auto max-w-[1180px] px-4 pt-5 sm:px-6">
-          <div role="note" className="rounded-md bg-warning-50 px-4 py-3 text-[14px] leading-relaxed text-ink-800 ring-1 ring-inset ring-warning-500/40" data-testid="presentation-blocked">
-            <p className="font-semibold">{`Shown as approved${v ? ` on ${v.approvedAt}` : ""}: nothing has been refreshed.`}</p>
-            <p>{`As of ${content.blocked.checkedText}, final documents can't be issued from this version until this is resolved in Deliver:`}</p>
-            <ul className="mt-1 list-disc pl-5">
+          <div role="note" className="space-y-1.5 rounded-md bg-warning-50 px-4 py-3 text-[14px] leading-relaxed text-ink-800 ring-1 ring-inset ring-warning-500/40" data-testid="presentation-blocked">
+            <p className="font-semibold">{`These figures are frozen as approved${v ? ` on ${v.approvedAt}` : ""} and don't reflect later changes in the workspace.`}</p>
+            <p>{`As of ${content.blocked.checkedText}, final documents can't be issued from this version:`}</p>
+            <ul className="list-disc pl-5">
               {content.blocked.reasons.map((r, i) => (
                 <li key={i}>{r.detail ? `${r.label}: ${r.detail}` : r.label}</li>
               ))}
             </ul>
+            <p>To issue documents, resolve this in the workspace and approve a new version. Refreshing data doesn&apos;t update or restore this version, which stays as approved.</p>
+            <a href={backHref} className="inline-flex min-h-9 items-center font-medium text-navy-700 underline underline-offset-2 hover:text-navy-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy-600" data-testid="presentation-blocked-deliver">
+              Go to Deliver
+            </a>
           </div>
         </div>
       )}
 
-      <main className="mx-auto max-w-[1180px] px-4 pb-28 pt-8 sm:px-6 lg:pt-12">
+      <main ref={page} className="mx-auto max-w-[1180px] px-4 pb-36 pt-8 sm:px-6 lg:pt-12">
         <p className="text-[13px] text-ink-600">{`${index + 1} of ${count}`}</p>
         <h2 ref={heading} tabIndex={-1} className="mt-1 font-serif text-[2rem] leading-tight text-ink-900 outline-none sm:text-[2.5rem]" data-testid="presentation-heading">
           {section.title}
@@ -215,30 +231,37 @@ export function ClientPresentation({
           {section.id === "portfolio" && <PortfolioSection content={content} explanation={explanation} />}
           {section.id === "changes" && <ChangesSection content={content} />}
           {section.id === "considerations" && <ConsiderationsSection content={content} />}
-          {section.id === "next-steps" && <NextStepsSection content={content} documents={documents} />}
+          {section.id === "next-steps" && <NextStepsSection content={content} documents={documents} backHref={backHref} />}
         </div>
       </main>
 
       <footer ref={foot} className="fixed inset-x-0 bottom-0 z-20 border-t border-ink-100 bg-white/95 backdrop-blur" data-testid="presentation-footer">
-        <div className="mx-auto flex max-w-[1180px] items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
+        {/* A short viewport (a landscape phone, or 300–400% zoom) gets a compact footer so a focused control fits above it;
+            the sample label stays, and the version is in the band. */}
+        <div className="mx-auto flex max-w-[1180px] items-center justify-between gap-3 px-4 py-2.5 sm:px-6 [@media(max-height:480px)]:py-1">
           <button
             type="button"
             onClick={() => go(index - 1)}
             disabled={!prev}
-            className="inline-flex h-11 min-w-[44px] items-center gap-1.5 rounded-md border border-ink-200 bg-white px-3 text-[14px] font-medium text-ink-900 hover:bg-slatey-50 disabled:invisible focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy-600"
+            className="inline-flex h-11 min-w-[44px] items-center gap-1.5 rounded-md border border-ink-200 bg-white [@media(max-height:480px)]:h-9 px-3 text-[14px] font-medium text-ink-900 hover:bg-slatey-50 disabled:invisible focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy-600"
             data-testid="presentation-prev"
           >
             <ChevronLeft className="h-4 w-4" aria-hidden />
             <span className="sr-only whitespace-nowrap sm:not-sr-only">{prev ? `Previous: ${SHORT[index - 1]}` : "Previous"}</span>
           </button>
-          <p className="min-w-0 flex-1 truncate text-center text-[12px] text-ink-600" data-testid="presentation-footer-version">
-            {v ? `Approved version ${v.number}, approved ${v.approvedAt}. Fingerprint ${v.fingerprint}.` : ""}
-          </p>
+          <div className="min-w-0 flex-1 text-center">
+            <p className="mx-auto w-fit rounded bg-warning-50 px-2 py-0.5 text-[11px] font-semibold tracking-wide text-ink-900 ring-1 ring-inset ring-warning-500/50" data-testid="presentation-sample">
+              {PRESENTATION_SAMPLE_LABEL}
+            </p>
+            <p className="mt-0.5 truncate text-[12px] text-ink-600 [@media(max-height:480px)]:hidden" data-testid="presentation-footer-version">
+              {v ? `Approved version ${v.number}, approved ${v.approvedAt}. Fingerprint ${v.fingerprint}.` : ""}
+            </p>
+          </div>
           <button
             type="button"
             onClick={() => go(index + 1)}
             disabled={!next}
-            className="inline-flex h-11 min-w-[44px] items-center gap-1.5 rounded-md bg-navy-700 px-4 text-[14px] font-medium text-white hover:bg-navy-600 disabled:invisible focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy-600"
+            className="inline-flex h-11 min-w-[44px] items-center gap-1.5 rounded-md bg-navy-700 [@media(max-height:480px)]:h-9 px-4 text-[14px] font-medium text-white hover:bg-navy-600 disabled:invisible focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy-600"
             data-testid="presentation-next"
           >
             <span className="sr-only whitespace-nowrap sm:not-sr-only">{next ? `Next: ${SHORT[index + 1]}` : "Next"}</span>
