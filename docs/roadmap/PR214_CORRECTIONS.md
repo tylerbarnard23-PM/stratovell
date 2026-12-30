@@ -156,3 +156,91 @@ released. `executive-v1` to `executive-v3` hashes are pinned by `historicalVersi
 - "How calculated" states the approval basis per scenario (all approved, some, none), marks incomplete figures beside
   them, and states reserves in their own currency.
 - A presentation-arithmetic guard fails on a new subtraction of rounded values in a presentation file.
+
+## 8. Results (fictional data only)
+
+### Before and after, against the independently calculated values
+
+| Figure (meeting proposal) | `6c0b1a8` printed | Now prints | Independent value (§3) |
+|---|---|---|---|
+| Okafor equity change | −16.7 points | −16.6 points | (2,436,385 − 3,011,385) ÷ 3,454,135 = −16.647 |
+| Okafor fixed income change | +16.0 points | +15.9 points | (896,350 − 346,350) ÷ 3,454,135 = +15.923 |
+| Okafor cash change | +0.7 points | +0.7 points | (121,400 − 96,400) ÷ 3,454,135 = +0.724 |
+| Okafor bought / sold / change in cash | not shown | $550,000 / $575,000 / +$25,000 | bond 550,000; Apple 300,000 + NVIDIA 250,000 + fund 25,000; 121,400 − 96,400 |
+| Okafor holdings that change | 5 of 5 | 5 of 5 (cash included) | 5 lines in scope, all change |
+| Lindqvist-Adeyemi equity change | −30.7 points | −30.7 points | (1,270,000 − 2,120,000) ÷ 2,770,000 = −30.686 |
+| Lindqvist-Adeyemi fixed income change | +21.6 points | +21.7 points | (1,100,000 − 500,000) ÷ 2,770,000 = +21.661 |
+| Lindqvist-Adeyemi cash change | +9.0 points | +9.0 points | (400,000 − 150,000) ÷ 2,770,000 = +9.025 |
+| Lindqvist-Adeyemi bought / sold / change in cash | not shown | $600,000 / $850,000 / +$250,000 | bond 200,000 + Treasury 400,000; Apple 350,000 + global fund 400,000 + EUR fund 100,000 (EUR 92,593 at 1.08); 400,000 − 150,000 |
+| Lindqvist-Adeyemi holdings that change | 6 of 7 (a new fund counted as one of "your" holdings) | 5 of 6, plus 1 new (cash included) | 6 lines held now, 5 change, 1 (muni) unchanged; the Treasury fund is new |
+| Apple rationale | "the single largest exposure"; "will realise a gain" | "the largest single-company holding"; "the gain or loss on the sale, and its tax, cannot be stated yet" | Global fund 1,200,000 (43.3%) is larger than Apple 650,000 (23.5%); Apple has no cost basis |
+
+The full client proposal ("Top allocation shifts") and the advisor record ("Change") already used the unrounded
+weights and print −16.6 / +15.9 / +0.7; "How calculated" prints the same inputs and weights at two decimals
+(87.18% → 70.54%, 10.03% → 25.95%, 2.79% → 3.51%) and the same bought, sold and cash figures. All four surfaces were
+checked from one approved version per household (below).
+
+### One evidence package per household
+
+Generated from one approved version each, then issued through the final-PDF route, backed up, restored and reprinted:
+
+| Household | Version | Fingerprint | Meeting | Full | Advisor record | Restore round trip |
+|---|---|---|---|---|---|---|
+| Okafor (typical) | 1, `executive-v4` | `ae77e3ac5fe39e82` | 6 pages | 16 pages | 8 pages | same fingerprint, integrity ok, meeting and full reprints byte-identical |
+| Lindqvist-Adeyemi (complex) | 1, `executive-v4` | `88c9212bfd62f05d` | 6 pages | 17 pages | 9 pages | same fingerprint, integrity ok, meeting and full reprints byte-identical |
+
+The browser walk (production build of this branch, isolated `cp.localhost` origin) restored the same Okafor backup:
+Deliver shows version 1 with fingerprint `ae77e3ac5fe39e82`; the three downloads made with real Chromium carry it
+(meeting 6 pages, `X-Client-Layout: meeting-v1`; full 16 pages; advisor record 8 pages); the history lists "Meeting
+proposal issued", "Client proposal issued" and "Advisor record downloaded" as separate entries; no page errors; no
+horizontal overflow on a 390 px phone. The earlier mismatch (`6fce2a9a06a32354` against `b5d2b47435859a76`) came from
+two separate approvals of the same fictional inputs (§1, finding 6); a fingerprint covers the approval record, so each
+fresh approval has its own.
+
+### Meeting proposal layout
+
+Five content pages plus one page for the end of the disclosures, which are now one column at 9 pt (line height 1.45).
+Each holding's before and after moved to page 2 with the allocation it adds up to, beside bought, sold and the change in
+cash, so page 3 holds the reasons and steps without running into the footer (the complex household's page 3 was full
+before). No disclosure, recommendation, uncertainty or caveat was removed. Every physical page of both households'
+meeting proposals was rendered and inspected.
+
+### Release cases covered by tests (this round)
+
+Typical and complex households (Cases C, L), excluded account and new holding (S, S2), partially valued scope with a
+complete target (P), missing FX rate (P, How calculated), full-precision Okafor changes (C), approved, partly approved
+and unapproved scenarios (How calculated), incomplete cost basis and expense-ratio coverage (`meetingCases`), partial
+withdrawal funding, linked replacement (`meetingCases`), Keep current, long rationales and disclosures (`meetingCases`),
+and an empty denominator (nothing in the scope valued): the meeting proposal now says no allocation can be shown
+instead of "shares of the valued holdings only ($0)", and How calculated says "No valued holdings".
+
+### Checks on `03f3e7c` (this container)
+
+Typecheck passed. Full suite (Node 24): 3,452 passed, 44 skipped, 4 failed: the four `pdfPageNotice` real-Chromium
+tests that fail only in this container and pass on CI. Extraction eval: 2 passed. Production build: passed. Real
+PostgreSQL connector suites (7 files): 154 passed. CI results are recorded on the PR.
+
+## 9. Explainability coverage still open (recorded, not in this PR)
+
+- The comparison page's "Without a value" row names the holding but not the missing exchange rate; How calculated and
+  the documents do.
+- Reserve currencies: How calculated states a reserve in its own currency and never converts it; no surface yet shows
+  a reserve in a currency other than the reporting currency beside a converted equivalent, and none should until a
+  dated rate rule for reserves is agreed.
+- Blocked or omitted actions are named in How calculated's notes and in the documents' limitations; the comparison
+  table shows a count beside the figure but not the action names.
+- The liquidity section can read as contradicting itself (complex meeting proposal, page 4: "keeps $50,000 in cash as a
+  reserve" and "none of the withdrawal is set aside"): the account's funding reserve is its cash floor, not cash set
+  aside for the withdrawal. The sentences are the ones `executive-v3` prints; a liquidity wording review should explain
+  the difference beside them.
+- An investment scope with no holdings at all (as opposed to holdings with no value) was not tested in this round.
+
+## 10. Rationale statement checks: what exists, and what is recorded for later
+
+The Apple statements were fictional example text written by Claude Code for the evidence fixture; no application code
+and no AI draft produced them. They are corrected in the fixture (§8). The new approval check (kind `statement`) lists,
+before approval and without blocking, an action whose own text says a sale realizes a gain or loss while the holding's
+cost basis isn't recorded, or calls the holding the largest when another holding in the scope is larger. It never
+rewrites the advisor's text, and approved versions keep their text. Broader recommendation validation (other
+quantitative or comparative claims, claims about returns, income or tax, claims in Claude's drafts beyond the held
+figures check) is recorded in the roadmap as a separate item.

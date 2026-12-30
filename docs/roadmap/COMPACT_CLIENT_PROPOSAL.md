@@ -240,6 +240,10 @@ downloads once, as before.
 
 ## 6. Results
 
+> **Superseded in part by the correction round of 30 December 2026:** figures, page layout (page 2 now carries
+> each holding's change and bought/sold/cash; disclosures at 9 pt run to a sixth page), checks and evidence are in
+> [PR214_CORRECTIONS.md](PR214_CORRECTIONS.md) §8. The results below are those of `6c0b1a8`.
+
 Recorded 29 December 2026 in the cloud container, fictional data only. Evidence (PDFs, page strips, screenshots):
 [docs/compact-proposal-2026-12-29](../compact-proposal-2026-12-29/evidence.md).
 
@@ -285,7 +289,7 @@ record, meeting view) pass unchanged.
 restores unchanged. No connector tool, `TOOLS_VERSION`, plugin or call-budget change; plugin 0.1.2 is unaffected.
 
 **Limitations and follow-ups:** the full proposal still prints a linked step as "… and replace: buy …" (v3 is frozen;
-a change there would be a new marker). Page 2 of a simple household leaves deliberate whitespace. Page 1 can show
+a change there would be a new marker). Page 1 can show
 "Planned withdrawal: None recorded" beside the objective "No planned withdrawals". A cold serverless instance still
 spends about 4 s preparing Chromium before its first document (requests now wait instead of failing). The Vercel
 preview is behind deployment protection, which was not weakened; only its build status was checked.

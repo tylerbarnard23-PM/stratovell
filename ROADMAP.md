@@ -16,6 +16,14 @@ simulated, known and unknown, nothing invented, explainable results, and indepen
 The inventory of existing calculations, their validation and their gaps, with priorities:
 [CALCULATION_INVENTORY.md](docs/roadmap/CALCULATION_INVENTORY.md).
 
+**Recorded follow-ups from the PR #214 correction round (30 December 2026), not scheduled:**
+- *Explainability coverage:* the open items in [PR214_CORRECTIONS.md §9](docs/roadmap/PR214_CORRECTIONS.md) (the
+  comparison page's missing-rate detail, reserves in another currency, named blocked actions in the comparison table,
+  the reserve and withdrawal wording, a scope with no holdings).
+- *Recommendation validation:* extend the approval's rationale checks (today: a stated gain or loss without a cost
+  basis, and a false "largest" claim) to other comparative and quantitative claims in advisor and Claude text, always
+  listed for the advisor and never rewritten ([PR214_CORRECTIONS.md §10](docs/roadmap/PR214_CORRECTIONS.md)).
+
 ## Acceptance corrections and approved priority order — 29 December 2026
 
 ChatGPT's supplemental, independent walkthrough from an advisor's perspective passed the core workflow on production
@@ -30,7 +38,7 @@ review. Findings, impact note, rulings and results: [ACCEPTANCE_CORRECTIONS.md](
 |---|---|---|---|
 | 1 | Acceptance testing and material corrections | Released: [#212](https://github.com/tylerbarnard23-PM/stratovell/pull/212), merge `b9bfa51`, Vercel `dpl_3GwTwY4PRfLjiqafaw18nmq1pXmW`; independently verified by ChatGPT | The shared evaluator (`evaluateDesk`), readiness, the approved snapshot |
 | 2 | Side-by-side portfolio and proposal scenario comparisons | Released: [#213](https://github.com/tylerbarnard23-PM/stratovell/pull/213), merge `6d29dc1`, Vercel `dpl_G5K5gPaKEK3AWykkJQgcWWxBCceq`; independently verified by ChatGPT. [SCENARIO_COMPARISON.md](docs/roadmap/SCENARIO_COMPARISON.md) | Alternatives (`WorkingDraft`) and `compareAlternatives`, which already evaluates each with the one evaluator; Review and compare's current-versus-proposed view |
-| 3 | A concise client meeting proposal of about 4–5 pages | Delivered for review in draft [#214](https://github.com/tylerbarnard23-PM/stratovell/pull/214) (`feat/compact-client-proposal`): the 5-page `meeting-v1` proposal (typical and complex fictional households), "How calculated" explanations and the concurrent-PDF fix; [COMPACT_CLIENT_PROPOSAL.md](docs/roadmap/COMPACT_CLIENT_PROPOSAL.md); not merged or deployed | The `executive-v3` client layout and its sections, from the approved version's frozen inputs |
+| 3 | A concise client meeting proposal of about 4–5 pages | In review in draft [#214](https://github.com/tylerbarnard23-PM/stratovell/pull/214) (`feat/compact-client-proposal`): the `meeting-v1` proposal (five content pages, a sixth for the 9 pt disclosures), "How calculated" explanations and the concurrent-PDF fix, with the correction round of 30 December ([PR214_CORRECTIONS.md](docs/roadmap/PR214_CORRECTIONS.md)); [COMPACT_CLIENT_PROPOSAL.md](docs/roadmap/COMPACT_CLIENT_PROPOSAL.md); not merged or deployed | The `executive-v3` client layout and its sections, from the approved version's frozen inputs |
 | 4 | Enhancing the existing interactive client presentation | Not started | The read-only meeting view (`/meeting/[id]`) of an approved version |
 | 5 | Claude marketplace readiness | Not started; nothing submitted | The connector, plugins 0.1.2 and 0.1.3 (0.1.3 not published), [MARKETPLACE_DISTRIBUTION.md](docs/roadmap/MARKETPLACE_DISTRIBUTION.md) |
 | 6 | ChatGPT integration | Not started | The same connector contract and share consent; second in the marketplace strategy |
