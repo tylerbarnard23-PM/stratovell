@@ -336,3 +336,17 @@ claude.ai acceptance, which remains outstanding.
 - The documents keep their wording ("Bought and sold", and reserves without the earmarked split); changing them needs a
   new document layout and stays tracked.
 - Codex review findings and their resolution are recorded on PR #215.
+
+## 7. Final correction round (review of `9a4b8ee`)
+
+### 7.1 Contract impact note (written before the code)
+
+| # | Finding | Change | Consumers checked | PDFs |
+|---|---|---|---|---|
+| 1 | The presentation marked a change as inside or outside the investment scope by its account's **name**. Two accounts with the same name, one in the scope and one outside it, were both shown as inside it. | The shared story rows (`storyChanges`) and the client reserves (`clientLiquidity`) also carry the evaluator's `accountId`. The meeting content tests scope membership with the evaluator's `desk.scope.accountIds`, never a name, and keys reserves by id. Both fields are additive outputs, computed at render and never persisted. | `presentationFigures.holdingChange`, the meeting branch of `ProposalPdfTemplate`, `PresentationSections`, tests that compare reserves exactly. No other reader of `storyChanges` or `ClientReserve`. | Unchanged: React keys and the new field aren't printed. |
+| 2 | The blocked note didn't separate frozen figures from today's workspace, and a blocker was only found by trying a download. | The band says the figures are as approved and frozen. The blocked note says what is frozen, what the issuance check found today, and that the remedy is to resolve it in the workspace and approve a new version; refreshing data never changes this version. It links to Deliver. While a blocker is known, the download buttons are replaced by that route. The server route still runs every check. | `ClientPresentation`, `NextStepsSection`, `snapshotTemplateProps` (unchanged), the final-PDF route (unchanged). | Unchanged. |
+| 3 | The sample notice was only in the last section. | A short **SAMPLE / DEMONSTRATION ONLY** label in the fixed footer, on every section, at every width and in full screen. The full notice and the disclosures stay in Next steps. | `ClientPresentation`, `src/domain/legal.ts` (new screen-only label). | Unchanged: the label isn't used by any template. |
+| 4 | Page Up, Page Down, Home and End moved between sections, so they couldn't scroll a long section. The bottom space was fixed while the footer's height varies. The document-view banner said a version was "approved before the screen presentation", but executive-v4 versions approved before this PR do get the presentation. | Only the Left and Right arrows move between sections; every scrolling key scrolls. The page's bottom padding and scroll padding follow the footer's measured height. The banner names the actual rule: the version was approved with an earlier document layout that has no screen presentation. | `presentationNav`, `ClientPresentation`, `/meeting/[id]`. | Unchanged. |
+
+Financial integrity: no new calculation. Every figure still comes from the template's meeting branch, which reads the
+version's frozen inputs through the shared evaluator. The presentation-arithmetic guard still covers the components.
