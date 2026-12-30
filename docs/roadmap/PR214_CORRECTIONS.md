@@ -214,6 +214,25 @@ withdrawal funding, linked replacement (`meetingCases`), Keep current, long rati
 and an empty denominator (nothing in the scope valued): the meeting proposal now says no allocation can be shown
 instead of "shares of the valued holdings only ($0)", and How calculated says "No valued holdings".
 
+### Document generation under load (production build, serverless Chromium path)
+
+Run on this branch's production build with `VERCEL=1`, so the route uses `@sparticuz/chromium-min` v148 and its real
+pack, with the Okafor version 1 above as the request body:
+
+- **Cold start, six simultaneous requests** (two each of meeting, full and advisor record, no extracted Chromium on the
+  instance): all six returned 200 in 2.9–3.1 s from one extraction; the meeting proposal (`X-Client-Layout: meeting-v1`)
+  printed 6 pages, the full proposal 16 and the advisor record 8, each with fingerprint `ae77e3ac5fe39e82` and −16.6 /
+  +15.9 points.
+- **Failed preparation, then recovery on the same instance:** the Chromium download was cut off part-way (a local
+  server served half the pack once). All three waiting requests returned 500 with
+  `{"error":"Browser launch failed: Chromium could not be prepared: terminated"}`, no document type and no PDF, and no
+  partial `chromium` file was left behind. The next three requests on the same instance downloaded again and all
+  returned 200.
+- Test note: the pack's `fonts.conf` names `/tmp/fonts`, so a run with `TMPDIR` moved elsewhere produces PDFs without
+  text; the runs above point `FONTCONFIG_FILE` at the moved directory. On Vercel `tmpdir()` is `/tmp`.
+
+Unit coverage of the same rules: `tests/pdfConcurrency.test.ts` and `tests/browserLaunch.test.ts` (14 tests, passing).
+
 ### Checks on `03f3e7c` (this container)
 
 Typecheck passed. Full suite (Node 24): 3,452 passed, 44 skipped, 4 failed: the four `pdfPageNotice` real-Chromium
