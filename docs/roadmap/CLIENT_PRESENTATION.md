@@ -60,8 +60,9 @@ pages print into one structured, client-safe object (`MeetingContent`, `src/doma
 and sentences, plus the engine rows they come from (the desk's class rows, the story's changes, the liquidity result's
 reserves). The template accepts one optional, screen-only prop, `renderMeeting(content)`. When it is given and the
 version has a meeting layout, the template returns that rendering instead of its pages. No PDF path passes it:
-`snapshotTemplateProps`, the final-PDF route and the PDF preview are unchanged, and every document renders byte for byte
-as before (tested against the production baseline).
+`snapshotTemplateProps`, the final-PDF route and the PDF preview are unchanged. Every document's printable HTML is
+byte for byte that of the production baseline, and its generated PDF is identical apart from the file's own creation
+and modification dates (§7.4).
 
 Rejected alternatives: (a) a separate presentation model that re-selects and rewords the meeting figures (a second path
 whose parity would rest on tests alone); (b) restyling the printed pages for the screen (keeps the paper layout and its
@@ -135,7 +136,7 @@ Five sections, in the meeting proposal's order, one on screen at a time:
 | Alternatives | N/A: later workspace edits, scenarios and approvals never reach an earlier version's presentation (tested) |
 | Money semantics | Evidence: unknown stays unknown; partial and empty denominators withhold comparisons exactly as the meeting proposal does; reserves and withdrawal cash are distinguished; proposed is never executed |
 | Privacy and authority | Evidence: the presentation carries only client-document content. Not shown: the approval note, the advisor record, action origins, Claude or AI reasoning, the alternative's internal name, unrelated engagements, connector data (tested). Synthetic data only |
-| PDF documents | Evidence: every document of every marker renders byte for byte as on `83c074e`; the template's meeting pages are unchanged |
+| PDF documents | Evidence (§7.4): every document of every marker has the printable HTML of `83c074e` byte for byte, and the same generated PDF apart from its creation and modification dates; the template's meeting pages are unchanged |
 
 **Rollback impact.** Nothing persisted changes, so the production build before this change reads every workspace and
 backup made with it; the presentation simply isn't there. PR #214's rollback note still applies: a build before #214
@@ -223,7 +224,8 @@ cash +$250,000. Per holding: global equity index fund 1,200,000 → 800,000, −
 - **No side effects:** navigating, expanding, switching views and full screen leave the store (snapshots, fingerprints,
   approvals, PDF history) byte for byte as before, in unit tests and in the browser.
 - **Documents unchanged:** the meeting proposal, full proposal and advisor record HTML for these cases, and the
-  historical `executive-v1`, `v2`, `v3` and unmarked reprints, are byte for byte those of `83c074e`.
+  historical `executive-v1`, `v2`, `v3` and unmarked reprints, are byte for byte those of `83c074e`. The generated PDFs
+  are identical once the file's creation and modification dates are set aside (§7.4).
 - **Privacy:** a version whose inputs carry an approval note, an action origin and Claude reasoning shows none of them.
 - **Accessibility:** keyboard navigation, focus, landmarks and the chart's text alternative; phone, tablet, laptop and
   desktop in the cloud browser.
@@ -254,9 +256,10 @@ the workspace's snapshots, fingerprints and PDF history are compared; only a del
 - **One content path, kept.** Every figure and sentence on screen comes from `MeetingContent`, which the template builds
   from what its own meeting pages print. The template gained a few hand-over fields: formatted weights and targets, the
   valuation sentence, the withdrawal heading and coverage, a formatted check time, and the allocation basis apart from
-  the trades sentence. They were added so that no component formats or computes a figure. Every PDF stays byte for byte
-  that of `83c074e`: 124 renders compared, covering the meeting proposal, full proposal and advisor record for every
-  fixture, and `executive-v1`, `v2`, `v3` and unmarked reprints.
+  the trades sentence. They were added so that no component formats or computes a figure. The earlier claim that
+  "124 renders" were byte-identical to `83c074e` is withdrawn as evidence: its script wasn't committed and was lost
+  with an earlier container, so whether it compared template markup or generated PDF files can't be confirmed (most
+  likely markup). §7.4 replaces it with two explicit comparisons, one of printable HTML and one of generated PDFs.
 - **The trades sentence is split, not reworded in the PDF.** The document's basis says "Bought and sold are gross…". On
   screen, the same scope is stated as "Proposed purchases and sales are gross…", next to "Proposed, not executed: no
   trade has been placed." The PDF keeps its sentence: the allocation basis and the trades sentence are joined exactly as
@@ -268,8 +271,8 @@ the workspace's snapshots, fingerprints and PDF history are compared; only a del
   snapshot and its id, and `layout: "meeting"` for the meeting proposal), so the server issues and records it as it
   would from Deliver.
 - **Only versions approved with the meeting layout are presented.** Older versions open in the existing document view,
-  with the same fit controls, and the banner says why: "Approved before the screen presentation, so it is shown as its
-  document."
+  with the same fit controls. The banner says why (corrected in §7): "This version was approved with an earlier
+  document layout that has no screen presentation, so it opens as its approved document."
 - **Phone layout.** The version band is not sticky below 768 px, where it would take a third of the screen. The fixed
   footer carries the version there. Scroll padding keeps focused controls clear of the sticky band and the footer
   (WCAG 2.4.11).
@@ -303,8 +306,8 @@ the workspace's snapshots, fingerprints and PDF history are compared; only a del
   meeting proposal, independent values, boundary cases, privacy, version integrity, no store writes, navigation, and the
   presentation-arithmetic guard over `src/components`.
 - **Historical documents and backups:** `historicalVersions`, `meetingDocument`, `meetingRoute`, `meetingDelivery`,
-  `crossDocumentAgreement`, `workspaceBackup` and `backupConsistency` pass, and the 124-render byte comparison is
-  identical.
+  `crossDocumentAgreement`, `workspaceBackup` and `backupConsistency` pass. (The "124-render byte comparison" stated
+  here earlier is withdrawn: see §6.2 and §7.4.)
 - **Extraction eval:** passed (recall 100.0%, label 100.0%, currency 87.5%, wrong currency 0, spurious 0).
 - **Production build:** succeeded; `/meeting/[id]` builds.
 - **Vercel preview:** built for `2aaafbe`; deployment protection was left as it is.
@@ -330,8 +333,8 @@ claude.ai acceptance, which remains outstanding.
 - The recommendation sentence is the meeting proposal's, including "The pages that follow…". Linked replacements are
   grouped as the implementation lines group them. For keep current, the implementation list includes the existing
   tax-loss line.
-- The arrow, Page Up/Page Down, Home and End keys move between sections, except while a control that uses them has
-  focus. The Fullscreen button is hidden where the browser doesn't support it. The version band is not sticky on
+- Superseded in §7: only the Left and Right arrows move between sections; Page Up/Page Down, Home, End, Space and the
+  vertical arrows scroll. The Fullscreen button is hidden where the browser doesn't support it. The version band is not sticky on
   phones; the footer carries the version there.
 - The documents keep their wording ("Bought and sold", and reserves without the earmarked split); changing them needs a
   new document layout and stays tracked.
@@ -350,3 +353,143 @@ claude.ai acceptance, which remains outstanding.
 
 Financial integrity: no new calculation. Every figure still comes from the template's meeting branch, which reads the
 version's frozen inputs through the shared evaluator. The presentation-arithmetic guard still covers the components.
+
+### 7.2 Commits
+
+| Commit | Content |
+|---|---|
+| `c9fe5b9` | The impact note in §7.1, written before the code |
+| `da8dee5` | Finding 1: scope membership by account id; the duplicate-name regression |
+| `90de3b8` | Findings 2–4: frozen-figure wording, the route back to Deliver, the sample label, reading keys, footer fit, the document-view banner |
+| The commit adding §7.2 onwards | These results |
+
+Regressions, shown failing before the fix and passing after it:
+
+- **Finding 1.** On `c9fe5b9` (before the fix), the duplicate-name test failed. All four change lines were reported as
+  inside the scope, including the outside account's fund and its synthetic cash line. It passes on `da8dee5`.
+- **Findings 2–4.** On `da8dee5`, five new view and navigation tests failed: scrolling keys changed section, the stale
+  note didn't distinguish frozen figures, the sample label was missing outside Next steps, the band didn't say the
+  figures are frozen, and the blocked guidance and Deliver links were absent. The banner test failed too. All pass on
+  `90de3b8`.
+
+### 7.3 Independent reconciliation (finding 5)
+
+The expected figures were recomputed outside the application, in exact rational arithmetic, from the fixtures' raw
+inputs only: holding values, the EUR rate of 1.08, and the approved actions as entered. Each expected string was then
+looked for in five places: the presentation's content model, the rendered screen presentation (all five sections), its
+How calculated explanation, the printed meeting proposal and the printed full client proposal. The full proposal
+states the scope in its short form, for example $3.45M. The script checked **424 values, and all agree**.
+
+| Household | Scope | Equity now → recommended | Fixed income | Cash | Purchases / sales / net cash |
+|---|---|---|---|---|---|
+| Okafor | $3,454,135 | $3,011,385 (87.2%) → $2,436,385 (70.5%), −16.6 points | 10.0% → 26.0%, +15.9 | 2.8% → 3.5%, +0.7 | $550,000 / $575,000 / +$25,000 |
+| Lindqvist-Adeyemi (EUR 250,000 at 1.08 = $270,000) | $2,770,000 | $2,120,000 (76.5%) → $1,270,000 (45.8%), −30.7 | 18.1% → 39.7%, +21.7 | 5.4% → 14.4%, +9.0 | $600,000 / $850,000 / +$250,000 |
+| Excluded account (outside $200,000 not counted) | $1,000,000 | 60.0% → 50.0% | 30.0% → 30.0% | 10.0% → 20.0% | $0 / $100,000 / +$100,000 |
+| New position (Treasury fund 0 → $100,000) | $1,000,000 | 60.0% → 50.0% | 30.0% → 40.0% | 10.0% → 10.0% | $100,000 / $100,000 / $0 |
+| Duplicate account names | $1,000,000 | 60.0% → 50.0% | 30.0% → 40.0% | 10.0% → 10.0% | $100,000 / $100,000 / $0 |
+| Outside-scope action only | $1,000,000 | unchanged 60.0% | 30.0% | 10.0% | $0 / $0 / $0 |
+| Exit (core bond $125,000 → $0) | $500,000 | 70.0% → 70.0% | 25.0% → 0.0%, −25.0 | 5.0% → 30.0%, +25.0 | $0 / $125,000 / +$125,000 |
+| Partly funded withdrawal | $500,000 | 70.0% → 50.0% | 25.0% | 5.0% → 25.0% | $0 / $100,000 / +$100,000 |
+| Keep current | $500,000 | unchanged | | | no trades block |
+| Allocation-neutral swap | $500,000 | unchanged | | | $8,000 / $8,000 / $0 (the swap) |
+
+Further checks in the same run:
+
+- **Scope membership by id.** In the duplicate-name case, both accounts are named "Fictional Taxable Account". The
+  outside account's fund (−$50,000) and its new synthetic Net Proposed Cash line (+$50,000) are marked outside the scope.
+  The in-scope new Treasury fund is not. Neither outside line counts toward the scope's value, allocation or trade totals.
+- **Conservation.** The scope value is unchanged by the trades in every case, and net cash equals the change in the
+  scope's cash.
+- **Withdrawals and reserves.** For Lindqvist-Adeyemi, $100,000 is set aside in full. The account's reserve is $115,000:
+  $100,000 for the withdrawal and $15,000 of the account's own. Cash after the trades is $400,000, so the reserve is
+  held. For the partly funded case, $20,000 of the $50,000 is set aside, and the other $30,000 is stated as not set aside.
+- **Precision.** Points are the difference of the full-precision weights. For example, Okafor fixed income is
+  +15.922945, shown +15.9, not the +16.0 that rounded endpoints would give. How calculated shows each class value over
+  the scope value to two decimals, on screen and in the engine's explanation.
+- **Missing valuations and zero denominators.** A missing EUR rate, every holding at zero, and nothing valued are each
+  refused at approval ("All holdings valued in the reporting currency"; "Approved actions can be carried out as entered").
+  None of them can reach a presentation.
+
+No presentation component calculates: the presentation-arithmetic guard over `src/components` still passes. The screen
+adds no financial statement of its own, and no AI-generated text.
+
+### 7.4 Historical version integrity (finding 6)
+
+**What the earlier "124 identical renders" was.** Its script wasn't committed and was lost with an earlier container.
+It can't be confirmed whether it compared template HTML or generated PDF files, and it most likely compared markup. It
+is not relied on.
+
+**What replaces it.** The same inputs were rendered by `83c074e` and by this branch. The inputs: 52 frozen versions (10
+fictional households, each at `executive-v4` and re-marked `executive-v1`, `v2` and `v3` with recomputed fingerprints,
+plus the 12 persisted historical versions in `tests/fixtures/allocation-*`) and 13 live drafts. Each document went
+through the generate-pdf route's own steps: the template, `buildPrintableHtml`, then Chromium with
+`emulateMediaType("print")`, `setContent` and `page.pdf(PDF_PRINT_OPTIONS)`. The documents were the client final, client
+draft copy and advisor record of every version, the meeting proposal of every `executive-v4` version, and the draft,
+draft meeting and final of every live draft: **205 documents** in each tree.
+
+| Comparison | Result |
+|---|---|
+| Printable HTML, byte for byte | 205 of 205 identical |
+| Generated PDF files, raw bytes | 0 of 205 identical: each file carries its own `/CreationDate` and `/ModDate` |
+| Generated PDF files, with only those two dates normalised | 205 of 205 identical; 205 distinct documents |
+
+The dependencies (`package.json`, the lockfile), `src/pdf/printOptions.ts` and the persisted contracts
+(`src/domain/types.ts`, the store, `approvedSnapshot`, `snapshotRecord`, `workspaceBackup`) have no changes against
+`83c074e`.
+
+**Suites repeated on the final code:** `historicalVersions`, `tests/compactProposal` (including `meetingDocument`,
+`meetingRoute`, `meetingDelivery` and `crossDocumentAgreement`), `approvedSnapshot`, `proposalDelivery`,
+`versionIssuanceStatus`, `deliverAgreement`, `meetingView`, `workspaceBackup`, `backupConsistency` and
+`tests/clientPresentation`: 19 files, 216 tests, all passed.
+
+**No writes.** In the browser runs below, the stored workspace (every `localStorage` key) was compared before and
+after. The comparison covered navigating, the keyboard, full screen, expanding every disclosure and calculation, and
+opening a blocked version. Every byte was unchanged: snapshots, fingerprints, approvals and PDF history alike. The final-PDF
+route still refused the stale Lindqvist-Adeyemi version (422, "Final PDF blocked: approved version 1 no longer passes
+readiness checks now (Exchange rates current)…").
+
+### 7.5 Meeting usability and accessibility (finding 4), cloud browser
+
+The checks ran on Chromium against a local dev server of this branch, on isolated `*.localhost` origins with fictional
+households, including a long-content version: 1,055-character rationales and disclosures lengthened by about 1,000
+characters each. **140 checks passed, 0 failed.**
+
+| Area | Result |
+|---|---|
+| Widths | 1280×800, 640×400 (1280 at 200%), 320×200 (1280 at 400%), 390×844, 360×640, 768×1024, and iPhone 13 emulation |
+| Reading | On every width, Page Down alone reads Next steps to its end (8 presses at 1280, 46 at 320×200) without leaving the section. End, Home and Page Up scroll; Left/Right change section. |
+| Last lines | With every disclosure and How calculated expanded, the last line of each section clears the fixed footer on every width. |
+| Focus | No focused control is hidden by the footer or band (WCAG 2.4.11) on any width. At 320×200, two chart figures taller than the free space between band and footer are partly covered (150 px figure: 142 of 154 px shown; 157 px figure: 154 of 154 px shown), which 2.4.11 allows and 2.4.12 (AAA) wouldn't. A short viewport gets a compact footer. |
+| Sample label | SAMPLE / DEMONSTRATION ONLY visible in the footer on every section, at the top and bottom of the scroll, in full screen and on the phone emulation |
+| Frozen and stale | The band says "Figures as approved on…". Lindqvist-Adeyemi opened on 30 Dec shows the frozen statement, the stale rate, the instruction to resolve it and approve a new version, and Go to Deliver (which opens Deliver). Next steps shows no download while the blocker is known. |
+| Duplicate names | Exactly the outside account's two lines carry "Outside the investment scope"; the scope reads $1,000,000 |
+| Older layout | An `executive-v3` version opens as its document with the corrected banner and no presentation |
+
+Screenshots (2× scale) were taken from these runs. They are scripted runs, not genuine signed-in claude.ai acceptance,
+which remains outstanding.
+
+### 7.6 Review
+
+- Codex was asked to review `9a4b8ee` (PR comment of 30 Dec, 14:56 UTC). By the time this round was finished, it had
+  posted no review, inline comment or reaction, so there were no Codex findings to resolve. A fresh review of this
+  round's final commit is requested on the PR, and its findings and resolutions are recorded there.
+
+### 7.7 Remaining limitations
+
+- Genuine signed-in claude.ai acceptance is outstanding. It can't be simulated by Claude Code or a scripted client.
+- At 400% zoom (320×200), the two chart figures are partly covered while focused (above). The presentation's layout
+  and sections are unchanged by this round.
+- The browser checks ran on a local dev server of this branch. The Vercel preview is built per push and kept behind
+  deployment protection, which was not changed.
+- `tests/pdfPageNotice.test.ts` still fails 4 tests locally with this container's Chromium, exactly as it does on
+  `83c074e`; it passes in CI.
+
+### 7.8 Checks on the final code (`90de3b8`; the commit after it changes documentation only)
+
+- **Typecheck:** clean.
+- **Full suite locally (Node 24):** 3,500 passed and 44 skipped. The 4 failures are in `tests/pdfPageNotice.test.ts`,
+  exactly those on the untouched `83c074e` with this container's Chromium; the file passes in CI.
+- **Extraction eval:** passed (recall 100.0%, label 100.0%, currency 87.5%, wrong currency 0, spurious 0).
+- **Production build:** succeeded; `/meeting/[id]` builds.
+- **CI** (both jobs, including real PostgreSQL), the **Vercel preview** and **Codex** on the final commit are recorded
+  on PR #215.

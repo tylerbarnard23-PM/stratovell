@@ -15,10 +15,18 @@
 - **Work:** priority 4 is implemented on `feat/client-presentation`, draft
   [#215](https://github.com/tylerbarnard23-PM/stratovell/pull/215), from `83c074e`. It is a screen-first, advisor-led
   presentation of an approved version on `/meeting/[id]`, built from the same content as the version's meeting proposal.
-  Every PDF is byte-identical to `83c074e`. Inventory, design, impact note, validation plan, results and limitations:
-  [CLIENT_PRESENTATION.md](roadmap/CLIENT_PRESENTATION.md). There is no persistence, schema, connector, plugin or
-  call-budget change (`STORE_VERSION` 13, `MAX_CONNECTOR_CALLS` 30). Next: Codex review on #215, then ChatGPT's
-  independent review. The PR stays a draft; no merge or deployment without authorization.
+  The final correction round on the review of `9a4b8ee` (CLIENT_PRESENTATION.md §7) is done:
+  - scope membership by account id, with a duplicate-name regression;
+  - frozen-figure and new-version guidance, with a route back to Deliver;
+  - a SAMPLE / DEMONSTRATION ONLY label on every section;
+  - reading keys and footer fit;
+  - the corrected document-view banner;
+  - 424 independently reconciled values;
+  - 205 documents compared with `83c074e`: HTML byte-identical, and PDFs identical apart from the files' own dates. The
+    earlier "124 renders" claim is withdrawn.
+  There is no persistence, schema, connector, plugin or call-budget change (`STORE_VERSION` 13, `MAX_CONNECTOR_CALLS`
+  30). Next: Codex review of the final commit on #215, then ChatGPT's final review and release decision. The PR stays a
+  draft; no merge or deployment without authorization.
 - **Tracked:** reserve versus planned-withdrawal wording and explicit proposed purchase and sale labels in the documents;
   comprehensive-document pagination (#114); the explainability gaps in [PR214_CORRECTIONS.md §9](roadmap/PR214_CORRECTIONS.md),
   including a completely empty investment scope; broader advisor- and AI-authored recommendation validation (§10).
