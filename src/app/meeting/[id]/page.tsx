@@ -6,12 +6,23 @@ import { useAtlasStore } from "@/store/useStore";
 import { ProposalPdfTemplate } from "@/pdf/templates/ProposalPdfTemplate";
 import { ClientOnly } from "@/components/layout/ClientOnly";
 import { snapshotTemplateProps } from "@/engines/approvedSnapshot";
-import { MEETING_SCREEN_CSS, MeetingDocumentRegion, useFitScale, type MeetingFitMode } from "./meetingFit";
+import { meetingExplanation } from "@/engines/meetingExplanation";
+import { meetingLayoutOf } from "@/domain/clientProposal";
+import type { ApprovedSnapshot } from "@/domain/types";
+import { requestPdf } from "@/components/proposal/requestPdf";
+import { ClientPresentation } from "@/components/presentation/ClientPresentation";
+import type { PresentationDocument, PresentationDocuments } from "@/components/presentation/PresentationSections";
+import { MEETING_SCREEN_CSS, MeetingDocumentRegion, documentViewNote, useFitScale, type MeetingFitMode } from "./meetingFit";
 
 // D3: the read-only meeting view of one approved version. It renders the
 // shared template from the version's frozen inputs at its approval time,
 // exactly as a final PDF from it would, and never reads the live workspace.
 // Viewing is not issuing: the document says so.
+//
+// CLIENT_PRESENTATION.md §3.2: a version with the meeting layout opens as the screen presentation, which the same
+// template hands its meeting content to (renderMeeting) instead of printing pages; "Show the document" returns to the
+// full proposal document below, with its fit controls. A version approved with an earlier document layout, which has no
+// screen presentation, shows only its document, and the banner says so.
 
 export default function MeetingPage() {
   return (
@@ -47,6 +58,39 @@ const toggle: React.CSSProperties = {
   cursor: "pointer",
 };
 
+const BACK = "/engagement/deliver";
+const WHAT: Record<PresentationDocument, string> = { meeting_proposal: "meeting proposal", client_proposal: "full client proposal" };
+
+/** Deliver's download of a version's document (src/app/review/page.tsx), with the same request and safeguards. */
+function useVersionDocuments(snapshot: ApprovedSnapshot | undefined): PresentationDocuments {
+  const record = useAtlasStore((s) => s.recordPdfJob);
+  const [busy, setBusy] = React.useState<PresentationDocument | null>(null);
+  const [message, setMessage] = React.useState<PresentationDocuments["message"]>(null);
+  const download = React.useCallback(
+    async (doc: PresentationDocument) => {
+      if (!snapshot) return;
+      setBusy(doc);
+      setMessage(null);
+      const r = await requestPdf({
+        proposalId: snapshot.inputs.proposal.id,
+        variant: "final",
+        body: { snapshot },
+        record,
+        snapshot: { id: snapshot.id, version: snapshot.version },
+        ...(doc === "meeting_proposal" ? { layout: "meeting" as const } : {}),
+      });
+      setBusy(null);
+      setMessage(
+        r.ok
+          ? { tone: "positive", text: `${r.fileName} downloaded: the ${WHAT[doc]} of version ${snapshot.version}, exactly as approved.` }
+          : { tone: "negative", text: `The ${WHAT[doc]} of version ${snapshot.version} wasn't produced. ${r.error}` }
+      );
+    },
+    [snapshot, record]
+  );
+  return { download: (doc) => void download(doc), busy, message };
+}
+
 function Inner() {
   const params = useParams<{ id: string }>();
   const snapshot = useAtlasStore((s) => s.snapshots.find((x) => x.id === params?.id));
@@ -54,14 +98,28 @@ function Inner() {
     () => (snapshot ? snapshotTemplateProps(snapshot, { variant: "final", presentation: "meeting", timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }) : null),
     [snapshot]
   );
+  const presentable = !!props?.deliveryLayout && meetingLayoutOf(props.clientProposal) !== null;
+  const explanation = React.useMemo(() => (snapshot && presentable ? meetingExplanation(snapshot) : null), [snapshot, presentable]);
+  const documents = useVersionDocuments(snapshot);
+  const [view, setView] = React.useState<"presentation" | "document">("presentation");
   const region = React.useRef<HTMLDivElement>(null);
-  const scale = useFitScale(region, props !== null);
+  const showDocument = props !== null && (!presentable || view === "document");
+  const scale = useFitScale(region, showDocument);
   const [mode, setMode] = React.useState<MeetingFitMode>("fit");
   if (!snapshot || !props) {
     return (
       <div style={{ padding: 24, fontFamily: "ui-sans-serif, system-ui, sans-serif" }}>
-        This approved version isn&apos;t in this browser&apos;s workspace. <a href="/engagement/deliver">Back to Deliver</a>
+        This approved version isn&apos;t in this browser&apos;s workspace. <a href={BACK}>Back to Deliver</a>
       </div>
+    );
+  }
+  if (presentable && view === "presentation") {
+    return (
+      <ProposalPdfTemplate
+        {...props}
+        layout="meeting"
+        renderMeeting={(content) => <ClientPresentation content={content} explanation={explanation} documents={documents} onShowDocument={() => setView("document")} backHref={BACK} />}
+      />
     );
   }
   return (
@@ -69,14 +127,20 @@ function Inner() {
       <div style={bar} className="no-print" role="banner">
         <span>
           Approved version {snapshot.version} · read-only meeting view, not an issued document
+          {!presentable && <> · <span data-testid="document-view-note">{documentViewNote(presentable)}</span></>}
         </span>
         <span style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+          {presentable && (
+            <button type="button" style={toggle} onClick={() => setView("presentation")} data-testid="document-show-presentation">
+              Show the presentation
+            </button>
+          )}
           {scale < 1 && (
             <button type="button" style={toggle} onClick={() => setMode(mode === "fit" ? "actual" : "fit")}>
               {mode === "fit" ? "Actual size" : "Fit to screen"}
             </button>
           )}
-          <a href="/engagement/deliver" style={{ color: "white", textDecoration: "underline" }}>
+          <a href={BACK} style={{ color: "white", textDecoration: "underline" }}>
             Back to Deliver
           </a>
         </span>

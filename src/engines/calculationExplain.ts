@@ -82,10 +82,18 @@ function basisCell(s: ScenarioColumn): string {
 }
 const proposedTag = (s: ScenarioColumn) => ({ none: "recorded", approved: "after approved actions", simulated: "simulated" })[basisOf(s)];
 
+/**
+ * CLIENT_PRESENTATION.md §3.3: who reads the explanation. "advisor" (the default) is the comparison screen's wording;
+ * "client" is the meeting presentation's, for one approved recommendation: Current and Recommended columns, proposed
+ * purchases and sales, and no scenario or simulation wording. The figures are the same either way.
+ */
+export type ExplanationWording = "advisor" | "client";
+
 /** The explanations for one scope group: its current portfolio, then each scenario whose accounts are exactly that scope. */
-export function explainScopeGroup(c: ScenarioComparison, scopeKey: string): ScopeExplanation {
+export function explainScopeGroup(c: ScenarioComparison, scopeKey: string, opts: { wording?: ExplanationWording } = {}): ScopeExplanation {
   const g = c.groups.find((x) => x.key === scopeKey);
   if (!g) return { scopeKey, columns: [], explanations: [] };
+  const client = opts.wording === "client";
   // The table's own column order.
   const scenarios = g.scenarioIds.map((id) => c.scenarios.find((s) => s.id === id)).filter((s): s is ScenarioColumn => !!s);
   const cur = c.reportingCurrency;
@@ -93,18 +101,18 @@ export function explainScopeGroup(c: ScenarioComparison, scopeKey: string): Scop
   const unvalued = unvaluedNames(figures);
   return {
     scopeKey,
-    columns: ["Current portfolio", ...scenarios.map((s) => s.name)],
+    columns: client ? ["Current", ...scenarios.map(() => "Recommended")] : ["Current portfolio", ...scenarios.map((s) => s.name)],
     explanations: [
-      valueExplanation(g, scenarios, figures, unvalued, cur),
+      valueExplanation(g, scenarios, figures, unvalued, cur, client),
       allocationExplanation(figures, unvalued, cur),
-      driftExplanation(scenarios, unvalued),
-      transactionsExplanation(g, scenarios, cur),
-      liquidityExplanation(c, g, scenarios, cur),
+      driftExplanation(scenarios, unvalued, client),
+      transactionsExplanation(g, scenarios, cur, client),
+      liquidityExplanation(c, g, scenarios, cur, client),
     ],
   };
 }
 
-function valueExplanation(g: ScopeGroup, scenarios: ScenarioColumn[], figures: ScenarioFigures[], unvalued: string[], cur: CurrencyCode): CalculationExplanation {
+function valueExplanation(g: ScopeGroup, scenarios: ScenarioColumn[], figures: ScenarioFigures[], unvalued: string[], cur: CurrencyCode, client = false): CalculationExplanation {
   const notes = [`Accounts: ${list(g.accountNames)}.`, datesSentence(g)];
   if (g.rates.length > 0) notes.push(...g.rates.map(rateSentence));
   for (const s of scenarios) {
@@ -113,7 +121,9 @@ function valueExplanation(g: ScopeGroup, scenarios: ScenarioColumn[], figures: S
   }
   if (unvalued.length > 0) notes.push(`Not valued, so left out of every figure: ${list(unvaluedDetails(figures))}.`);
   notes.push(
-    "Proposed values apply each scenario's actions to the recorded holdings. Basis says whether they are the approved proposal (every action approved) or a simulation (some not yet approved). Nothing here is executed."
+    client
+      ? "Recommended values apply the approved recommendation's proposed changes to the holdings recorded with it. They are proposals: no trade has been placed."
+      : "Proposed values apply each scenario's actions to the recorded holdings. Basis says whether they are the approved proposal (every action approved) or a simulation (some not yet approved). Nothing here is executed."
   );
   return {
     key: "value",
@@ -149,7 +159,7 @@ function allocationExplanation(figures: ScenarioFigures[], unvalued: string[], c
   return { key: "allocation", title: "Allocation", formula: "Asset class weight = the class's value ÷ the investment scope value × 100.", rows, notes };
 }
 
-function driftExplanation(scenarios: ScenarioColumn[], unvalued: string[]): CalculationExplanation {
+function driftExplanation(scenarios: ScenarioColumn[], unvalued: string[], client = false): CalculationExplanation {
   const classes: { assetClass: string; label: string }[] = [];
   for (const s of scenarios) for (const r of s.after.rows) if ((r.targetPct != null || r.value !== 0) && !classes.some((x) => x.assetClass === r.assetClass)) classes.push({ assetClass: r.assetClass, label: r.label });
   const rows: ExplanationRow[] = classes.map(({ assetClass, label }) => ({
@@ -181,7 +191,7 @@ function driftExplanation(scenarios: ScenarioColumn[], unvalued: string[]): Calc
   if (unvalued.length > 0 && scenarios.some((s) => s.after.valuedOnly)) notes.push(`Drift and distance to target are withheld while a holding in the scope has no value: ${list(unvalued)}.`);
   for (const s of scenarios) if (s.model.hasModel && s.model.offModel == null && s.model.offModelUnavailable && !s.after.valuedOnly) notes.push(`${s.name}: distance to target is ${s.model.offModelUnavailable}.`);
   if (scenarios.some((s) => s.model.hasModel && s.model.kind !== "complete")) notes.push("Distance to target is stated only for a complete target mix (targets adding to 100%).");
-  notes.push("Each scenario is measured against its own target mix. A distance of 0 means every class is on target.");
+  notes.push(client ? "The recommendation is measured against the target mix recorded with it. A distance of 0 means every class is on target." : "Each scenario is measured against its own target mix. A distance of 0 means every class is on target.");
   return {
     key: "drift",
     title: "Drift and distance to target",
@@ -191,25 +201,31 @@ function driftExplanation(scenarios: ScenarioColumn[], unvalued: string[]): Calc
   };
 }
 
-function transactionsExplanation(g: ScopeGroup, scenarios: ScenarioColumn[], cur: CurrencyCode): CalculationExplanation {
+function transactionsExplanation(g: ScopeGroup, scenarios: ScenarioColumn[], cur: CurrencyCode, client = false): CalculationExplanation {
   const rows: ExplanationRow[] = [
-    { label: "Bought", cells: [null, ...scenarios.map((s) => `${money(s.transactions.purchases, cur)}${s.transactions.turnoverUnknown.length ? " (incomplete)" : ""}`)] },
-    { label: "Sold", cells: [null, ...scenarios.map((s) => `${money(s.transactions.sales, cur)}${s.transactions.turnoverUnknown.length ? " (incomplete)" : ""}`)] },
-    { label: "Change in cash", cells: [null, ...scenarios.map((s) => `${money(g.current.cash.total, cur)} → ${money(s.after.cash.total, cur)} = ${signedMoney(s.transactions.netCash, cur)}`)] },
+    { label: client ? "Proposed purchases" : "Bought", cells: [null, ...scenarios.map((s) => `${money(s.transactions.purchases, cur)}${s.transactions.turnoverUnknown.length ? " (incomplete)" : ""}`)] },
+    { label: client ? "Proposed sales" : "Sold", cells: [null, ...scenarios.map((s) => `${money(s.transactions.sales, cur)}${s.transactions.turnoverUnknown.length ? " (incomplete)" : ""}`)] },
+    { label: client ? "Net change in cash (proposed)" : "Change in cash", cells: [null, ...scenarios.map((s) => `${money(g.current.cash.total, cur)} → ${money(s.after.cash.total, cur)} = ${signedMoney(s.transactions.netCash, cur)}`)] },
   ];
   const notes = ["Cash lines are not counted as purchases or sales. A same-exposure swap counts its size on both sides."];
   for (const s of scenarios) {
     const t = s.transactions;
-    if (t.turnoverUnknown.length > 0) notes.push(`${s.name}: bought and sold leave out ${list(t.turnoverUnknown)}, swapped with no size that can be stated, so they are incomplete.`);
+    if (t.turnoverUnknown.length > 0) notes.push(`${s.name}: ${client ? "proposed purchases and sales" : "bought and sold"} leave out ${list(t.turnoverUnknown)}, swapped with no size that can be stated, so they are incomplete.`);
     if (t.notApplied.length > 0) notes.push(`${s.name}: not applied, so not counted: ${list(t.notApplied.map((n) => `“${n.title}” (${n.reason})`))}.`);
     if (t.leftOut.length > 0) notes.push(`${s.name}: left out by a funding rule: ${list(t.leftOut.map((l) => l.reason))}.`);
     if (t.shortfalls.length > 0) notes.push(`${s.name}: cash would fall short in ${list(t.shortfalls.map((x) => `${x.accountName} by ${money(x.shortfall, cur)}`))}.`);
   }
-  notes.push("Each scenario's applied actions, as its Basis says; costs, taxes and trading prices are not included, and nothing here is executed.");
+  notes.push(
+    client
+      ? "The approved recommendation's proposed changes; costs, taxes and trading prices are not included. No trade has been placed."
+      : "Each scenario's applied actions, as its Basis says; costs, taxes and trading prices are not included, and nothing here is executed."
+  );
   return {
     key: "transactions",
-    title: "Purchases, sales and cash",
-    formula: "Bought and sold are gross: every applied purchase and sale of an investment in the scope, before netting. Change in cash = proposed cash − current cash.",
+    title: client ? "Proposed purchases, sales and cash" : "Purchases, sales and cash",
+    formula: client
+      ? "Proposed purchases and sales are gross: every proposed purchase and sale of an investment in the scope, before netting. Net change in cash = recommended cash − current cash."
+      : "Bought and sold are gross: every applied purchase and sale of an investment in the scope, before netting. Change in cash = proposed cash − current cash.",
     rows,
     notes,
   };
@@ -223,7 +239,7 @@ function reserveCell(r: ScenarioReserve | undefined): string | null {
   return `${money(r.available, r.currency)} − ${money(r.reserve, r.currency)} reserve = ${outcome}`;
 }
 
-function liquidityExplanation(c: ScenarioComparison, g: ScopeGroup, scenarios: ScenarioColumn[], cur: CurrencyCode): CalculationExplanation {
+function liquidityExplanation(c: ScenarioComparison, g: ScopeGroup, scenarios: ScenarioColumn[], cur: CurrencyCode, client = false): CalculationExplanation {
   const accounts = unique([...g.current.reserves, ...scenarios.flatMap((s) => s.after.reserves)].map((r) => r.accountId));
   const rows: ExplanationRow[] = accounts.map((id) => {
     const name = [...g.current.reserves, ...scenarios.flatMap((s) => s.after.reserves)].find((r) => r.accountId === id)!.accountName;
@@ -234,9 +250,13 @@ function liquidityExplanation(c: ScenarioComparison, g: ScopeGroup, scenarios: S
   if (scenarios.some((s) => s.liquidity.message)) rows.push({ label: "Funding", cells: [null, ...scenarios.map((s) => s.liquidity.message)] });
   const notes = [
     "A reserve is checked against the eligible cash of the account's designated cash line, in the reserve's own currency; it is never converted.",
-    "Recorded cash is the cash held today. A scenario's cash is after its applied actions: after approved actions when every one is approved, simulated when some are not. A reserve counts as funded in the proposal only by recorded cash or approved actions.",
+    client
+      ? "Current cash is the cash recorded with this version. Recommended cash is after the approved recommendation's proposed changes. A reserve counts as funded only by recorded cash or approved changes."
+      : "Recorded cash is the cash held today. A scenario's cash is after its applied actions: after approved actions when every one is approved, simulated when some are not. A reserve counts as funded in the proposal only by recorded cash or approved actions.",
   ];
-  for (const s of scenarios) for (const r of s.outsideScope.reserves) notes.push(`${s.name}: outside this scope, ${r.accountName}'s reserve is ${r.unverified ? "unverifiable" : "short"}; approval still checks it.`);
+  for (const s of scenarios)
+    for (const r of s.outsideScope.reserves)
+      notes.push(client ? `Outside this investment scope, ${r.accountName}'s reserve ${r.unverified ? "can't be checked" : "is short"}.` : `${s.name}: outside this scope, ${r.accountName}'s reserve is ${r.unverified ? "unverifiable" : "short"}; approval still checks it.`);
   if (!c.shared.withdrawal) notes.push("No planned withdrawal is recorded.");
   return { key: "liquidity", title: "Reserves and liquidity", formula: "Headroom = eligible cash − the reserve the account's funding rule keeps.", rows, notes };
 }
