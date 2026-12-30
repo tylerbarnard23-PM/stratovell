@@ -53,6 +53,27 @@ describe("How this was calculated, from the version's frozen inputs", () => {
     const by = (k: string) => x.explanations.find((e) => e.key === k);
     expect(row(by("value"), "Investment scope value")?.map((c) => c?.replace(/\.00$/, ""))).toEqual(["$2,770,000", "$2,770,000"]);
     expect(by("value")!.notes.join(" ")).toMatch(/1\.08/);
+    const liquidity = by("liquidity")!;
+    expect(row(liquidity, "Funding")).toEqual([null, "The $100,000 withdrawal is set aside in full in the accounts this proposal covers, as approved."]);
+    expect(row(liquidity, "Reserve earmarking (as approved)")).toEqual([null, expect.stringContaining("$100,000 earmarked for the planned withdrawal; $15,000 account’s own reserve")]);
+    expect(liquidity.rows.find((r) => r.label.endsWith(" reserve"))?.cells).toEqual(["$150,000 − $115,000 reserve = $35,000 headroom", "$400,000 − $115,000 reserve = $285,000 headroom"]);
+    expect(JSON.stringify(liquidity)).not.toMatch(/Confirm the reserve/);
+  });
+
+  it("reports partial or absent frozen withdrawal earmarking without inventing confirmation", async () => {
+    const s = await lindqvist(m);
+    const { meetingExplanation } = await import("@/engines/meetingExplanation");
+    const { snapshotFingerprint } = await import("@/engines/snapshotRecord");
+    // A synthetic snapshot variant, not an edit to an issued version. Both have $115,000 total reserve.
+    const partial = { ...s, inputs: { ...s.inputs, withdrawalReserve: { ...s.inputs.withdrawalReserve!, reserve: 50_000 } } };
+    const absent = { ...s, inputs: { ...s.inputs, withdrawalReserve: undefined } };
+    for (const [candidate, message] of [
+      [partial, "$50,000 of the $100,000 withdrawal is set aside as approved; $50,000 is not set aside in the accounts this proposal covers."],
+      [absent, "None of the $100,000 withdrawal is set aside in the accounts this proposal covers, as approved."],
+    ] as const) {
+      const x = meetingExplanation({ ...candidate, fingerprint: snapshotFingerprint(candidate) })!;
+      expect(row(x.explanations.find((e) => e.key === "liquidity"), "Funding")).toEqual([null, message]);
+    }
   });
 
   it("parity: the allocation explanation's values are the version's own desk", async () => {
