@@ -1016,6 +1016,9 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
     // PR214_CORRECTIONS.md §2 (executive-v4): a scope with an unvalued holding states shares of the valued holdings only and
     // withholds every comparison with the whole scope's targets; the holding counts are of the scope's own lines.
     const partial = scopedFigures && !!execDesk && execDesk.unvalued.length > 0;
+    // Codex on a0ce00c: the denominator is checked on its own, so a scope whose holdings are all valued at zero shows no
+    // weight and no target comparison either (the desk's weights are then null).
+    const emptyScope = scopedFigures && !!execDesk && execDesk.totals.current <= 0 && execDesk.totals.proposed <= 0;
     const lineCounts = scopedFigures && execDesk ? scopeLineCounts(holdings, proposedHoldings, execDesk.scope.accountIds) : null;
     // Codex on c11c514: a draft's executive allocation rows come from that evaluation, so the table, the direction and the
     // comparison with the target describe the investment scope; a version keeps its frozen rows (beforeAfterRows).
@@ -1047,7 +1050,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
     const recordedTargets = exec2 ? Object.entries(props.allocationTargets ?? {}).filter((e): e is [string, number] => typeof e[1] === "number") : [];
     const targetOf = recordedTargets.length ? new Map(recordedTargets.map(([c, v]) => [ASSET_CLASS_LABELS[c as AssetClass] ?? c, v] as const)) : null;
     // Shown only over a fully valued scope (Codex on 6c0b1a8).
-    const targetShown = partial ? null : targetOf;
+    const targetShown = partial || emptyScope ? null : targetOf;
     const offTarget =
       !!targetShown &&
       [...new Set([...execRows().map((r) => r.label), ...targetShown.keys()])].some((l) => Math.abs((execRows().find((r) => r.label === l)?.proposed ?? 0) - (targetShown.get(l) ?? 0)) >= 0.05);
@@ -1363,7 +1366,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
             ? `${wholeMoney(execDesk.totals.current)} now, ${wholeMoney(execDesk.totals.proposed)} recommended`
             : "";
       // PR214_CORRECTIONS.md §7, empty denominator: nothing in the scope is valued, so there is no allocation to show.
-      const nothingValued = partial && !!execDesk && execDesk.totals.current <= 0 && execDesk.totals.proposed <= 0;
+      const nothingValued = emptyScope;
       const scopeValue = investibleTotal.value == null ? "Not valued" : `${wholeMoney(investibleTotal.value)}${execDesk && execDesk.unvalued.length ? " (valued holdings only)" : ""}`;
       const withdrawal =
         !liq || liq.kind === "none"
@@ -1392,12 +1395,17 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
       // PR214_CORRECTIONS.md §2: N of the M lines held now in the scope (cash included); new holdings counted apart.
       const added = lc.added === 0 ? "" : lc.added === 1 ? "1 new holding" : `${lc.added} new holdings`;
       const rest = lc.unchanged === 0 ? "" : lc.unchanged === 1 ? "; the other stays as it is" : "; the others stay as they are";
+      // Codex on a0ce00c: approved actions only on accounts outside the scope change household context, not the scope.
       const changeSentence =
-        lc.changed === 0
+        lc.changed === 0 && lc.added === 0
+          ? "We recommend no change to the holdings in your investment scope. The approved actions change only accounts outside it, which this proposal shows as household context."
+          : lc.changed === 0
           ? `We recommend adding ${added} to your investment scope${lc.heldNow > 0 ? "; your current holdings stay as they are" : ""}.`
           : `We recommend changing ${lc.changed === lc.heldNow ? (lc.heldNow === 1 ? "the one holding" : `all ${lc.heldNow} of the holdings`) : `${lc.changed} of the ${lc.heldNow} holdings`} in your investment scope (cash included)${added ? ` and adding ${added}` : ""}${rest}.`;
       const recommendation =
-        story.outcome === "change"
+        story.outcome === "change" && lc.changed === 0 && lc.added === 0
+          ? changeSentence
+          : story.outcome === "change"
           ? `${changeSentence} The pages that follow compare your allocation now and recommended, and set out each change and the reason for it.`
           : story.outcome === "keep_current"
             ? "We recommend keeping your current holdings. The reasons are set out in this proposal."
@@ -1440,7 +1448,11 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
         <PageWrap key="m_portfolio" title="Your portfolio now and recommended">
           <div data-section="meeting-portfolio">
             {nothingValued ? (
-              <p className="pdf-text" data-testid="meeting-basis">{`No holding in the investment scope has a value yet, so no allocation can be shown. Not valued: ${joinAnd(unvaluedNames)}.`}</p>
+              <p className="pdf-text" data-testid="meeting-basis">
+                {unvaluedNames.length
+                  ? `No holding in the investment scope has a value yet, so no allocation can be shown. Not valued: ${joinAnd(unvaluedNames)}.`
+                  : `The holdings in the investment scope are recorded at ${wholeMoney(0)}, so no allocation can be shown.`}
+              </p>
             ) : (
               <>
             {/* The chart prints now, recommended and any target for each class, so no table repeats them. */}

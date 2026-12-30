@@ -58,6 +58,18 @@ describe("holding counts are of the investment scope only (Codex finding 1)", ()
     expect(textOf(await doc("executive-v4", "full"))).toContain("Your other holding stays as it is.");
   });
 
+  it("Case S3 (Codex, a0ce00c): an approved action only outside the scope says the scope's holdings stay as they are", async () => {
+    // By hand: the scope (account A: 600,000 / 300,000 / 100,000) has no action, so 0 of its 3 holdings change and none
+    // is added; the 50,000 reduction of the joint equity fund is household context outside the scope.
+    caseS();
+    const r = rec({ relatedHoldingId: "h_b_equity", relatedAccountId: ACC_B, actionAmount: 50_000, ...approved });
+    m.useAtlasStore.setState({ recommendations: [r], workingDraft: { ...store(m).workingDraft, memberIds: [r.id] } });
+    const first = textOf(section(await doc("executive-v4", "meeting"), "meeting-summary"));
+    expect(first).toContain("Holdings that change (cash included) None");
+    expect(first).toContain("We recommend no change to the holdings in your investment scope. The approved actions change only accounts outside it, which this proposal shows as household context.");
+    expect(first).not.toMatch(/adding\s+to|adding  /);
+  });
+
   it("Case S2: a new holding is counted apart from the holdings held now", async () => {
     caseS();
     store(m).setAccountFunding(ACC, { cashHoldingId: CASH, reserve: 0, reserveCurrency: "USD" });
@@ -328,6 +340,20 @@ describe("the remaining release cases (PR214_CORRECTIONS.md §7)", () => {
     const page = textOf(section(html, "meeting-portfolio"));
     expect(page).toContain("No holding in the investment scope has a value yet, so no allocation can be shown. Not valued: Fictional European Equity Fund (no EUR to USD exchange rate).");
     expect(page).not.toMatch(/doesn't change|\(\$0\)|shares of the valued holdings/);
+  });
+
+  it("Zero denominator with valued holdings (Codex, a0ce00c): every scope holding is recorded at $0, so no weight or target comparison prints", async () => {
+    // By hand: 0 + 0 + 0 = 0 is the denominator, so no percentage exists; the recorded 60 / 35 / 5 target cannot be
+    // compared with anything. Nothing is unvalued, so this is not the partial-valuation case.
+    portfolio(m, "growth", undefined, { values: [0, 0, 0] });
+    store(m).setDraftTarget("equity", 60);
+    store(m).setDraftTarget("fixed_income", 35);
+    store(m).setDraftTarget("cash", 5);
+    const html = await doc("executive-v4", "meeting");
+    const page = textOf(section(html, "meeting-portfolio"));
+    expect(page).toContain("The holdings in the investment scope are recorded at $0, so no allocation can be shown.");
+    expect(page).not.toMatch(/0\.0%|differs from the target mix|Target|stays at/);
+    expect(textOf(section(await doc("executive-v4", "full"), "your-proposal"))).not.toMatch(/differs from the target|Target/);
   });
 
   it("Empty denominator: How calculated says no weight can be calculated instead of a $0 value", async () => {

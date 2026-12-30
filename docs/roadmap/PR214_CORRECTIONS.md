@@ -223,6 +223,21 @@ actions and are left out only when the current holdings are kept or nothing is a
 `51dc0a5`): an 8,000 harvest prints "Bought $8,000 Sold $8,000 Change in cash $0" with "The allocation by asset class
 doesn't change." The Okafor and Lindqvist-Adeyemi documents are unaffected (their outcome is a change).
 
+### Codex review of `a0ce00c`
+
+Two findings (P2), both fixed with regression tests that fail on `a0ce00c`:
+
+- **Zero denominator with valued holdings.** When every holding in the scope is recorded at $0, nothing is unvalued, so the
+  partial-valuation guard did not apply and the meeting proposal printed 0.0% weights and "differs from the target mix".
+  The template now checks the denominator on its own (`execDesk.totals`), withholds the weights and the target column in
+  both client layouts, and states "The holdings in the investment scope are recorded at $0, so no allocation can be shown."
+  The full client proposal then prints an empty allocation table header with no rows; that is left as it is (it shows no
+  figure) and recorded in §9.
+- **Approved actions only outside the scope.** The household-wide outcome was a change while the scope's counts were 0
+  changed and 0 added, so the summary read "We recommend adding  to your investment scope". It now reads "We recommend no
+  change to the holdings in your investment scope. The approved actions change only accounts outside it, which this
+  proposal shows as household context."
+
 ### Document generation under load (production build, serverless Chromium path)
 
 Run on this branch's production build with `VERCEL=1`, so the route uses `@sparticuz/chromium-min` v148 and its real
@@ -262,6 +277,7 @@ PostgreSQL connector suites (7 files): 154 passed. CI results are recorded on th
   aside for the withdrawal. The sentences are the ones `executive-v3` prints; a liquidity wording review should explain
   the difference beside them.
 - An investment scope with no holdings at all (as opposed to holdings with no value) was not tested in this round.
+- The full client proposal (executive-v4) prints an empty allocation table header when the scope's holdings are all recorded at $0; a sentence in its place is a follow-up (Codex review of `a0ce00c`).
 
 ## 10. Rationale statement checks: what exists, and what is recorded for later
 
