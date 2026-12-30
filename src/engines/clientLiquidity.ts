@@ -26,6 +26,7 @@ export function currentWithdrawalReserve(input: { client: ClientProfile; account
 }
 
 export interface ClientReserve {
+  accountId: string;
   accountName: string;
   reserve: number;
   /** Codex on 881aa49: the part of `reserve` confirmed for the withdrawal (0 when none), and the account's own rest. */
@@ -74,7 +75,7 @@ export function clientLiquidity(input: {
       const gap = ok ? Math.max(0, r.reserve - r.available!) : 0;
       // The withdrawal's part is the confirmed reserve on this account, in the reserve's own currency, up to the reserve.
       const withdrawal = wr && wr.accountId === r.accountId && (r.reserveCurrency ?? r.currency) === wr.currency ? Math.max(0, Math.min(wr.reserve, r.reserve)) : 0;
-      return { accountName: r.accountName, reserve: r.reserve, withdrawal, own: r.reserve - withdrawal, currency, available: ok ? r.available : null, state: !ok ? "unchecked" : gap > 0.005 ? "short" : "held", gap, problem: r.problem ?? null };
+      return { accountId: r.accountId, accountName: r.accountName, reserve: r.reserve, withdrawal, own: r.reserve - withdrawal, currency, available: ok ? r.available : null, state: !ok ? "unchecked" : gap > 0.005 ? "short" : "held", gap, problem: r.problem ?? null };
     });
 
   const need = reviewedNeed(client);

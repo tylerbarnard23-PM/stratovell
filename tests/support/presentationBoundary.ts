@@ -12,10 +12,10 @@ const only = (m: M, ...rs: ReturnType<typeof rec>[]) => m.useAtlasStore.setState
 const at = NOW.toISOString();
 
 /** Two accounts, the proposal scoped to the first: 1,000,000 in scope, a 200,000 joint equity fund outside it. */
-function twoAccounts(m: M) {
+function twoAccounts(m: M, outsideName = "Fictional Joint Account") {
   portfolio(m, "growth", undefined, { values: [600_000, 300_000, 100_000] });
   m.useAtlasStore.setState({
-    accounts: [...store(m).accounts, account(OUTSIDE, "Fictional Joint Account")] as never,
+    accounts: [...store(m).accounts, account(OUTSIDE, outsideName)] as never,
     holdings: [...store(m).holdings, holding("h_b_equity", "Fictional Joint Equity Fund", "equity", 200_000, {}, OUTSIDE)] as never,
   });
   store(m).setDraftScope([ACC]);
@@ -42,6 +42,20 @@ export const boundary = {
     const fund = store(m).holdings.find((x) => x.id === EQUITY)!;
     const legs = replacementRecommendations({ holding: fund, sellAmount: 100_000, buyAmount: 100_000, destination: { id: "dest_treas", name: "Fictional Treasury Fund", assetClass: "fixed_income" }, currency: "USD", ids: { sell: "rec_sell", buy: "rec_buy", group: "grp_t" }, now: at } as never);
     store(m).addDraftEdit((legs as { id: string }[]).map((x) => ({ ...x, ...approved })) as never);
+    return version(m);
+  },
+  /**
+   * Review finding 1 on 9a4b8ee: two accounts with the same name, one in the scope and one outside it. In the scope, a
+   * linked replacement of 100,000 from the equity fund into a new Treasury fund; outside it, a 50,000 trim of the
+   * other account's fund into a new (synthetic) cash line there. Membership must follow the account id, never the name.
+   */
+  async duplicateNames(m: M): Promise<Built> {
+    twoAccounts(m, "Fictional Taxable Account");
+    store(m).setAccountFunding(ACC, { cashHoldingId: CASH, reserve: 0, reserveCurrency: "USD" });
+    const { replacementRecommendations } = await import("@/engines/allocationDesk");
+    const fund = store(m).holdings.find((x) => x.id === EQUITY)!;
+    const legs = replacementRecommendations({ holding: fund, sellAmount: 100_000, buyAmount: 100_000, destination: { id: "dest_treas", name: "Fictional Treasury Fund", assetClass: "fixed_income" }, currency: "USD", ids: { sell: "rec_sell", buy: "rec_buy", group: "grp_t" }, now: at } as never);
+    store(m).addDraftEdit([...(legs as { id: string }[]).map((x) => ({ ...x, ...approved })), rec({ id: "r_outside", relatedHoldingId: "h_b_equity", relatedAccountId: OUTSIDE, actionAmount: 50_000, ...approved })] as never);
     return version(m);
   },
   /** The only approved action is outside the scope. */

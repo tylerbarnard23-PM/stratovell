@@ -94,8 +94,32 @@ describe("boundary cases: the presentation's content", () => {
     const c = await content(boundary.partialWithdrawal(m));
     expect(c.liquidity.kind).toBe("planned");
     expect(c.liquidity.coverage).toBe("partial");
-    expect(c.liquidity.reserves).toEqual([{ account: "Fictional Taxable Account", total: "$20,000", forWithdrawal: "$20,000", own: null, available: "$125,000", shortBy: null, state: "held", problem: null }]);
+    expect(c.liquidity.reserves).toEqual([{ accountId: "acc_alloc_taxable", account: "Fictional Taxable Account", total: "$20,000", forWithdrawal: "$20,000", own: null, available: "$125,000", shortBy: null, state: "held", problem: null }]);
     expect(c.liquidity.lines.join(" ")).toContain("the other $30,000 isn't set aside in them, so how it is funded is still to be agreed.");
+  });
+
+  it("two accounts with the same name, one outside the scope: membership follows the account id, not the name", async () => {
+    // By hand: the scope is ACC only, 1,000,000 (600,000 equity, 300,000 bonds, 100,000 cash). The replacement moves
+    // 100,000 of equity into the new Treasury fund: equity 600,000 -> 500,000 (−10.0 points), fixed income
+    // 300,000 -> 400,000 (+10.0 points), cash unchanged; proposed purchases 100,000, sales 100,000, net cash 0. The
+    // other account's 50,000 trim and its new cash line are outside the scope and change none of these figures.
+    const b = await boundary.duplicateNames(m);
+    const c = await content(b);
+    expect(c.summary.scope.value).toBe("$1,000,000");
+    expect(row(c, "Equity")).toMatchObject({ nowValue: "$600,000", recommendedValue: "$500,000", change: "−10.0 points" });
+    expect(row(c, "Fixed Income")).toMatchObject({ nowValue: "$300,000", recommendedValue: "$400,000", change: "+10.0 points" });
+    expect(row(c, "Cash & Equivalents")).toMatchObject({ nowValue: "$100,000", recommendedValue: "$100,000" });
+    expect(c.trades).toMatchObject({ purchases: "$100,000", sales: "$100,000", netCash: "$0" });
+    const inScope = Object.fromEntries(c.changes.items.map((i) => [`${i.name}@${i.accountId}`, i.inScope]));
+    expect(inScope).toEqual({
+      "Fictional Equity Fund@acc_alloc_taxable": true,
+      "Fictional Treasury Fund@acc_alloc_taxable": true,
+      "Fictional Joint Equity Fund@acc_outside_scope": false,
+      "Net Proposed Cash@acc_outside_scope": false,
+    });
+    expect(item(c, "Fictional Treasury Fund")).toMatchObject({ direction: "new", cash: false, account: "Fictional Taxable Account" });
+    expect(item(c, "Net Proposed Cash")).toMatchObject({ cash: true, account: "Fictional Taxable Account", change: "+$50,000" });
+    expect(item(c, "Fictional Joint Equity Fund")).toMatchObject({ direction: "reduction", change: "−$50,000" });
   });
 
   it("an action outside the scope only: listed, marked outside the scope, and the scope's figures unchanged", async () => {

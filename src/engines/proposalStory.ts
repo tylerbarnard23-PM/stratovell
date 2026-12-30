@@ -21,6 +21,8 @@ export interface StoryChangeRow {
   /** "holding": an investment or cash line; "owed": a liability, whose before and after are the amount owed (no sign). */
   kind: "holding" | "owed";
   name: string;
+  /** The holding's account, by its stable id (review finding 1 on 9a4b8ee: never identify an account by its name). */
+  accountId: string;
   accountName: string;
   /** In the reporting currency; null when the holding isn't valued in it. A new position starts at 0, an exit ends at 0. */
   before: number | null;
@@ -112,17 +114,17 @@ export function storyChanges(current: Holding[], proposed: Holding[], accounts: 
       else unchangedCash += 1;
       continue;
     }
-    changes.push({ holdingId: h.id, kind: "holding", name: h.assetName, accountName: accountName(h.accountId), before: reportingValue(h), after: p ? reportingValue(p) : 0 });
+    changes.push({ holdingId: h.id, kind: "holding", name: h.assetName, accountId: h.accountId, accountName: accountName(h.accountId), before: reportingValue(h), after: p ? reportingValue(p) : 0 });
   }
   const known = new Set(current.map((h) => h.id));
   for (const p of proposed.filter(isPosition)) {
     if (known.has(p.id) || !hasValue(p)) continue;
-    changes.push({ holdingId: p.id, kind: "holding", name: p.assetName, accountName: accountName(p.accountId), before: 0, after: reportingValue(p) });
+    changes.push({ holdingId: p.id, kind: "holding", name: p.assetName, accountId: p.accountId, accountName: accountName(p.accountId), before: 0, after: reportingValue(p) });
   }
   for (const h of current.filter((x) => !isPosition(x))) {
     const p = after.get(h.id);
     if (!p || !moved(h, p)) continue;
-    changes.push({ holdingId: h.id, kind: "owed", name: h.assetName, accountName: accountName(h.accountId), before: owed(reportingValue(h)), after: owed(reportingValue(p)) });
+    changes.push({ holdingId: h.id, kind: "owed", name: h.assetName, accountId: h.accountId, accountName: accountName(h.accountId), before: owed(reportingValue(h)), after: owed(reportingValue(p)) });
   }
   return { changes, unchanged, unchangedLines: unchanged + unchangedCash, unchangedCash };
 }

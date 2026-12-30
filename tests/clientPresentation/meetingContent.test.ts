@@ -200,7 +200,7 @@ describe("Lindqvist-Adeyemi (Case L): a new position, a linked replacement, EUR 
     expect(c.liquidity.kind).toBe("planned");
     expect(c.liquidity.coverage).toBe("full");
     expect(c.liquidity.reserves).toEqual([
-      { account: "Fictional Taxable Account", total: "$115,000", forWithdrawal: "$100,000", own: "$15,000", available: "$400,000", shortBy: null, state: "held", problem: null },
+      { accountId: "acc_alloc_taxable", account: "Fictional Taxable Account", total: "$115,000", forWithdrawal: "$100,000", own: "$15,000", available: "$400,000", shortBy: null, state: "held", problem: null },
     ]);
     expect(c.liquidity.head).toBe("Planned withdrawal: USD 100,000, within 1 year.");
     expect(c.liquidity.coverageText).toBe("The withdrawal is set aside in full in the accounts this proposal covers.");

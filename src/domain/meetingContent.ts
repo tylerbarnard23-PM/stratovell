@@ -35,6 +35,8 @@ export type HoldingDirection = "new" | "increase" | "reduction" | "exit" | "unch
 export interface MeetingChange {
   id: string;
   name: string;
+  /** The account's stable id; the display name below can repeat across accounts. */
+  accountId: string;
   account: string;
   /** An amount owed (a liability), rather than a holding. */
   owed: boolean;
@@ -44,7 +46,7 @@ export interface MeetingChange {
   change: string | null;
   direction: HoldingDirection;
   /**
-   * Whether the line's account is in the investment scope; null when the proposal has no scope (no desk). A line
+   * Whether the line's account is in the investment scope, by account id (never by name); null when the proposal has no scope (no desk). A line
    * outside it is listed by the meeting proposal too, but isn't in the scope's figures.
    */
   inScope: boolean | null;
@@ -59,6 +61,7 @@ export interface MeetingReason {
 }
 
 export interface MeetingReserve {
+  accountId: string;
   account: string;
   /** The reserve the account keeps in cash, and its two parts. */
   total: string;

@@ -323,7 +323,7 @@ export function ConsiderationsSection({ content }: { content: MeetingContent }) 
         {liq.reserves.length > 0 && (
           <div className="grid gap-3 md:grid-cols-2">
             {liq.reserves.map((r) => (
-              <ReserveCard key={r.account} r={r} />
+              <ReserveCard key={r.accountId} r={r} />
             ))}
           </div>
         )}

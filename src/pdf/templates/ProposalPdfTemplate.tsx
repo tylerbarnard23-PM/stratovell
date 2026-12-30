@@ -1201,7 +1201,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
         : liq.kind === "unchecked"
           ? `A planned withdrawal is recorded, but it can't be checked against this proposal yet: ${liq.reason}`
           : `Planned withdrawal: ${liquidityText?.replace(/^Planned withdrawal:\s*/, "") ?? `${whole(liq.amount, liq.currency)}, ${liq.timing}`}.`;
-    const liquidityReserveLines = !liq || liq.kind === "unchecked" ? [] : liq.reserves.map((r) => ({ key: r.accountName, text: reserveLine(r, liq.kind === "none" ? "as a reserve" : purposeOf(r)) }));
+    const liquidityReserveLines = !liq || liq.kind === "unchecked" ? [] : liq.reserves.map((r) => ({ key: r.accountId, text: reserveLine(r, liq.kind === "none" ? "as a reserve" : purposeOf(r)) }));
     const liquidityCoverage =
       liq?.kind !== "planned"
         ? null
@@ -1249,7 +1249,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
       ...(topics.taxLossHarvest ? [{ key: "tlh", text: EXEC_TOPIC_LINE.taxLossHarvest }] : []),
       ...(liq?.reserves ?? [])
         .filter((r) => r.state !== "unchecked")
-        .map((r) => ({ key: `keep-${r.accountName}`, text: `Keep ${whole(r.reserve, r.currency)} of ${r.accountName}'s cash ${liq?.kind !== "planned" || r.withdrawal <= 0.005 ? "as its reserve" : r.own > 0.005 ? `(${whole(r.withdrawal, r.currency)} for the planned withdrawal and ${whole(r.own, r.currency)} as its own reserve)` : "for the planned withdrawal"}.` })),
+        .map((r) => ({ key: `keep-${r.accountId}`, text: `Keep ${whole(r.reserve, r.currency)} of ${r.accountName}'s cash ${liq?.kind !== "planned" || r.withdrawal <= 0.005 ? "as its reserve" : r.own > 0.005 ? `(${whole(r.withdrawal, r.currency)} for the planned withdrawal and ${whole(r.own, r.currency)} as its own reserve)` : "for the planned withdrawal"}.` })),
       { key: "no-trade", text: "No trade has been placed: these are recommendations to discuss with your advisor." },
     ];
     const implementationBody = (
@@ -1532,8 +1532,8 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
       ].filter((x): x is string => !!x);
       if (props.renderMeeting) {
         const money = exec2 ? wholeMoney : pdfMoney;
-        // Display flags only: which lines sit in the scope's accounts, and which are cash.
-        const scopeNames = desk ? new Set(accounts.filter((a) => desk.scope.accountIds.includes(a.id)).map((a) => a.name)) : null;
+        // Display flags only: which lines sit in the scope's accounts (by the evaluator's account ids, never by name), and which are cash.
+        const scopeIds = desk ? new Set(desk.scope.accountIds) : null;
         const cashLine = (id: string) => id.startsWith("synth_cash_") || holdings.some((h) => h.id === id && h.assetClass === "cash");
         meetingContent = {
           layout: meetingLayout,
@@ -1588,7 +1588,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
               story.outcome === "change"
                 ? story.changes.map((c) => {
                     const ch = holdingChange(c);
-                    return { id: c.holdingId, name: c.name, account: c.accountName, owed: c.kind === "owed", before: c.before == null ? notValued : money(c.before), after: c.after == null ? notValued : money(c.after), change: ch.amount == null ? null : signedWhole(ch.amount), direction: ch.direction, inScope: scopeNames ? scopeNames.has(c.accountName) : null, cash: cashLine(c.holdingId) };
+                    return { id: c.holdingId, name: c.name, accountId: c.accountId, account: c.accountName, owed: c.kind === "owed", before: c.before == null ? notValued : money(c.before), after: c.after == null ? notValued : money(c.after), change: ch.amount == null ? null : signedWhole(ch.amount), direction: ch.direction, inScope: scopeIds ? scopeIds.has(c.accountId) : null, cash: cashLine(c.holdingId) };
                   })
                 : [],
             unchanged: story.outcome === "change" ? unchangedStatement : null,
@@ -1606,6 +1606,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
             coverage: liq?.kind === "planned" ? liq.coverage : null,
             withdrawal: liq?.kind === "planned" ? withdrawal : null,
             reserves: (liq?.reserves ?? []).map((r) => ({
+              accountId: r.accountId,
               account: r.accountName,
               total: whole(r.reserve, r.currency),
               forWithdrawal: liq?.kind === "planned" && r.withdrawal > 0.005 ? whole(r.withdrawal, r.currency) : null,
