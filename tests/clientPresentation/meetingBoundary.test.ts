@@ -53,7 +53,7 @@ describe("boundary cases: the presentation's content", () => {
     expect(c.summary.scope.value).toBe("$1,000,000");
     expect(row(c, "Equity")).toMatchObject({ nowValue: "$600,000", recommendedValue: "$500,000", change: "−10.0 points" });
     expect(row(c, "Cash & Equivalents")).toMatchObject({ nowValue: "$100,000", recommendedValue: "$200,000", change: "+10.0 points" });
-    expect(c.trades).toEqual({ purchases: "$0", sales: "$100,000", netCash: "+$100,000", incomplete: false });
+    expect(c.trades).toEqual({ purchases: "$0", sales: "$100,000", netCash: "+$100,000", incomplete: false, leftOut: null });
     expect(c.limitations.join(" ")).toMatch(/Household context, not included in these figures: Fictional Joint Account/);
     expect(c.changes.items.every((i) => i.inScope)).toBe(true);
   });

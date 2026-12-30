@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApprovedSnapshot } from "@/domain/types";
 import type { MeetingContent } from "@/domain/meetingContent";
 import { NOW, load, store, textOf, type M } from "../support/allocationFixture";
-import { contentOf, lindqvist, okafor } from "../support/presentationFixtures";
+import { contentOf, lindqvist, meetingProposalText, okafor } from "../support/presentationFixtures";
 
 // CLIENT_PRESENTATION.md §5.2. The presentation's content is the meeting proposal's own (the template's meeting-v1 branch
 // hands it over instead of printing pages), so every figure below must also appear in the same version's meeting
@@ -79,6 +79,46 @@ describe("Okafor (Case C): the presentation's content is the meeting proposal's"
     expect(row(c, "Cash & Equivalents")).toMatchObject({ nowValue: "$96,400", recommendedValue: "$121,400", change: "+0.7 points" });
     expect(c.allocation.empty).toBeNull();
     expect(c.trades).toMatchObject({ purchases: "$550,000", sales: "$575,000", netCash: "+$25,000", incomplete: false });
+  });
+
+  it("hands over each weight as the meeting proposal prints it, one decimal from the unrounded weight", async () => {
+    const v = await okafor(m);
+    const c = (await contentOf(v)).content!;
+    const pdf = await meetingProposalText(v);
+    expect(row(c, "Equity")).toMatchObject({ nowText: "87.2%", recommendedText: "70.5%", target: null, targetText: null });
+    expect(row(c, "Fixed Income")).toMatchObject({ nowText: "10.0%", recommendedText: "26.0%" });
+    expect(row(c, "Cash & Equivalents")).toMatchObject({ nowText: "2.8%", recommendedText: "3.5%" });
+    expect(c.allocation.targetShown).toBe(false);
+    for (const r of c.allocation.rows) expect(pdf).toContain(`${r.label} ${r.nowText} ${r.recommendedText}`);
+  });
+
+  it("hands over the allocation basis without the document's bought-and-sold sentence, which the presentation words as proposed", async () => {
+    const v = await okafor(m);
+    const c = (await contentOf(v)).content!;
+    expect(c.allocation.basis).toBe("Percentages are of the investment scope, from approved version 1. Each change is worked out from the unrounded percentages and then rounded, so it can differ by 0.1 from the difference of the rounded figures shown.");
+    expect(c.trades).toMatchObject({ purchases: "$550,000", sales: "$575,000", netCash: "+$25,000", incomplete: false, leftOut: null });
+    // The meeting proposal itself keeps its wording.
+    expect(await meetingProposalText(v)).toContain(`${c.allocation.basis} Bought and sold are gross: every purchase and sale of an investment in the scope, before netting; cash isn't counted as either.`);
+  });
+
+  it("hands over the valuation date sentence the meeting proposal prints", async () => {
+    const v = await okafor(m);
+    const c = (await contentOf(v)).content!;
+    expect(c.valuation).toBe("Values are statement and advisor-recorded values dated Oct 31, 2026, not live prices; they may have changed since.");
+    expect(await meetingProposalText(v)).toContain(c.valuation!);
+  });
+
+  it("hands over the recorded target mix and says the recommendation differs from it", async () => {
+    const v = await okafor(m, { targets: { equity: 70, fixed_income: 25, cash: 5 } });
+    const c = (await contentOf(v)).content!;
+    const pdf = await meetingProposalText(v);
+    expect(c.allocation.targetShown).toBe(true);
+    expect(row(c, "Equity")).toMatchObject({ target: 70, targetText: "70.0%" });
+    expect(row(c, "Fixed Income")).toMatchObject({ target: 25, targetText: "25.0%" });
+    expect(row(c, "Cash & Equivalents")).toMatchObject({ target: 5, targetText: "5.0%" });
+    expect(c.allocation.offTarget).toBe("The recommended mix differs from the target mix.");
+    expect(pdf).toContain("Target 70.0%");
+    expect(pdf).toContain(c.allocation.offTarget!);
   });
 
   it("lists each holding's current and recommended value with its proposed change", async () => {
@@ -162,6 +202,8 @@ describe("Lindqvist-Adeyemi (Case L): a new position, a linked replacement, EUR 
     expect(c.liquidity.reserves).toEqual([
       { account: "Fictional Taxable Account", total: "$115,000", forWithdrawal: "$100,000", own: "$15,000", available: "$400,000", shortBy: null, state: "held", problem: null },
     ]);
+    expect(c.liquidity.head).toBe("Planned withdrawal: USD 100,000, within 1 year.");
+    expect(c.liquidity.coverageText).toBe("The withdrawal is set aside in full in the accounts this proposal covers.");
     expect(c.limitations.join(" ")).toContain("EUR to USD at 1.08");
   });
 
@@ -186,6 +228,9 @@ describe("stale inputs: shown as a limitation, never refreshed", () => {
     // 1.08, dated 20 November 2026: more than STALE_FX_DAYS (7) old on 30 December, so issuance is blocked until refreshed.
     expect(later.blocked).not.toBeNull();
     expect(JSON.stringify(later.blocked)).toMatch(/exchange rate|EUR/i);
+    // The check time is handed over as the document prints it ("Checked Dec 30, 2026, 9:00 AM"), never as a raw timestamp.
+    expect(later.blocked!.checkedText).toBe("Dec 30, 2026, 9:00 AM");
+    expect(JSON.stringify(later)).not.toMatch(/\d{4}-\d{2}-\d{2}T\d{2}:/);
     const figures = (c: MeetingContent) => JSON.stringify({ s: c.summary, a: c.allocation, t: c.trades, ch: c.changes, l: c.liquidity, lim: c.limitations });
     expect(figures(later)).toBe(figures(atApproval));
   });

@@ -16,6 +16,9 @@ export interface MeetingAllocationRow {
   /** Share of the (valued) investment scope, in percent, unrounded: for drawing only, never for arithmetic. */
   now: number;
   recommended: number;
+  /** The two weights as the meeting proposal's chart prints them (one decimal, from the unrounded weight). */
+  nowText: string;
+  recommendedText: string;
   /** Formatted class values; null for a class held on neither side (a target-only row). */
   nowValue: string | null;
   recommendedValue: string | null;
@@ -23,6 +26,8 @@ export interface MeetingAllocationRow {
   change: string;
   /** The recorded target, in percent, when a target comparison may be shown; otherwise null. */
   target: number | null;
+  /** The target as the meeting proposal prints it ("Target 70.0%" without the word); null when none is shown. */
+  targetText: string | null;
 }
 
 export type HoldingDirection = "new" | "increase" | "reduction" | "exit" | "unchanged" | "unknown";
@@ -75,7 +80,7 @@ export interface MeetingContent {
   reportingCurrency: string;
   version: { number: number; approvedAt: string; approvedBy: string; fingerprint: string } | null;
   /** When final issuance would refuse the version now (for example a stale exchange rate); its figures stay as approved. */
-  blocked: { checkedAt: string; reasons: { label: string; detail?: string }[] } | null;
+  blocked: { checkedText: string; reasons: { label: string; detail?: string }[] } | null;
   sampleNotice: string;
   summary: { scope: MeetingFigure; changes: MeetingFigure; withdrawal: MeetingFigure };
   objectives: { heading: string; items: string[] };
@@ -94,7 +99,8 @@ export interface MeetingContent {
     held: string | null;
     basis: string | null;
   };
-  trades: { purchases: string; sales: string; netCash: string; incomplete: boolean } | null;
+  /** `leftOut`: the swaps with no size that can be stated, which the purchase and sale totals leave out. */
+  trades: { purchases: string; sales: string; netCash: string; incomplete: boolean; leftOut: string | null } | null;
   changes: {
     outcome: "change" | "keep_current" | "no_modeled_change" | "none";
     statement: string | null;
@@ -109,10 +115,15 @@ export interface MeetingContent {
   liquidity: {
     kind: "none" | "unchecked" | "planned";
     lines: string[];
+    /** The first of those lines (the withdrawal, or that none is planned), and the coverage line when there is one. */
+    head: string;
+    coverageText: string | null;
     coverage: "full" | "partial" | "none" | "unknown" | null;
     withdrawal: string | null;
     reserves: MeetingReserve[];
   };
+  /** When the values were recorded and that they aren't live prices; null when no value has a date or a value. */
+  valuation: string | null;
   tax: string;
   fees: { lines: string[]; explanation: string };
   limitations: string[];

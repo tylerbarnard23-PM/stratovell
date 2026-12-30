@@ -1133,6 +1133,8 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
       ).values(),
     ];
     const execRisks: string[] = [];
+    // The valuation-date sentence among the risks, also handed to the screen presentation (CLIENT_PRESENTATION.md §3.1).
+    let valuationLine: string | null = null;
     if (exec2) {
       const eq = execRows().find((r) => r.label === "Equity");
       const move = eq ? eq.proposed - eq.now : 0;
@@ -1166,9 +1168,12 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
       // original date; a value with no recorded date is said as undated.
       const days = valueDateSummary(holdings.filter(inExecScope));
       const undated = days.undated ? `${days.undated} ${days.undated === 1 ? "value has" : "values have"} no recorded date.` : "";
-      if (days.earliest)
-        execRisks.push(`Values are statement and advisor-recorded values dated ${days.earliest === days.latest ? formatCalendarDate(days.earliest) : `${formatCalendarDate(days.earliest)} to ${formatCalendarDate(days.latest!)}`}, not live prices; they may have changed since.${undated ? ` ${undated}` : ""}`);
-      else if (undated) execRisks.push(`Values are statement and advisor-recorded values, not live prices; they may have changed since. ${undated}`);
+      valuationLine = days.earliest
+        ? `Values are statement and advisor-recorded values dated ${days.earliest === days.latest ? formatCalendarDate(days.earliest) : `${formatCalendarDate(days.earliest)} to ${formatCalendarDate(days.latest!)}`}, not live prices; they may have changed since.${undated ? ` ${undated}` : ""}`
+        : undated
+          ? `Values are statement and advisor-recorded values, not live prices; they may have changed since. ${undated}`
+          : null;
+      if (valuationLine) execRisks.push(valuationLine);
       if (execDesk && execDesk.unvalued.length) execRisks.push(`${joinAnd(execDesk.unvalued.map((u) => u.name))} couldn't be valued and ${execDesk.unvalued.length === 1 ? "is" : "are"} left out of the figures.`);
       if (liq?.kind === "planned") {
         if ((liq.coverage === "partial" || liq.coverage === "none") && liq.uncovered != null) execRisks.push(`${whole(liq.uncovered, liq.currency)} of the planned withdrawal isn't set aside in cash in the accounts this proposal covers.`);
@@ -1473,15 +1478,18 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
               : `No approved recommendation changes your holdings in this ${snap ? "version" : "draft"}.`;
       const moveLines = moved.map((r) => ({ key: r.label, text: `${r.label}: ${pct1(r.now)} to ${pct1(r.proposed)} (${points(changeOf(r.label))})` }));
       const heldLine = held.length > 0 ? held.map((r) => `${r.label} stays at ${pct1(r.now)}.`).join(" ") : null;
-      const basisText = `${
+      // The allocation basis and the transactions basis are printed together; the screen presentation takes them apart.
+      const allocationBasisText = `${
         partial
           ? `Percentages are shares of the valued holdings only (${valuedBase}), from ${source}. Not valued: ${joinAnd(unvaluedNames)}. Target comparisons are withheld until every holding in the investment scope is valued.`
           : `Percentages are of the investment scope, from ${source}.`
-      }${moved.length > 0 ? " Each change is worked out from the unrounded percentages and then rounded, so it can differ by 0.1 from the difference of the rounded figures shown." : ""}${
+      }${moved.length > 0 ? " Each change is worked out from the unrounded percentages and then rounded, so it can differ by 0.1 from the difference of the rounded figures shown." : ""}`;
+      const tradesBasisText = `${
         trades
           ? ` Bought and sold are gross: every purchase and sale of an investment in the scope, before netting; cash isn't counted as either.${trades.turnoverUnknown.length ? ` They leave out ${joinAnd(trades.turnoverUnknown)}, swapped with no size that can be stated.` : ""}`
           : ""
       }`;
+      const basisText = `${allocationBasisText}${tradesBasisText}`;
       const feeLines = [
         { key: "now", text: `Weighted expense ratio, current: ${describeCoverage(costNow.expense, pct2)}` },
         { key: "proposed", text: `Weighted expense ratio, recommended: ${describeCoverage(costProposed.expense, pct2)}` },
@@ -1535,7 +1543,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
           prepared: `Prepared ${today} by ${advisor.name}, in ${reportingCurrency}`,
           reportingCurrency,
           version: snap ? { number: snap.version, approvedAt: formatDateTime(snap.approvedAt, { timeZone: props.timeZone }), approvedBy: snap.approvedBy.name || "the advisor", fingerprint: snap.fingerprint } : null,
-          blocked: snap?.blocked ?? null,
+          blocked: snap?.blocked ? { checkedText: formatDateTime(snap.blocked.checkedAt, { timeZone: props.timeZone }), reasons: snap.blocked.reasons } : null,
           sampleNotice: `${PDF_SAMPLE_NOTICE} The names, firm, holdings and figures in this document are fictional and were produced to demonstrate software.`,
           summary: {
             scope: { label: desk ? "Investment scope" : "Investable assets", value: scopeValue },
@@ -1563,15 +1571,16 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
               ? []
               : rows.map((r) => {
                   const d = execDesk?.rows.find((x) => x.label === r.label);
-                  return { label: r.label, now: r.now, recommended: r.proposed, nowValue: d ? wholeMoney(d.current) : null, recommendedValue: d ? wholeMoney(d.proposed) : null, change: points(changeOf(r.label)), target: targetShown?.get(r.label) ?? null };
+                  const t = targetShown?.get(r.label) ?? null;
+                  return { label: r.label, now: r.now, recommended: r.proposed, nowText: pct1(r.now), recommendedText: pct1(r.proposed), nowValue: d ? wholeMoney(d.current) : null, recommendedValue: d ? wholeMoney(d.proposed) : null, change: points(changeOf(r.label)), target: t, targetText: t == null ? null : pct1(t) };
                 }),
             targetShown: !!targetShown,
             offTarget: offTarget ? "The recommended mix differs from the target mix." : null,
             moves: nothingValued ? [] : moveLines.map((l) => l.text),
             held: nothingValued ? null : heldLine,
-            basis: nothingValued ? null : basisText,
+            basis: nothingValued ? null : allocationBasisText,
           },
-          trades: tradeFigures ? { ...tradeFigures, incomplete: trades!.turnoverUnknown.length > 0 } : null,
+          trades: tradeFigures ? { ...tradeFigures, incomplete: trades!.turnoverUnknown.length > 0, leftOut: trades!.turnoverUnknown.length ? joinAnd(trades!.turnoverUnknown) : null } : null,
           changes: {
             outcome: story.outcome,
             statement: outcomeStatement,
@@ -1592,6 +1601,8 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
           liquidity: {
             kind: liq?.kind ?? "none",
             lines: [liquidityHead, ...liquidityReserveLines.map((l) => l.text), ...(liquidityCoverage != null ? [liquidityCoverage] : [])],
+            head: liquidityHead,
+            coverageText: liquidityCoverage ?? null,
             coverage: liq?.kind === "planned" ? liq.coverage : null,
             withdrawal: liq?.kind === "planned" ? withdrawal : null,
             reserves: (liq?.reserves ?? []).map((r) => ({
@@ -1605,6 +1616,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
               problem: r.state === "unchecked" ? r.problem ?? "its cash isn't valued" : null,
             })),
           },
+          valuation: valuationLine,
           tax: EXEC_TAX_TEXT,
           fees: { lines: feeLines.map((l) => l.text), explanation: feeNote },
           limitations: limitationLines,

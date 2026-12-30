@@ -34,7 +34,7 @@ function approve(m: M, note: string): ApprovedSnapshot {
 }
 
 /** Case C, the Okafor household: 3,454,135 in one taxable account, four position edits, 5 of 5 lines change. */
-export async function okafor(m: M): Promise<ApprovedSnapshot> {
+export async function okafor(m: M, opts: { targets?: Partial<Record<"equity" | "fixed_income" | "cash", number>> } = {}): Promise<ApprovedSnapshot> {
   portfolio(m, "growth", () => {
     m.useAtlasStore.setState({
       client: { ...store(m).client, fullName: "Okafor Household (fictional)" },
@@ -53,6 +53,7 @@ export async function okafor(m: M): Promise<ApprovedSnapshot> {
     ["rec_agg", "h_agg", "increase", 550_000],
     ["rec_tm", "h_tm", "reduce", 25_000],
   ]);
+  for (const [c, pct] of Object.entries(opts.targets ?? {})) store(m).setDraftTarget(c as never, pct);
   return approve(m, "Reviewed with the client.");
 }
 
