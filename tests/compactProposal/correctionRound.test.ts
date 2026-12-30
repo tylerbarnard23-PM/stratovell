@@ -70,6 +70,20 @@ describe("holding counts are of the investment scope only (Codex finding 1)", ()
     expect(first).not.toMatch(/adding\s+to|adding  /);
   });
 
+  it("Case S4 (Codex, b4f38dd): an in-scope swap with an out-of-scope reduction is not described as only outside the scope", async () => {
+    // By hand: the 8,000 harvest of the scope's equity fund sells and buys 8,000 (values unchanged, so 0 of 3 change);
+    // the 50,000 reduction is on the account outside the scope.
+    caseS();
+    const tlh = rec({ id: "r_tlh", type: "tax_loss_harvest", relatedHoldingId: EQUITY, relatedAccountId: ACC, actionAmount: 8_000, ...approved });
+    const out = rec({ id: "r_out", relatedHoldingId: "h_b_equity", relatedAccountId: ACC_B, actionAmount: 50_000, ...approved });
+    m.useAtlasStore.setState({ recommendations: [tlh, out], workingDraft: { ...store(m).workingDraft, memberIds: [tlh.id, out.id] } });
+    const html = await doc("executive-v4", "meeting");
+    const first = textOf(section(html, "meeting-summary"));
+    expect(first).not.toContain("The approved actions change only accounts outside it");
+    expect(first).toContain("The approved actions in your investment scope don't change the modeled allocation of its holdings. The others change only accounts outside it, which this proposal shows as household context.");
+    expect(textOf(section(html, "meeting-portfolio"))).toContain("Bought $8,000 Sold $8,000");
+  });
+
   it("Case S2: a new holding is counted apart from the holdings held now", async () => {
     caseS();
     store(m).setAccountFunding(ACC, { cashHoldingId: CASH, reserve: 0, reserveCurrency: "USD" });
@@ -354,6 +368,29 @@ describe("the remaining release cases (PR214_CORRECTIONS.md §7)", () => {
     expect(page).toContain("The holdings in the investment scope are recorded at $0, so no allocation can be shown.");
     expect(page).not.toMatch(/0\.0%|differs from the target mix|Target|stays at/);
     expect(textOf(section(await doc("executive-v4", "full"), "your-proposal"))).not.toMatch(/differs from the target|Target/);
+  });
+
+  it("Zero recommended denominator (Codex, b4f38dd): paying the loan from all $100,000 of the scope's cash leaves no recommended weight", async () => {
+    // By hand: the scope holds only 100,000 of cash, 100% now; the approved 100,000 paydown of a loan held in another
+    // account takes all of it, so the recommended total is 0 and no recommended weight (or target comparison) exists.
+    portfolio(m, "growth", undefined, { values: [0, 0, 100_000] });
+    m.useAtlasStore.setState({
+      accounts: [...store(m).accounts, { ...account("acc_loan", "Fictional Loan Account"), isLiabilityAccount: true }] as never,
+      holdings: [
+        ...store(m).holdings.filter((h) => h.id === CASH),
+        holding("h_loan", "Fictional Personal Loan", "cash", -150_000, { assetClass: "liability", assetType: "mortgage_liability", isLiability: true, liquidity: "illiquid" }, "acc_loan"),
+      ] as never,
+    });
+    store(m).setDraftScope([ACC]);
+    store(m).setDraftTarget("equity", 60);
+    store(m).setDraftTarget("fixed_income", 35);
+    store(m).setDraftTarget("cash", 5);
+    const r = rec({ id: "r_pay", type: "pay_down_debt", title: "Pay down the loan", relatedHoldingId: "h_loan", actionAmount: 100_000, ...approved });
+    m.useAtlasStore.setState({ recommendations: [r], workingDraft: { ...store(m).workingDraft, memberIds: [r.id] } });
+    const page = textOf(section(await doc("executive-v4", "meeting"), "meeting-portfolio"));
+    expect(page).toContain("Your investment scope is valued at $100,000 now and $0 recommended, so no allocation comparison can be shown.");
+    expect(page).not.toMatch(/0\.0%|less than 0\.1 point|differs from the target mix|Target/);
+    expect(textOf(section(await doc("executive-v4", "full"), "your-proposal"))).not.toMatch(/0\.0%|differs from the target|Target/);
   });
 
   it("Empty denominator: How calculated says no weight can be calculated instead of a $0 value", async () => {

@@ -17,6 +17,9 @@ export interface GrossTrades {
   turnoverUnknown: string[];
   /** Proposed minus current cash across the scope's accounts. */
   netCash: number;
+  /** Applied, unblocked actions on a line in the scope (cash lines included), so a document can tell an in-scope action
+   * that leaves values unchanged (a swap) from actions that are all outside the scope (Codex review of b4f38dd). */
+  inScopeActions: number;
 }
 
 /**
@@ -54,9 +57,12 @@ export function grossTrades(input: { holdings: NormalizedHolding[]; accounts: Ac
   let purchases = 0;
   let sales = 0;
   const turnoverUnknown: string[] = [];
+  const inScopeIds = new Set<string>();
   for (const a of run.applied) {
     const line = lineById.get(a.holdingId);
-    if (!line || blocked.has(a.recommendationId) || line.assetClass === "cash" || !inScope(line)) continue;
+    if (!line || blocked.has(a.recommendationId) || !inScope(line)) continue;
+    inScopeIds.add(a.recommendationId);
+    if (line.assetClass === "cash") continue;
     // Review of e9fa8e9 (Codex): a same-exposure swap leaves the value where it is, but sells the lot and buys its
     // replacement (actionTaxFacts.SWAPS). Its entered size counts on both sides; without one the totals are incomplete.
     const r = actionById.get(a.recommendationId);
@@ -75,5 +81,5 @@ export function grossTrades(input: { holdings: NormalizedHolding[]; accounts: Ac
     else sales -= move;
   }
   const netCash = desk.cash.reduce((t, c) => t + c.proposed - c.current, 0);
-  return { purchases, sales, turnoverUnknown, netCash };
+  return { purchases, sales, turnoverUnknown, netCash, inScopeActions: inScopeIds.size };
 }

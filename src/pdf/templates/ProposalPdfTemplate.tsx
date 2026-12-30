@@ -1016,9 +1016,9 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
     // PR214_CORRECTIONS.md §2 (executive-v4): a scope with an unvalued holding states shares of the valued holdings only and
     // withholds every comparison with the whole scope's targets; the holding counts are of the scope's own lines.
     const partial = scopedFigures && !!execDesk && execDesk.unvalued.length > 0;
-    // Codex on a0ce00c: the denominator is checked on its own, so a scope whose holdings are all valued at zero shows no
-    // weight and no target comparison either (the desk's weights are then null).
-    const emptyScope = scopedFigures && !!execDesk && execDesk.totals.current <= 0 && execDesk.totals.proposed <= 0;
+    // Codex on a0ce00c and b4f38dd: each side's denominator is checked on its own. When either total is zero the desk's
+    // weights on that side are null, so no weight, change or target comparison is shown for the scope.
+    const emptyScope = scopedFigures && !!execDesk && (execDesk.totals.current <= 0 || execDesk.totals.proposed <= 0);
     const lineCounts = scopedFigures && execDesk ? scopeLineCounts(holdings, proposedHoldings, execDesk.scope.accountIds) : null;
     // Codex on c11c514: a draft's executive allocation rows come from that evaluation, so the table, the direction and the
     // comparison with the target describe the investment scope; a version keeps its frozen rows (beforeAfterRows).
@@ -1030,6 +1030,18 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
     };
     const whole = (n: number, ccy: string) => new Intl.NumberFormat("en-US", { style: "currency", currency: ccy, minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(n);
     const joinAnd = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
+    // What both client layouts say in place of the allocation when a side's total is zero (emptyScope).
+    const unvaluedNames = (execDesk?.unvalued ?? []).map((u) => {
+      const d = unvaluedDetail(holdings.find((h) => h.id === u.id) ?? {});
+      return d ? `${u.name} (no ${d.currency} to ${d.reportingCurrency} exchange rate)` : u.name;
+    });
+    const emptyScopeText = !emptyScope || !execDesk
+      ? null
+      : execDesk.totals.current > 0 || execDesk.totals.proposed > 0
+        ? `Your investment scope is valued at ${wholeMoney(Math.max(0, execDesk.totals.current))} now and ${wholeMoney(Math.max(0, execDesk.totals.proposed))} recommended, so no allocation comparison can be shown.${unvaluedNames.length ? ` Not valued: ${joinAnd(unvaluedNames)}.` : ""}`
+        : unvaluedNames.length
+          ? `No holding in the investment scope has a value yet, so no allocation can be shown. Not valued: ${joinAnd(unvaluedNames)}.`
+          : `The holdings in the investment scope are recorded at ${wholeMoney(0)}, so no allocation can be shown.`;
     const liq = execDesk ? clientLiquidity({ client, desk: execDesk, fxRates, withdrawalReserve: props.withdrawalReserve ?? null }) : null;
     // C4 review: the constraints the client said are none take one line, not one line each.
     const NONE_FOLD = new Set(["securitiesToRetain", "restrictedInvestments", "otherConstraints"]);
@@ -1102,7 +1114,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
       const eq = execRows().find((r) => r.label === "Equity");
       const move = eq ? eq.proposed - eq.now : 0;
       execRisks.push(
-        eq && Math.abs(move) >= 0.95
+        eq && !emptyScope && Math.abs(move) >= 0.95
           ? `All investments can lose value. Equity moves from ${eq.now.toFixed(1)}% to ${eq.proposed.toFixed(1)}% of the ${partial ? "valued holdings in the " : ""}investment scope: ${move < 0 ? "a lower equity share generally means smaller swings in value and lower expected long-term growth" : "a higher equity share generally means larger swings in value in exchange for higher expected long-term growth"}; neither is guaranteed.`
           : "All investments can lose value, and no return is guaranteed."
       );
@@ -1255,6 +1267,9 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
     const beforeAfterBlock = (
             <div data-testid="story-before-after" className="pdf-avoid-break">
               <h3 style={h3}>{exec2 ? "Your allocation now and recommended" : "Your allocation before and after"}</h3>
+              {emptyScopeText ? (
+                <p className="pdf-text" data-testid="story-allocation-unavailable">{emptyScopeText}</p>
+              ) : (
               <table className="pdf-table">
                 <thead>
                   {exec2 ? (
@@ -1270,6 +1285,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
                   ))}
                 </tbody>
               </table>
+              )}
               {exec2 && offTarget && <p className="pdf-text">The recommended mix differs from the target mix.</p>}
             </div>
     );
@@ -1342,22 +1358,19 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
       const rows = [...execRows(), ...(targetShown ? [...targetShown.keys()].filter((l) => !execRows().some((r) => r.label === l)).map((label) => ({ label, now: 0, proposed: 0 })) : [])];
       const pct1 = (n: number) => `${n.toFixed(1)}%`;
       // The change from the desk's unrounded weights; a target-only class (nothing held now or recommended) has none.
-      const changeOf = (label: string) => {
+      // Null when a side's weight is unavailable: printed as such, never as a small change (Codex on b4f38dd).
+      const changeOf = (label: string): number | null => {
         const d = execDesk?.rows.find((x) => x.label === label);
-        return d ? allocationChangePts(d) ?? 0 : 0;
+        return d ? allocationChangePts(d) : 0;
       };
-      const points = (c: number) => (Math.abs(c) < 0.05 ? "less than 0.1 point" : `${c < 0 ? "−" : "+"}${Math.abs(c).toFixed(1)} points`);
-      const moved = rows.filter((r) => Math.abs(changeOf(r.label)) >= 0.05 || pct1(r.now) !== pct1(r.proposed));
+      const points = (c: number | null) => (c == null ? "change not available" : Math.abs(c) < 0.05 ? "less than 0.1 point" : `${c < 0 ? "−" : "+"}${Math.abs(c).toFixed(1)} points`);
+      const moved = rows.filter((r) => { const c = changeOf(r.label); return c == null || Math.abs(c) >= 0.05 || pct1(r.now) !== pct1(r.proposed); });
       const held = rows.filter((r) => !moved.includes(r) && (r.now > 0.0001 || r.proposed > 0.0001));
       const lc = lineCounts ?? scopeLineCounts(holdings, proposedHoldings, accounts.map((a) => a.id));
       // Every outcome with approved actions shows them, a same-exposure swap that leaves the allocation unchanged included
       // (Codex review of 51dc0a5); keeping the current holdings, or no action, has none to show.
       const trades = execDesk && (story.outcome === "change" || story.outcome === "no_modeled_change") ? grossTrades({ holdings, accounts, desk: execDesk, fx, evaluator: props.evaluator }) : null;
       const signedWhole = (n: number) => (Math.abs(n) < 0.5 ? wholeMoney(0) : n > 0 ? `+${wholeMoney(n)}` : `−${wholeMoney(Math.abs(n))}`);
-      const unvaluedNames = (execDesk?.unvalued ?? []).map((u) => {
-        const d = unvaluedDetail(holdings.find((h) => h.id === u.id) ?? {});
-        return d ? `${u.name} (no ${d.currency} to ${d.reportingCurrency} exchange rate)` : u.name;
-      });
       const source = snap ? `approved version ${snap.version}` : "the current draft";
       const valuedBase =
         execDesk && Math.abs(execDesk.totals.current - execDesk.totals.proposed) < 0.5
@@ -1398,7 +1411,9 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
       // Codex on a0ce00c: approved actions only on accounts outside the scope change household context, not the scope.
       const changeSentence =
         lc.changed === 0 && lc.added === 0
-          ? "We recommend no change to the holdings in your investment scope. The approved actions change only accounts outside it, which this proposal shows as household context."
+          ? trades && trades.inScopeActions > 0
+            ? "The approved actions in your investment scope don't change the modeled allocation of its holdings. The others change only accounts outside it, which this proposal shows as household context."
+            : "We recommend no change to the holdings in your investment scope. The approved actions change only accounts outside it, which this proposal shows as household context."
           : lc.changed === 0
           ? `We recommend adding ${added} to your investment scope${lc.heldNow > 0 ? "; your current holdings stay as they are" : ""}.`
           : `We recommend changing ${lc.changed === lc.heldNow ? (lc.heldNow === 1 ? "the one holding" : `all ${lc.heldNow} of the holdings`) : `${lc.changed} of the ${lc.heldNow} holdings`} in your investment scope (cash included)${added ? ` and adding ${added}` : ""}${rest}.`;
@@ -1449,9 +1464,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
           <div data-section="meeting-portfolio">
             {nothingValued ? (
               <p className="pdf-text" data-testid="meeting-basis">
-                {unvaluedNames.length
-                  ? `No holding in the investment scope has a value yet, so no allocation can be shown. Not valued: ${joinAnd(unvaluedNames)}.`
-                  : `The holdings in the investment scope are recorded at ${wholeMoney(0)}, so no allocation can be shown.`}
+                {emptyScopeText}
               </p>
             ) : (
               <>

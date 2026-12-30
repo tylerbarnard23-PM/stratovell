@@ -231,12 +231,27 @@ Two findings (P2), both fixed with regression tests that fail on `a0ce00c`:
   partial-valuation guard did not apply and the meeting proposal printed 0.0% weights and "differs from the target mix".
   The template now checks the denominator on its own (`execDesk.totals`), withholds the weights and the target column in
   both client layouts, and states "The holdings in the investment scope are recorded at $0, so no allocation can be shown."
-  The full client proposal then prints an empty allocation table header with no rows; that is left as it is (it shows no
-  figure) and recorded in §9.
+  (The empty table header this left in the full client proposal was replaced by the same sentence in `b4f38dd`'s fix.)
 - **Approved actions only outside the scope.** The household-wide outcome was a change while the scope's counts were 0
   changed and 0 added, so the summary read "We recommend adding  to your investment scope". It now reads "We recommend no
   change to the holdings in your investment scope. The approved actions change only accounts outside it, which this
   proposal shows as household context."
+
+### Codex review of `b4f38dd`
+
+Two findings (P2), both fixed with regression tests that fail on `b4f38dd`:
+
+- **Each denominator on its own.** A $100,000 debt paydown that uses all of a cash-only scope leaves the recommended total
+  at $0 while the current total is $100,000; the desk's recommended weights are then null. The guard required both totals
+  to be zero, so both layouts printed "100.0% to 0.0% (less than 0.1 point)" and a target comparison. The allocation, its
+  changes, the target column and the equity risk sentence are now withheld when either total is zero, and both layouts
+  print one shared sentence: "Your investment scope is valued at $100,000 now and $0 recommended, so no allocation
+  comparison can be shown." An unavailable change is printed as "change not available", never as a small number.
+- **Where the actions are, from the actions.** An in-scope $8,000 harvest with a $50,000 reduction outside the scope left
+  0 changed and 0 added holdings, and the summary said every action was outside the scope. `grossTrades` now returns
+  `inScopeActions`, the applied, unblocked actions on a scope line (cash included), and the summary reads "The approved
+  actions in your investment scope don't change the modeled allocation of its holdings. The others change only accounts
+  outside it, which this proposal shows as household context."
 
 ### Document generation under load (production build, serverless Chromium path)
 
@@ -277,7 +292,6 @@ PostgreSQL connector suites (7 files): 154 passed. CI results are recorded on th
   aside for the withdrawal. The sentences are the ones `executive-v3` prints; a liquidity wording review should explain
   the difference beside them.
 - An investment scope with no holdings at all (as opposed to holdings with no value) was not tested in this round.
-- The full client proposal (executive-v4) prints an empty allocation table header when the scope's holdings are all recorded at $0; a sentence in its place is a follow-up (Codex review of `a0ce00c`).
 
 ## 10. Rationale statement checks: what exists, and what is recorded for later
 
