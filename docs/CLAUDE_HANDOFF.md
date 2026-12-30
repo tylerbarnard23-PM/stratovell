@@ -1,6 +1,13 @@
 # Handoff
 
-## 30 December 2026 (latest): interactive client presentation (priority 4)
+## 30 December 2026 (latest): independent post-#215 advisor acceptance
+
+- **Production:** #215 merged at reviewed head `74f3663`, merge `56be412`, Vercel `dpl_ECeoGkMnsueDGJP2QcMnGScBKxWp`; GitHub/Vercel metadata and both successful CI jobs verified. Release record: [#215](https://github.com/tylerbarnard23-PM/stratovell/pull/215#issuecomment-8228580980). Rollback #214, fix-forward preferred.
+- **Manual cloud walkthrough:** fictional Harrow completed through a legitimate $50,000 sale, version approval, all three document downloads and five presentation sections. No genuine Claude.ai acceptance, paid calls, PDF content inspection or backup restore in this walkthrough.
+- **Material findings [#216](https://github.com/tylerbarnard23-PM/stratovell/issues/216):** an oversize $1m sale of a $941,556 holding is clamped in preview and overstates available proceeds; final version approval correctly blocks it. Frozen presentation overview correctly shows $150k earmarked but How calculated asks to confirm the reserve. Draft branch `fix/post-215-advisor-acceptance` proposes a screen-only frozen liquidity trace fix with literal regressions; full CI and independent review are pending. Oversize-sale evaluator correction still outstanding; preserve historical rules and legally ordered action dependencies. Also track sample wording, first-run ease and rationale claims.
+- **Next:** finish #216 on the same branch, independently reconcile results across surfaces, verify unchanged historical documents and backup/fingerprints, review and stop for pinned merge authorization. Marketplace #5 remains paused; genuine signed-in Claude.ai acceptance is still outstanding. All development is in cloud only.
+
+## Previous checkpoint (before #215 release): interactive client presentation (priority 4)
 
 - **Production:** PR #214 released and independently verified by ChatGPT: approved head `0649fd6`, merge `83c074e`
   (tree identical to the reviewed head), Vercel `dpl_3UgikknF59BoQbHK4Ku9w5PyM8ob` on both domains; main CI run
