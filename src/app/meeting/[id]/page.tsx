@@ -126,6 +126,7 @@ function Inner() {
       <div style={bar} className="no-print" role="banner">
         <span>
           Approved version {snapshot.version} · read-only meeting view, not an issued document
+          {!presentable && <> · Approved before the screen presentation, so it is shown as its document.</>}
         </span>
         <span style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
           {presentable && (

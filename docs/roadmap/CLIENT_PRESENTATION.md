@@ -240,4 +240,99 @@ the workspace's snapshots, fingerprints and PDF history are compared; only a del
 
 ## 6. Results
 
-To be completed with the implementation: commits, tests, screenshots, Codex findings and limitations.
+### 6.1 Commits on `feat/client-presentation` (draft PR [#215](https://github.com/tylerbarnard23-PM/stratovell/pull/215))
+
+| Commit | Content |
+|---|---|
+| `0c76c5e` | This document (inventory, design, impact note, validation plan), the roadmap and handoff after the #214 release, and the PDF-history correction (layout is in the server-issued file name, not a persisted field) |
+| `1fc5448` | `MeetingContent` handed over by the template's `meeting-v1` branch; `meetingExplanation`; presentation fixtures and the content, explanation and boundary tests |
+| `2aaafbe` | The screen presentation on `/meeting/[id]` (`src/components/presentation/`), the page wiring, and the view and navigation tests |
+| The commit adding this section | The pre-meeting-layout banner sentence and these results |
+
+### 6.2 Decisions
+
+- **One content path, kept.** Every figure and sentence on screen comes from `MeetingContent`, which the template builds
+  from what its own meeting pages print. The template gained a few hand-over fields: formatted weights and targets, the
+  valuation sentence, the withdrawal heading and coverage, a formatted check time, and the allocation basis apart from
+  the trades sentence. They were added so that no component formats or computes a figure. Every PDF stays byte for byte
+  that of `83c074e`: 124 renders compared, covering the meeting proposal, full proposal and advisor record for every
+  fixture, and `executive-v1`, `v2`, `v3` and unmarked reprints.
+- **The trades sentence is split, not reworded in the PDF.** The document's basis says "Bought and sold are gross…". On
+  screen, the same scope is stated as "Proposed purchases and sales are gross…", next to "Proposed, not executed: no
+  trade has been placed." The PDF keeps its sentence: the allocation basis and the trades sentence are joined exactly as
+  before.
+- **A stale input is named, not refreshed.** The blocked note uses issuance's own check (`finalIssuanceBlockers` at
+  open time) with a formatted check time. The figures stay those frozen with the version, and downloads still go
+  through Deliver's request, so issuance refuses the same versions it refused before.
+- **Documents reuse Deliver.** The presentation's download sends Deliver's exact request (final variant, the version's
+  snapshot and its id, and `layout: "meeting"` for the meeting proposal), so the server issues and records it as it
+  would from Deliver.
+- **Only versions approved with the meeting layout are presented.** Older versions open in the existing document view,
+  with the same fit controls, and the banner says why: "Approved before the screen presentation, so it is shown as its
+  document."
+- **Phone layout.** The version band is not sticky below 768 px, where it would take a third of the screen. The fixed
+  footer carries the version there. Scroll padding keeps focused controls clear of the sticky band and the footer
+  (WCAG 2.4.11).
+
+### 6.3 Expected against actual (independent values from §5.2)
+
+| Check | Expected (calculated independently) | Actual on screen |
+|---|---|---|
+| Okafor equity | $3,011,385 ÷ $3,454,135 = 87.18% → 70.54%; change −16.646715 points, shown −16.6 (rounded endpoints would give −16.7) | "Equity: $3,011,385 (87.2%) now, $2,436,385 (70.5%) recommended; change −16.6 points." |
+| Okafor fixed income and cash | +15.922945 → +15.9 (not +16.0); cash +0.7 | +15.9 points; +0.7 points |
+| Okafor proposed trades | purchases $550,000, sales $575,000, net cash +$25,000 | "Proposed purchases $550,000 · Proposed sales $575,000 · Net change in cash (proposed) +$25,000" |
+| Okafor How calculated | $3,011,385 ÷ $3,454,135 = 87.18% | the same line, from the engine explanation |
+| Lindqvist-Adeyemi | scope $2,770,000; fixed income +21.660650 → +21.7 (not +21.6); the new Treasury fund 0 → $400,000 | +21.7 points; "Proposed new position" $400,000 |
+| Lindqvist-Adeyemi reserve | $100,000 withdrawal, set aside in full, stated apart from the account's own reserve | "$100,000, set aside in full" with the earmarked and own amounts shown separately |
+| Excluded account | scope $1,000,000 only; sales $100,000, net cash +$100,000 | the same; the excluded account named as outside the scope |
+| Exit | the core bond $125,000 → 0 | "Proposed exit" |
+| Allocation-neutral swap, keep current | no mix change; keep current shows no trades block | the same |
+| Stale EUR rate, opened later | figures unchanged; the rate named; download refused by issuance | the same; "Final PDF blocked: approved version 1 no longer passes readiness checks now (Exchange rates current)" |
+| Missing FX, zero denominator, nothing valued | cannot be approved, so never presented | refused at approval (unit test) |
+
+### 6.4 Checks
+
+- **Typecheck:** clean.
+- **Full suite in CI** (Node 24, head `2aaafbe`): 274 files; 3,498 passed, 44 skipped. The real-PostgreSQL connector
+  job passed.
+- **Full suite locally** (Node 24): 3,494 passed, 44 skipped. 4 failed in `tests/pdfPageNotice.test.ts`, which prints
+  with this container's pre-installed Chromium. The same 4 fail on the untouched `83c074e`, and the file passes in CI.
+  The container's default Node 22 also fails `liveSession` and `localConnect`, whose scripts require Node 24; on Node 24
+  they pass.
+- **Presentation suites:** `tests/clientPresentation` and `tests/standards` pass, 39 tests. They cover parity with the
+  meeting proposal, independent values, boundary cases, privacy, version integrity, no store writes, navigation, and the
+  presentation-arithmetic guard over `src/components`.
+- **Historical documents and backups:** `historicalVersions`, `meetingDocument`, `meetingRoute`, `meetingDelivery`,
+  `crossDocumentAgreement`, `workspaceBackup` and `backupConsistency` pass, and the 124-render byte comparison is
+  identical.
+- **Extraction eval:** passed (recall 100.0%, label 100.0%, currency 87.5%, wrong currency 0, spurious 0).
+- **Production build:** succeeded; `/meeting/[id]` builds.
+- **Vercel preview:** built for `2aaafbe`; deployment protection was left as it is.
+
+### 6.5 Cloud-browser advisor walkthroughs (scripted, isolated `*.localhost` origins, fictional households)
+
+| Walkthrough | Result |
+|---|---|
+| Okafor, 1440 px: Deliver → Present → five sections, chart details, table, How calculated, implementation details, full screen on and off, document view and back, meeting proposal downloaded, Back to Deliver | 74 pass, 0 fail |
+| Lindqvist-Adeyemi, 1440 px: as above, plus the stale EUR rate and the refused download | 65 pass, 0 fail |
+| Boundary cases, 1280 px: target mix, excluded account, new position, exit, allocation-neutral swap, keep current, partly funded withdrawal, outside-scope action, pre-meeting-layout version | 66 pass, 0 fail |
+| Responsive and keyboard: 1280, 768 and 390 px; no sideways page scroll, version always identified, 44 px controls; tab order, focus ring, Enter on steps and disclosures, arrow and page keys, Alt+Left left to the browser | 52 pass, 0 fail |
+
+In every walkthrough, the stored snapshots, fingerprints, approvals and PDF history were compared before and after.
+Navigating, expanding, switching views and full screen left them byte for byte unchanged. Only the deliberate download
+added a PDF-history entry, and it did not change the snapshots. These runs are scripted: they are not genuine
+claude.ai acceptance, which remains outstanding.
+
+### 6.6 Limitations
+
+- An action outside the scope is identified by its account. Unapprovable versions (missing FX, a zero denominator,
+  nothing valued) never reach the presentation, so the presentation has no screen for them.
+- The recommendation sentence is the meeting proposal's, including "The pages that follow…". Linked replacements are
+  grouped as the implementation lines group them. For keep current, the implementation list includes the existing
+  tax-loss line.
+- The arrow, Page Up/Page Down, Home and End keys move between sections, except while a control that uses them has
+  focus. The Fullscreen button is hidden where the browser doesn't support it. The version band is not sticky on
+  phones; the footer carries the version there.
+- The documents keep their wording ("Bought and sold", and reserves without the earmarked split); changing them needs a
+  new document layout and stays tracked.
+- Codex review findings and their resolution are recorded on PR #215.

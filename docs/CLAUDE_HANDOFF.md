@@ -12,11 +12,13 @@
   is corrected.
 - **Standard:** the mandatory [Financial Calculation and Explainability Standard](FINANCIAL_CALCULATION_STANDARD.md)
   and its [inventory](roadmap/CALCULATION_INVENTORY.md) govern every workstream.
-- **Work:** priority 4 on `feat/client-presentation` (draft PR), from `83c074e`: a screen-first, advisor-led
-  presentation of an approved version on `/meeting/[id]`, built from the same content as the version's meeting
-  proposal. Inventory, design, impact note and validation plan:
-  [CLIENT_PRESENTATION.md](roadmap/CLIENT_PRESENTATION.md). No persistence, schema, connector, plugin or call-budget
-  change (`STORE_VERSION` 13, `MAX_CONNECTOR_CALLS` 30).
+- **Work:** priority 4 is implemented on `feat/client-presentation`, draft
+  [#215](https://github.com/tylerbarnard23-PM/stratovell/pull/215), from `83c074e`. It is a screen-first, advisor-led
+  presentation of an approved version on `/meeting/[id]`, built from the same content as the version's meeting proposal.
+  Every PDF is byte-identical to `83c074e`. Inventory, design, impact note, validation plan, results and limitations:
+  [CLIENT_PRESENTATION.md](roadmap/CLIENT_PRESENTATION.md). There is no persistence, schema, connector, plugin or
+  call-budget change (`STORE_VERSION` 13, `MAX_CONNECTOR_CALLS` 30). Next: Codex review on #215, then ChatGPT's
+  independent review. The PR stays a draft; no merge or deployment without authorization.
 - **Tracked:** reserve versus planned-withdrawal wording and explicit proposed purchase and sale labels in the documents;
   comprehensive-document pagination (#114); the explainability gaps in [PR214_CORRECTIONS.md §9](roadmap/PR214_CORRECTIONS.md),
   including a completely empty investment scope; broader advisor- and AI-authored recommendation validation (§10).
