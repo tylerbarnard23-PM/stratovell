@@ -659,6 +659,11 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   const sleeveHoldings = proposedHoldings.filter((h) => sleeveRefsById.has(h.id));
   const sleeveNames = sleeveHoldings.map((h) => strategyLabel(sleeveRefsById.get(h.id)!));
   const pinnedModel = props.modelPin ? findRevision(props.models ?? [], props.modelPin.id, props.modelPin.revision) ?? null : null;
+  // PR214_CORRECTIONS.md §5 (executive-v4): a strategy's supplied fee components may include an advisor, platform or
+  // all-in rate, so the meeting proposal doesn't say no advisory fee is recorded when one is listed.
+  const sleeveFeeListed = proposedRecs.some(
+    (r) => !!r.destination?.strategy && !r.relatedHoldingId && (findRevision(strategies, r.destination.strategy.id, r.destination.strategy.revision)?.fees ?? []).some((f) => f.kind !== "manager" && f.kind !== "instrument")
+  );
   const sleeveRows = [...new Map(proposedRecs.filter((r) => r.destination?.strategy && !r.relatedHoldingId).map((r) => [r.destination!.id, r] as const)).values()].map((r) => {
     const d = r.destination!;
     const ref = d.strategy!;
@@ -1486,7 +1491,10 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
               ))}
             </ul>
             <p className="pdf-text pdf-meeting-note">
-              Expense ratios use only those supplied for each holding; a holding without one isn&apos;t counted as zero, and no saving is derived. No advisory, custody or trading fee is recorded in this proposal.
+              Expense ratios use only those supplied for each holding; a holding without one isn&apos;t counted as zero, and no saving is derived.{" "}
+              {scopedFigures && sleeveFeeListed
+                ? "No custody or trading fee is recorded in this proposal; an advisory, platform or all-in fee appears only where a strategy above lists it."
+                : "No advisory, custody or trading fee is recorded in this proposal."}
             </p>
           </div>
         </PageWrap>,

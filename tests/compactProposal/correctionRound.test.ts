@@ -233,3 +233,38 @@ describe("How calculated states each scenario's approval basis and marks incompl
     expect(ex(g, "value").notes).toContain("Not valued, so left out of every figure: Fictional European Equity Fund (EUR 200,000; no EUR to USD exchange rate).");
   });
 });
+
+describe("the meeting proposal's fee statement matches the fees recorded", () => {
+  // The synthetic ETF Model C lists a platform fee (0.10%) beside its instrument fee: "no advisory fee is recorded"
+  // would be untrue beside it.
+  async function sleeveDocument() {
+    const u = await import("@/data/umaStory");
+    const sp = await import("@/engines/strategyProposals");
+    store(m).startNewClient();
+    m.useAtlasStore.setState({ client: { ...store(m).client, fullName: "Fictional Managed Household", proposalOutputCurrency: "USD" }, accounts: [u.UMA_ACCOUNT], holdings: [u.UMA_CASH], recommendations: [] });
+    const st = store(m);
+    st.setDraftScope([u.UMA_ACCOUNT.id]);
+    st.setAccountFunding(u.UMA_ACCOUNT.id, { cashHoldingId: u.UMA_CASH.id, reserve: 5_000, reserveCurrency: "USD" });
+    st.addSyntheticLibrary();
+    const s = store(m);
+    const holdings = m.normalizeHoldings(s.holdings, s.fxRates, "USD");
+    const plan = sp.sleevePlan({ model: u.UMA_STRATEGY_MODEL, strategies: s.strategies, basis: sp.accountBasis({ account: s.accounts[0], holdings, fx: { reportingCurrency: "USD", rates: s.fxRates } }) });
+    store(m).addDraftEdit(sp.sleevePurchases({ plan, accountId: u.UMA_ACCOUNT.id, ids: { group: "grp_fee", rec: (sid: string) => `rec_fee_${sid}` }, now: NOW }));
+    m.useAtlasStore.setState({ recommendations: store(m).recommendations.map((r) => ({ ...r, ...approved })) });
+    return textOf(await doc("executive-v4", "meeting"));
+  }
+
+  it("does not say no advisory fee is recorded when a strategy lists a platform fee", async () => {
+    const text = await sleeveDocument();
+    expect(text).toContain("platform 0.10% of assets in the sleeve");
+    expect(text).not.toContain("No advisory, custody or trading fee is recorded in this proposal.");
+    expect(text).toContain("No custody or trading fee is recorded in this proposal; an advisory, platform or all-in fee appears only where a strategy above lists it.");
+  });
+
+  it("keeps the plain statement when no strategy lists one", async () => {
+    portfolio(m, "growth");
+    const r = rec({ relatedHoldingId: EQUITY, actionAmount: 100_000, ...approved });
+    m.useAtlasStore.setState({ recommendations: [r], workingDraft: { ...store(m).workingDraft, memberIds: [r.id] } });
+    expect(textOf(await doc("executive-v4", "meeting"))).toContain("No advisory, custody or trading fee is recorded in this proposal.");
+  });
+});
