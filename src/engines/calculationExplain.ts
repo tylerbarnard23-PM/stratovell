@@ -120,7 +120,8 @@ function valueExplanation(g: ScopeGroup, scenarios: ScenarioColumn[], figures: S
     title: "Investment scope value",
     formula: `The sum of the market value of every holding in the investment scope, each converted to ${cur} at its own dated rate.`,
     rows: [
-      { label: "Investment scope value", cells: figures.map((f) => `${money(f.total, cur)}${f.valuedOnly ? " (valued holdings only)" : ""}`) },
+      // PR214_CORRECTIONS.md §7, empty denominator: with nothing valued there is no scope value to state, not a $0 one.
+      { label: "Investment scope value", cells: figures.map((f) => (f.valuedOnly && f.total <= 0 ? "No valued holdings" : `${money(f.total, cur)}${f.valuedOnly ? " (valued holdings only)" : ""}`)) },
       { label: "Basis", cells: ["Recorded holdings", ...scenarios.map(basisCell)] },
     ],
     notes,
@@ -143,7 +144,8 @@ function allocationExplanation(figures: ScenarioFigures[], unvalued: string[], c
     .filter((r) => r.held)
     .map(({ label, cells }) => ({ label, cells }));
   const notes = ["Weights are shown to two decimals; the calculation keeps full precision, so the shown weights may not add to exactly 100%."];
-  if (figures.some((f) => f.valuedOnly)) notes.unshift(`These are shares of the valued holdings only. ${list(unvalued)} ${unvalued.length === 1 ? "has" : "have"} no value and ${unvalued.length === 1 ? "is" : "are"} left out.`);
+  if (figures.every((f) => f.total <= 0)) notes.unshift("No holding in the investment scope has a value, so no weight can be calculated.");
+  else if (figures.some((f) => f.valuedOnly)) notes.unshift(`These are shares of the valued holdings only. ${list(unvalued)} ${unvalued.length === 1 ? "has" : "have"} no value and ${unvalued.length === 1 ? "is" : "are"} left out.`);
   return { key: "allocation", title: "Allocation", formula: "Asset class weight = the class's value ÷ the investment scope value × 100.", rows, notes };
 }
 

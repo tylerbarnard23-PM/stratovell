@@ -1360,6 +1360,8 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
           : execDesk
             ? `${wholeMoney(execDesk.totals.current)} now, ${wholeMoney(execDesk.totals.proposed)} recommended`
             : "";
+      // PR214_CORRECTIONS.md §7, empty denominator: nothing in the scope is valued, so there is no allocation to show.
+      const nothingValued = partial && !!execDesk && execDesk.totals.current <= 0 && execDesk.totals.proposed <= 0;
       const scopeValue = investibleTotal.value == null ? "Not valued" : `${wholeMoney(investibleTotal.value)}${execDesk && execDesk.unvalued.length ? " (valued holdings only)" : ""}`;
       const withdrawal =
         !liq || liq.kind === "none"
@@ -1435,6 +1437,10 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
         </PageWrap>,
         <PageWrap key="m_portfolio" title="Your portfolio now and recommended">
           <div data-section="meeting-portfolio">
+            {nothingValued ? (
+              <p className="pdf-text" data-testid="meeting-basis">{`No holding in the investment scope has a value yet, so no allocation can be shown. Not valued: ${joinAnd(unvaluedNames)}.`}</p>
+            ) : (
+              <>
             {/* The chart prints now, recommended and any target for each class, so no table repeats them. */}
             <MeetingAllocationChart rows={rows} target={targetShown} />
             {offTarget && <p className="pdf-text">The recommended mix differs from the target mix.</p>}
@@ -1449,6 +1455,8 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
               </ul>
             )}
             {held.length > 0 && <p className="pdf-text">{held.map((r) => `${r.label} stays at ${pct1(r.now)}.`).join(" ")}</p>}
+              </>
+            )}
             {trades && (
               <div className="pdf-meeting-figures pdf-meeting-trades" data-testid="meeting-trades">
                 {figure("Bought", `${wholeMoney(trades.purchases)}${trades.turnoverUnknown.length ? " (incomplete)" : ""}`)}
@@ -1456,7 +1464,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
                 {figure("Change in cash", signedWhole(trades.netCash))}
               </div>
             )}
-            <p className="pdf-text pdf-meeting-note" data-testid="meeting-basis">
+            {!nothingValued && <p className="pdf-text pdf-meeting-note" data-testid="meeting-basis">
               {partial
                 ? `Percentages are shares of the valued holdings only (${valuedBase}), from ${source}. Not valued: ${joinAnd(unvaluedNames)}. Target comparisons are withheld until every holding in the investment scope is valued.`
                 : `Percentages are of the investment scope, from ${source}.`}
@@ -1464,12 +1472,15 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
               {trades
                 ? ` Bought and sold are gross: every purchase and sale of an investment in the scope, before netting; cash isn't counted as either.${trades.turnoverUnknown.length ? ` They leave out ${joinAnd(trades.turnoverUnknown)}, swapped with no size that can be stated.` : ""}`
                 : ""}
-            </p>
+            </p>}
+            {/* PR214_CORRECTIONS.md §5 (executive-v4): each holding's before and after sits with the allocation it adds up to,
+                leaving the next page to the reasons and the steps. */}
+            {scopedFigures && outcomeBlock(null)}
           </div>
         </PageWrap>,
         <PageWrap key="m_changes" title="Recommended changes and implementation">
           <div data-section="meeting-changes">
-            {outcomeBlock(whyList)}
+            {scopedFigures ? whyList : outcomeBlock(whyList)}
             <h3 style={h3}>Implementation</h3>
             <div className="pdf-meeting-steps">{implementationBody}</div>
           </div>

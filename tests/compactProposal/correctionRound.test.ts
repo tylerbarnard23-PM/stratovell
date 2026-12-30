@@ -268,3 +268,65 @@ describe("the meeting proposal's fee statement matches the fees recorded", () =>
     expect(textOf(await doc("executive-v4", "meeting"))).toContain("No advisory, custody or trading fee is recorded in this proposal.");
   });
 });
+
+describe("the remaining release cases (PR214_CORRECTIONS.md §7)", () => {
+  // Expected values by hand on the allocation fixture (equity fund 350,000, core bond fund 125,000, cash 25,000, USD).
+  it("Keep current: nothing changes, so no holding count, no trade figures and no change in points", async () => {
+    portfolio(m, "growth");
+    const r = rec({ id: "r_keep", type: "hold", title: "Keep current", rationale: "Fictional: the mix already fits the reviewed objectives.", ...approved });
+    m.useAtlasStore.setState({ recommendations: [r], workingDraft: { ...store(m).workingDraft, memberIds: [r.id] } });
+    const html = await doc("executive-v4", "meeting");
+    expect(textOf(section(html, "meeting-summary"))).toContain("Holdings that change (cash included) None");
+    expect(textOf(section(html, "meeting-summary"))).toContain("We recommend keeping your current holdings.");
+    const page = textOf(section(html, "meeting-portfolio"));
+    expect(page).toContain("Equity stays at 70.0%. Fixed Income stays at 25.0%. Cash & Equivalents stays at 5.0%.");
+    expect(page).toContain("Fictional: the mix already fits the reviewed objectives.");
+    expect(page).not.toMatch(/points|Bought|Sold|unrounded/);
+  });
+
+  it("Partial withdrawal funding: 20,000 of the 50,000 withdrawal is set aside and the other 30,000 is named", async () => {
+    // Trim the equity fund by 100,000 into cash: eligible cash 25,000 + 100,000 = 125,000; the confirmed 20,000 is set
+    // aside for the 50,000 withdrawal, leaving 30,000 not set aside.
+    portfolio(m, "growth");
+    store(m).setDiscoveryAnswer("liquidity", { need: "planned", amount: 50_000, currency: "USD", timing: "within_1_year" });
+    store(m).recordDiscoveryReview();
+    store(m).setAccountFunding(ACC, { cashHoldingId: CASH, reserve: 0, reserveCurrency: "USD" });
+    expect(store(m).confirmLiquidityReserve({ accountId: ACC, reserve: 20_000 })).toEqual({ ok: true });
+    const r = rec({ relatedHoldingId: EQUITY, actionAmount: 100_000, ...approved });
+    m.useAtlasStore.setState({ recommendations: [r], workingDraft: { ...store(m).workingDraft, memberIds: [r.id] } });
+    const html = await doc("executive-v4", "meeting");
+    expect(textOf(section(html, "meeting-summary"))).toContain("Planned withdrawal $20,000 of $50,000 set aside");
+    const page = textOf(section(html, "meeting-considerations"));
+    expect(page).toContain("$30,000 of the planned withdrawal isn't set aside in cash in the accounts this proposal covers.");
+    expect(page).toContain("Fictional Taxable Account keeps $20,000 in cash for it; after the proposed changes its eligible cash is $125,000.");
+    expect(page).toContain("$20,000 of the $50,000 withdrawal is set aside in the accounts this proposal covers; the other $30,000 isn't set aside in them");
+  });
+
+  /** Empty denominator: the scope's only holding is a EUR fund with no EUR to USD rate, so nothing in it is valued. */
+  function nothingValued() {
+    portfolio(m, "growth");
+    m.useAtlasStore.setState({ holdings: [holding("h_eur_fund", "Fictional European Equity Fund", "equity", 200_000, { currency: "EUR", country: "DE" })] as never, fxRates: [] });
+  }
+
+  it("Empty denominator: the meeting proposal states that no allocation can be shown, and draws no conclusion", async () => {
+    nothingValued();
+    const html = await doc("executive-v4", "meeting");
+    expect(textOf(section(html, "meeting-summary"))).toContain("Investment scope Not valued");
+    const page = textOf(section(html, "meeting-portfolio"));
+    expect(page).toContain("No holding in the investment scope has a value yet, so no allocation can be shown. Not valued: Fictional European Equity Fund (no EUR to USD exchange rate).");
+    expect(page).not.toMatch(/doesn't change|\(\$0\)|shares of the valued holdings/);
+  });
+
+  it("Empty denominator: How calculated says no weight can be calculated instead of a $0 value", async () => {
+    nothingValued();
+    const s = store(m);
+    const { compareScenarios } = await import("@/engines/scenarioComparison");
+    const { explainScopeGroup } = await import("@/engines/calculationExplain");
+    const c = compareScenarios({ holdings: m.normalizeHoldings(s.holdings, s.fxRates, "USD"), accounts: s.accounts, recommendations: s.recommendations, drafts: [s.workingDraft, ...s.alternatives], fx: { reportingCurrency: "USD", rates: s.fxRates, now: new Date(NOW) }, fxRates: s.fxRates, client: s.client, snapshots: s.snapshots });
+    const g = explainScopeGroup(c, c.groups[0].key);
+    const of = (k: string) => g.explanations.find((e) => e.key === k)!;
+    expect(of("value").rows.find((x) => x.label === "Investment scope value")!.cells).toEqual(["No valued holdings", "No valued holdings"]);
+    expect(of("allocation").notes).toContain("No holding in the investment scope has a value, so no weight can be calculated.");
+    expect(of("allocation").notes.join(" ")).not.toContain("These are shares of the valued holdings only");
+  });
+});

@@ -82,8 +82,11 @@ describe("the client meeting proposal (meeting-v1)", () => {
     standaloneTrim(m, { approvedByAdvisor: true, status: "approved", includeInPdf: true, rationale: "Fictional: reduce equity risk before retirement." });
     const html = await draftDocument(m, "executive-v4", NOW, "draft", "meeting");
     const changes = section(html, "meeting-changes");
-    expect(changes).toContain("Fictional Equity Fund in Fictional Taxable Account: from $350,000 to $50,000.");
-    expect(changes).toContain("Cash in Fictional Taxable Account: from $25,000 to $325,000.");
+    // Each holding's before and after sits on the portfolio page, with the allocation it adds up to.
+    const portfolio = section(html, "meeting-portfolio");
+    expect(portfolio).toContain("Fictional Equity Fund in Fictional Taxable Account: from $350,000 to $50,000.");
+    expect(portfolio).toContain("Cash in Fictional Taxable Account: from $25,000 to $325,000.");
+    expect(changes).not.toContain("from $350,000 to $50,000");
     expect(changes).toContain("Fictional: reduce equity risk before retirement.");
     expect(changes).toContain("No trade has been placed");
     const trade = section(html, "meeting-considerations");
