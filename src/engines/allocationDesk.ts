@@ -199,6 +199,15 @@ const nativeOf = (h: MaybeValued): DeskPosition["proposedNative"] =>
 const isLiabilityLine = (h: Holding) => !!h.isLiability || h.assetClass === "liability";
 const pct = (part: number, total: number) => (total > 0 ? (part / total) * 100 : null);
 
+/**
+ * PR214_CORRECTIONS.md §2: each class's change in percentage points, proposed weight − current weight, from the desk's
+ * unrounded weights. Rounded only when shown, so it can differ by 0.1 from the difference of two rounded weights. Null
+ * when either weight is unknown (an empty valued total).
+ */
+export function allocationChangePts(row: Pick<DeskRow, "currentPct" | "proposedPct">): number | null {
+  return row.currentPct == null || row.proposedPct == null ? null : row.proposedPct - row.currentPct;
+}
+
 export function evaluateDesk(input: {
   /** Current holdings, normalized against the current rates. */
   holdings: NormalizedHolding[];

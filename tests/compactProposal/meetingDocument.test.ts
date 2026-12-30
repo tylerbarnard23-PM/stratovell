@@ -43,8 +43,9 @@ describe("the client meeting proposal (meeting-v1)", () => {
     standaloneTrim(m, { approvedByAdvisor: true, status: "approved" });
     const first = section(await draftDocument(m, "executive-v4", NOW, "draft", "meeting"), "meeting-summary");
     expect(first).toContain("Investment scope $500,000");
-    expect(first).toContain("Holdings that change 2 of 3");
-    expect(first).toContain("We recommend changing 2 of your 3 holdings in the investment scope; the other stays as it is.");
+    // PR214_CORRECTIONS.md §2: the equity fund and the cash change, the bond fund stays: 2 of the 3 lines, cash included.
+    expect(first).toContain("Holdings that change (cash included) 2 of 3");
+    expect(first).toContain("We recommend changing 2 of the 3 holdings in your investment scope (cash included); the other stays as it is.");
     expect(first).toContain("Planned withdrawal None recorded");
   });
 
@@ -102,12 +103,21 @@ describe("the client meeting proposal (meeting-v1)", () => {
     expect(last).toContain(s.advisor.name);
     expect(last).toContain(s.advisor.email);
     for (const d of s.disclosures.filter((x) => s.proposal.disclosureIds.includes(x.id) || x.required)) expect(textOf(last)).toContain(textOf(d.title));
-    // Every disclosure is printed whole on the last page: the same blocks, word for word, as the full client proposal.
+    // Every disclosure is printed whole on the last page: the same blocks as the full client proposal, word for word,
+    // except the two library sentences that describe what the full proposal lists (PR214_CORRECTIONS.md finding 7).
     const blocks = (h: string) => [...h.matchAll(/<div class="pdf-disclosure">[\s\S]*?<\/div><\/div>/g)].map((x) => textOf(x[0]));
     const full = await draftDocument(m, "executive-v4", NOW, "draft");
     const meetingBlocks = blocks(html.slice(html.indexOf('data-testid="meeting-disclosures"')));
     expect(meetingBlocks.length).toBeGreaterThan(5);
-    expect(meetingBlocks).toEqual(blocks(full));
+    const asInMeeting = (b: string) =>
+      b
+        .replace("Each value's source and recorded date are listed in this proposal.", "Each value's source and recorded date are listed in the full client proposal and the advisor record.")
+        .replace(
+          "A value carried over from an earlier market-data record is shown with the provider and date recorded at the time, and any mock or placeholder values are labeled as such.",
+          "The full client proposal shows the provider and date recorded for a value carried over from an earlier market-data record, and labels any mock or placeholder value."
+        );
+    expect(blocks(full).some((b) => b.includes("are listed in this proposal."))).toBe(true);
+    expect(meetingBlocks).toEqual(blocks(full).map(asInMeeting));
   });
 
   it("agrees with the comprehensive proposal's allocation figures for the same inputs", async () => {

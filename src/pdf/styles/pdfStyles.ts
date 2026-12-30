@@ -249,8 +249,9 @@ export const MEETING_CSS = [
   // Implementation steps are short lines; set them closer together than prose paragraphs.
   ".pdf-meeting-steps p.pdf-text{margin:0 0 5pt}",
   ".pdf-meeting-contact{margin:0 0 4pt}",
-  // Every disclosure is kept in full; set as two-column fine print so a typical proposal ends on its fifth page.
-  ".pdf-meeting-disclosures{columns:2;column-gap:16pt}",
-  ".pdf-meeting-disclosures .pdf-disclosure{break-inside:avoid;page-break-inside:avoid;font-size:8pt;line-height:1.4;margin:0 0 6pt}",
-  ".pdf-meeting-disclosures .pdf-disclosure h4{font-size:8.5pt;margin:0 0 2pt}",
+  // Every disclosure is kept in full, in one column at 9 pt so it reads at printed size (PR214_CORRECTIONS.md §5); the
+  // proposal takes a sixth page when it needs one rather than setting them smaller.
+  ".pdf-meeting-disclosures .pdf-disclosure{break-inside:avoid;page-break-inside:avoid;font-size:9pt;line-height:1.45;margin:0 0 7pt}",
+  ".pdf-meeting-disclosures .pdf-disclosure h4{font-size:9.5pt;margin:0 0 2pt}",
+  ".pdf-meeting-trades{margin:4pt 0 8pt}",
 ].join("\n");

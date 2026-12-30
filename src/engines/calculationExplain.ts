@@ -58,6 +58,30 @@ function unvaluedNames(figures: ScenarioFigures[]): string[] {
   return unique(figures.flatMap((f) => f.unvalued.map((u) => u.name)));
 }
 
+/** Each unvalued holding with why: its own amount and the exchange rate it lacks, when that is the reason. */
+function unvaluedDetails(figures: ScenarioFigures[]): string[] {
+  const seen = new Map<string, string>();
+  for (const f of figures)
+    for (const u of f.unvalued)
+      if (!seen.has(u.id)) seen.set(u.id, u.missingRate ? `${u.name} (${u.missingRate.currency} ${u.missingRate.amount.toLocaleString("en-US", { maximumFractionDigits: 2 })}; no ${u.missingRate.currency} to ${u.missingRate.reportingCurrency} exchange rate)` : u.name);
+  return [...seen.values()];
+}
+
+/**
+ * PR214_CORRECTIONS.md §2 (approval basis): what a scenario's proposed figures rest on. Its applied actions are its
+ * members less any excluded; when every one is approved the figures are the approved proposal, otherwise a simulation.
+ */
+type Basis = "none" | "approved" | "simulated";
+const basisOf = (s: ScenarioColumn): Basis => (s.approval.approved + s.approval.pending === 0 ? "none" : s.approval.pending === 0 ? "approved" : "simulated");
+function basisCell(s: ScenarioColumn): string {
+  const applied = s.approval.approved + s.approval.pending;
+  const b = basisOf(s);
+  if (b === "none") return "Recorded holdings (no actions)";
+  if (b === "approved") return `From approved actions (${applied === 1 ? "its one action" : `all ${applied} actions`})`;
+  return `Simulation: ${s.approval.approved} of ${applied} action${applied === 1 ? "" : "s"} approved`;
+}
+const proposedTag = (s: ScenarioColumn) => ({ none: "recorded", approved: "after approved actions", simulated: "simulated" })[basisOf(s)];
+
 /** The explanations for one scope group: its current portfolio, then each scenario whose accounts are exactly that scope. */
 export function explainScopeGroup(c: ScenarioComparison, scopeKey: string): ScopeExplanation {
   const g = c.groups.find((x) => x.key === scopeKey);
@@ -87,13 +111,18 @@ function valueExplanation(g: ScopeGroup, scenarios: ScenarioColumn[], figures: S
     if (s.inputs.extraRates.length > 0) notes.push(`${s.name}'s actions also use ${list(s.inputs.extraRates.map((r) => rateSentence(r).replace(/\.$/, "")))}.`);
     if (s.inputs.changedSinceRecorded) notes.push(`${s.name} is shown with today's accepted values and rates, which differ from those recorded at its last edit.`);
   }
-  if (unvalued.length > 0) notes.push(`Not valued, so left out of every figure: ${list(unvalued)}.`);
-  notes.push("Proposed values apply each scenario's actions to the recorded holdings; nothing here is approved or executed.");
+  if (unvalued.length > 0) notes.push(`Not valued, so left out of every figure: ${list(unvaluedDetails(figures))}.`);
+  notes.push(
+    "Proposed values apply each scenario's actions to the recorded holdings. Basis says whether they are the approved proposal (every action approved) or a simulation (some not yet approved). Nothing here is executed."
+  );
   return {
     key: "value",
     title: "Investment scope value",
     formula: `The sum of the market value of every holding in the investment scope, each converted to ${cur} at its own dated rate.`,
-    rows: [{ label: "Investment scope value", cells: figures.map((f) => money(f.total, cur)) }],
+    rows: [
+      { label: "Investment scope value", cells: figures.map((f) => `${money(f.total, cur)}${f.valuedOnly ? " (valued holdings only)" : ""}`) },
+      { label: "Basis", cells: ["Recorded holdings", ...scenarios.map(basisCell)] },
+    ],
     notes,
   };
 }
@@ -162,8 +191,8 @@ function driftExplanation(scenarios: ScenarioColumn[], unvalued: string[]): Calc
 
 function transactionsExplanation(g: ScopeGroup, scenarios: ScenarioColumn[], cur: CurrencyCode): CalculationExplanation {
   const rows: ExplanationRow[] = [
-    { label: "Bought", cells: [null, ...scenarios.map((s) => money(s.transactions.purchases, cur))] },
-    { label: "Sold", cells: [null, ...scenarios.map((s) => money(s.transactions.sales, cur))] },
+    { label: "Bought", cells: [null, ...scenarios.map((s) => `${money(s.transactions.purchases, cur)}${s.transactions.turnoverUnknown.length ? " (incomplete)" : ""}`)] },
+    { label: "Sold", cells: [null, ...scenarios.map((s) => `${money(s.transactions.sales, cur)}${s.transactions.turnoverUnknown.length ? " (incomplete)" : ""}`)] },
     { label: "Change in cash", cells: [null, ...scenarios.map((s) => `${money(g.current.cash.total, cur)} → ${money(s.after.cash.total, cur)} = ${signedMoney(s.transactions.netCash, cur)}`)] },
   ];
   const notes = ["Cash lines are not counted as purchases or sales. A same-exposure swap counts its size on both sides."];
@@ -174,7 +203,7 @@ function transactionsExplanation(g: ScopeGroup, scenarios: ScenarioColumn[], cur
     if (t.leftOut.length > 0) notes.push(`${s.name}: left out by a funding rule: ${list(t.leftOut.map((l) => l.reason))}.`);
     if (t.shortfalls.length > 0) notes.push(`${s.name}: cash would fall short in ${list(t.shortfalls.map((x) => `${x.accountName} by ${money(x.shortfall, cur)}`))}.`);
   }
-  notes.push("These are the scenario's actions before approval; costs, taxes and trading prices are not included.");
+  notes.push("Each scenario's applied actions, as its Basis says; costs, taxes and trading prices are not included, and nothing here is executed.");
   return {
     key: "transactions",
     title: "Purchases, sales and cash",
@@ -198,12 +227,12 @@ function liquidityExplanation(c: ScenarioComparison, g: ScopeGroup, scenarios: S
     const name = [...g.current.reserves, ...scenarios.flatMap((s) => s.after.reserves)].find((r) => r.accountId === id)!.accountName;
     return { label: `${name} reserve`, cells: [reserveCell(g.current.reserves.find((r) => r.accountId === id)), ...scenarios.map((s) => reserveCell(s.after.reserves.find((r) => r.accountId === id)))] };
   });
-  rows.push({ label: "Cash in scope", cells: [money(g.current.cash.total, cur), ...scenarios.map((s) => money(s.after.cash.total, cur))] });
+  rows.push({ label: "Cash in scope", cells: [`${money(g.current.cash.total, cur)} (recorded)`, ...scenarios.map((s) => `${money(s.after.cash.total, cur)} (${proposedTag(s)})`)] });
   if (c.shared.withdrawal) rows.push({ label: "Planned withdrawal", cells: [c.shared.withdrawal, ...scenarios.map(() => c.shared.withdrawal)] });
   if (scenarios.some((s) => s.liquidity.message)) rows.push({ label: "Funding", cells: [null, ...scenarios.map((s) => s.liquidity.message)] });
   const notes = [
     "A reserve is checked against the eligible cash of the account's designated cash line, in the reserve's own currency; it is never converted.",
-    "Proposed cash counts the scenario's actions whether or not they are approved; a reserve is funded in the proposal only once those actions are approved.",
+    "Recorded cash is the cash held today. A scenario's cash is after its applied actions: after approved actions when every one is approved, simulated when some are not. A reserve counts as funded in the proposal only by recorded cash or approved actions.",
   ];
   for (const s of scenarios) for (const r of s.outsideScope.reserves) notes.push(`${s.name}: outside this scope, ${r.accountName}'s reserve is ${r.unverified ? "unverifiable" : "short"}; approval still checks it.`);
   if (!c.shared.withdrawal) notes.push("No planned withdrawal is recorded.");

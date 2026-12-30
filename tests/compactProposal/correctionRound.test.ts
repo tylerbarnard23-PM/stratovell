@@ -105,7 +105,8 @@ describe("a partially valued scope withholds target comparisons (Codex finding 2
     expect(page).toContain("Percentages are shares of the valued holdings only ($1,000,000), from the current draft.");
     expect(page).toContain("Not valued: Fictional European Equity Fund (no EUR to USD exchange rate).");
     expect(page).toContain("Target comparisons are withheld until every holding in the investment scope is valued.");
-    expect(page).not.toContain("Target");
+    // No target mark, legend or value: the only "Target" left is the sentence saying comparisons are withheld.
+    expect(page.replace("Target comparisons are withheld", "")).not.toContain("Target");
     expect(page).not.toMatch(/differs from the target mix/);
   });
 

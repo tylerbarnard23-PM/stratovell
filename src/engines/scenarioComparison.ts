@@ -1,16 +1,16 @@
 import type { Account, AssetClass, ClientProfile, CurrencyCode, DraftInputRate, FxRate, Recommendation, WorkingDraft } from "@/domain/types";
 import type { SecurityClassification } from "@/domain/classification";
 import { deskActions, evaluateDesk, inputBasisOf, inputsChanged, scopeAccountIds, type DeskResult } from "./allocationDesk";
-import { SWAPS } from "./actionTaxFacts";
 import { approvalUncertainties, saleTaxFacts, type ApprovalUncertainty } from "./approvalUncertainties";
 import { costIncomeCoverage, type CoverageFigure } from "./costIncome";
 import { concentrationSummary, type ExposureShare, type HoldingShare } from "./exposureEngine";
 import { compareKeepAndMove, reserveUnverifiedReason, type KeepOrMoveSide, type ModelKind } from "./keepOrMove";
 import { liquidityMessage, liquidityPlan, type LiquidityPlan } from "./liquidityPlan";
 import type { NormalizedHolding } from "./normalizationEngine";
-import { applyRecommendationsToProposed, applyWithActionRecord, type CashShortfall, type FxContext } from "./proposalEngine";
+import { applyRecommendationsToProposed, type CashShortfall, type FxContext } from "./proposalEngine";
+import { grossTrades } from "./grossTrades";
+import { unvaluedDetail } from "./normalizationEngine";
 import { sleeveRefs } from "./strategyProposals";
-import { amountsInReporting } from "./recommendationAmounts";
 import { valueProvenance } from "./valuationProvenance";
 
 // docs/roadmap/SCENARIO_COMPARISON.md: named scenarios (the workspace's alternatives) side by side with the current
@@ -31,7 +31,8 @@ export interface ScenarioFigures {
   reserves: ScenarioReserve[];
   /** The largest single holding and combined exposure; `withheld` while a scope holding has no value (no share is stated). */
   concentration: { holding: HoldingShare | null; exposure: ExposureShare | null; withheld: boolean };
-  unvalued: { id: string; name: string }[];
+  /** `missingRate`: the holding's own amount and the exchange rate it lacks (PR214_CORRECTIONS.md §5), when that is why. */
+  unvalued: { id: string; name: string; missingRate?: { currency: CurrencyCode; amount: number; reportingCurrency: CurrencyCode } }[];
   /** Supplied expense ratios and yields only, with their coverage (costIncome); never extrapolated. */
   fees: { expense: CoverageFigure; income: CoverageFigure };
 }
@@ -153,23 +154,6 @@ function datesOf(hs: NormalizedHolding[]) {
   return dates.length ? { earliest: dates[0], latest: dates[dates.length - 1] } : null;
 }
 
-/**
- * The size of a same-exposure swap the evaluator applied, in the reporting currency: its entered amount (converted by
- * the evaluator's own rule) or percentage of the holding's value at that point. Null when none can be stated: no
- * amount, an explicit target, or more than the holding held.
- */
-function swapSize(rec: Recommendation, before: number, fx: FxContext): number | null {
-  if (rec.proposedValue != null || rec.actionAmount == null || !(before > 0)) return null;
-  let size: number;
-  if (rec.actionAmountUnit === "percent") size = before * (Math.abs(rec.actionAmount) / 100);
-  else {
-    const a = amountsInReporting(rec, fx);
-    if (!a.ok || a.amounts.actionAmount == null) return null;
-    size = Math.abs(a.amounts.actionAmount);
-  }
-  return size > before + 0.005 ? null : size;
-}
-
 function figuresOf(input: {
   desk: DeskResult;
   side: "current" | "proposed";
@@ -203,7 +187,10 @@ function figuresOf(input: {
       exposure: withheld ? null : side === "current" ? conc.exposure.before : conc.exposure.after,
       withheld,
     },
-    unvalued: desk.unvalued.map((u) => ({ id: u.id, name: u.name })),
+    unvalued: desk.unvalued.map((u) => {
+      const missingRate = unvaluedDetail(input.holdings.find((h) => h.id === u.id) ?? {});
+      return missingRate ? { id: u.id, name: u.name, missingRate } : { id: u.id, name: u.name };
+    }),
     fees: (() => {
       const c = costIncomeCoverage(input.scopeHoldings[side], input.sleeveIds);
       return { expense: c.expense, income: c.income };
@@ -281,37 +268,9 @@ export function compareScenarios(input: {
       scopeIds: ids,
     });
 
-    // Bought and sold: each applied action's own movement, from the evaluator's action record, so a reduction and an
-    // increase of one holding both count rather than netting to nothing. Blocked or left-out units, cash lines,
-    // liabilities and holdings outside the scenario's accounts are not trades here.
+    // Bought and sold and the change in cash: the one engine function every surface uses (grossTrades).
     const blocked = new Set(desk.blocked.flatMap((b) => b.recommendationIds));
-    const run = applyWithActionRecord(holdings, actions, accounts, fx);
-    const lineById = new Map([...holdings, ...(run.holdings as NormalizedHolding[])].map((x) => [x.id, x] as const));
-    const actionById = new Map(actions.map((r) => [r.id, r] as const));
-    let purchases = 0;
-    let sales = 0;
-    const turnoverUnknown: string[] = [];
-    for (const a of run.applied) {
-      const line = lineById.get(a.holdingId);
-      if (!line || blocked.has(a.recommendationId) || line.assetClass === "cash" || !inScope(ids)(line)) continue;
-      // Review of e9fa8e9 (Codex): a same-exposure swap leaves the value where it is, but sells the lot and buys its
-      // replacement (actionTaxFacts.SWAPS). Its entered size counts on both sides; without one the totals are incomplete.
-      const r = actionById.get(a.recommendationId);
-      if (r && SWAPS.has(r.type)) {
-        const size = swapSize(r, a.before, fx);
-        if (size == null) {
-          if (!turnoverUnknown.includes(line.assetName)) turnoverUnknown.push(line.assetName);
-        } else {
-          purchases += size;
-          sales += size;
-        }
-        continue;
-      }
-      const move = a.after - a.before;
-      if (move > 0) purchases += move;
-      else sales -= move;
-    }
-    const netCash = desk.cash.reduce((a, c) => a + c.proposed - c.current, 0);
+    const { purchases, sales, turnoverUnknown, netCash } = grossTrades({ holdings, accounts, desk, fx });
 
     // Tax and the other uncertainties, from the records as they'd be if exactly this scenario's actions were approved.
     // An in-memory projection only: nothing is written.

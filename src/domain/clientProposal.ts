@@ -27,6 +27,14 @@ export const meetingLayoutOf = (layout: ClientProposal | undefined): MeetingLayo
 /** The concentration wording a marker prints (engines/exposureEngine concentrationSentences). */
 export const concentrationGrammarOf = (layout: ClientProposal | undefined): "v1" | "v2" => (layout === "executive-v4" ? "v2" : "v1");
 
+/**
+ * PR214_CORRECTIONS.md §5: executive-v4's figures are of the investment scope only (holding counts, a partially valued
+ * scope's labels and withheld target comparisons, changes in points from unrounded weights) and its disclosures describe
+ * the document printed. executive-v4 has never been released, so these corrections are part of it; earlier markers
+ * reprint as approved.
+ */
+export const scopedFiguresOf = (layout: ClientProposal | undefined): boolean => layout === "executive-v4";
+
 /** Which client document to render: the comprehensive proposal or the meeting proposal. */
 export type ClientLayout = "full" | "meeting";
 

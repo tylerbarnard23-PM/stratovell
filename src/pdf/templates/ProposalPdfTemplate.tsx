@@ -26,7 +26,7 @@ import type { HoldingCurrencyLabels } from "@/domain/holdingCurrencyLabels";
 import type { RecordLayout } from "@/domain/recordLayout";
 import type { ClientSections } from "@/domain/clientSections";
 import type { ClientWording } from "@/domain/clientWording";
-import { hasAcceptanceCorrections, hasExecutiveSections, type ClientLayout, type ClientProposal, type RequiredDiscoveryCount, concentrationGrammarOf, meetingLayoutOf } from "@/domain/clientProposal";
+import { hasAcceptanceCorrections, hasExecutiveSections, type ClientLayout, type ClientProposal, type RequiredDiscoveryCount, concentrationGrammarOf, meetingLayoutOf, scopedFiguresOf } from "@/domain/clientProposal";
 import { costBasisText, dataCompleteness, requiredDiscoveryText, valuedText } from "@/engines/dataCompleteness";
 import { typeLabel } from "@/domain/recommendationTypes";
 import { HELD_STRATEGY_HEADING, claudeWords, clientProse, clientTitle, heldAcross, heldOutcomes, joinedTitles, plannedWithdrawal, withdrawalApart } from "@/engines/clientWording";
@@ -35,7 +35,7 @@ import { recordReasoning } from "@/copilot/recordReasoning";
 import { EXPOSURE_BASIS_LABEL, concentrationSentences, concentrationSummary, evaluateExposure, type ExposureBucket, type ExposureDimension } from "@/engines/exposureEngine";
 import { holdingAmountLabels } from "@/engines/holdingCurrencyLabels";
 import { accountTypeAndTax, costBasisStatus, taxTreatmentStatus, TAX_TREATMENT_LABEL } from "@/engines/taxFacts";
-import { fromTo, proposalStory } from "@/engines/proposalStory";
+import { fromTo, proposalStory, scopeLineCounts } from "@/engines/proposalStory";
 import { EVERY_TOPIC, EXEC_TOPIC_LINE, clientTopicFindings, clientTopics, exposureFolds, joinsPrevious } from "@/engines/pdfDocuments";
 import { originLabel } from "@/engines/recommendationOrigin";
 import { describeImportIssue, importIssues } from "@/engines/importCompleteness";
@@ -44,12 +44,13 @@ import { formatCalendarDate, formatCurrency, formatCurrencyCode, formatDateTime,
 import { applyRecommendationsToProposed, applyWithActionRecord, cashShortfallsOf, reserveStatus, sectionLabel, withImplicitSizeStated, type EvaluatorOptions } from "@/engines/proposalEngine";
 import { accountBasis, exposureView, feeCoverage, findRevision, label as strategyLabel, minimumStatus, sleevePlan, sleeveRefs } from "@/engines/strategyProposals";
 import { costIncomeCoverage, describeCoverage } from "@/engines/costIncome";
-import { evaluateDesk } from "@/engines/allocationDesk";
+import { allocationChangePts, evaluateDesk } from "@/engines/allocationDesk";
+import { grossTrades } from "@/engines/grossTrades";
 import { bucketBasisText, exposureCoverageText, exposureDimensionNote, exposureDimensionTitle, exposureDimensionsShown, exposureOmittedText, exposurePct, exposurePts, snapshotDesk } from "@/engines/versionExposure";
 import { strategyResultRows } from "@/engines/allocationProposal";
 import { describeAnswer, questionLabel } from "@/engines/clientDiscovery";
 import { basisBreakdown, describeBasisCounts, describeDateRange, describeValueDates, provenanceCounts, valueDateSummary, valueProvenance } from "@/engines/valuationProvenance";
-import { currentDisclosure, firmNeutral } from "@/domain/disclosureLibrary";
+import { currentDisclosure, documentDisclosure, firmNeutral } from "@/domain/disclosureLibrary";
 import { clientLiquidity } from "@/engines/clientLiquidity";
 import { describeAmounts } from "@/engines/recommendationAmounts";
 import { previewRecommendation } from "@/engines/recommendationPreview";
@@ -58,7 +59,7 @@ import { isKeepCurrent, isNoChangeProposal, keepCurrentProblems } from "@/engine
 import { describeClientFunding, describeFunding, signedMoney, signedPct, summarizePreview } from "@/components/recommendations/recEffect";
 import { resolveFxRate } from "@/engines/currencyEngine";
 import { STALE_FX_DAYS, describeFxSources, fxFreshness, utcDate, utcMinute, type FxFreshness } from "@/engines/fxPolicy";
-import { normalizeHoldings, type NormalizedHolding } from "@/engines/normalizationEngine";
+import { normalizeHoldings, unvaluedDetail, type NormalizedHolding } from "@/engines/normalizationEngine";
 import { coverageLabel, describeUnvalued, formatTotal, reportingValue, valuationSummary, valuationTotal } from "@/engines/valuationTotals";
 import { dataQualityScore } from "@/engines/dataQualityEngine";
 import { PDF_SAMPLE_NOTICE } from "@/domain/legal";
@@ -520,6 +521,8 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   const exec2 = !isRecord && hasExecutiveSections(props.clientProposal);
   // ACCEPTANCE_CORRECTIONS.md findings 2, 3 and 5: a version approved with executive-v3, and every draft.
   const corrected = hasAcceptanceCorrections(props.clientProposal);
+  // PR214_CORRECTIONS.md §5: executive-v4 counts and compares over the investment scope only and describes its own document.
+  const scopedFigures = scopedFiguresOf(props.clientProposal);
   // COMPACT_CLIENT_PROPOSAL.md §2: the meeting proposal's layout version, when this client document is one.
   const meetingLayout = !isRecord && storyLayout && props.layout === "meeting" ? meetingLayoutOf(props.clientProposal) : null;
   const required = executive ? props.requiredDiscovery : undefined;
@@ -844,7 +847,16 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   const story = proposalStory({ client, brief, holdings, proposedHoldings, accounts, approved: proposedRecs, noChange, modeled });
   const h3 = { fontFamily: "Georgia, serif", fontSize: "13pt", margin: "18pt 0 6pt" } as const;
   // A version's disclosures are frozen with their text; the live preview shows the library's current text.
-  const clientDisclosures = () => (snap ? disclosures : disclosures.map(currentDisclosure)).map((d) => (exec2 ? firmNeutral(d) : d));
+  // PR214_CORRECTIONS.md finding 7 (executive-v4): the library sentences that describe the full proposal, and the claim that
+  // every rate is a public reference rate, are said accurately for this document. A firm's own wording is printed as written.
+  const fxNonProvider =
+    scopedFigures && fxSources && fxStatus.inUse.some((l) => l.source === "Manual" || l.source === "Mock")
+      ? { sources: fxSources, noneFromProvider: fxStatus.inUse.every((l) => l.source === "Manual" || l.source === "Mock") }
+      : null;
+  const clientDisclosures = () =>
+    (snap ? disclosures : disclosures.map(currentDisclosure))
+      .map((d) => (exec2 ? firmNeutral(d) : d))
+      .map((d) => (scopedFigures ? documentDisclosure(d, { meeting: !!meetingLayout, fx: fxNonProvider }) : d));
   const disclosureBlocks = () =>
     clientDisclosures().map((d) => (
       <div className="pdf-disclosure" key={d.id}>
@@ -996,6 +1008,10 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
           view: "approved",
           evaluator: props.evaluator,
         });
+    // PR214_CORRECTIONS.md §2 (executive-v4): a scope with an unvalued holding states shares of the valued holdings only and
+    // withholds every comparison with the whole scope's targets; the holding counts are of the scope's own lines.
+    const partial = scopedFigures && !!execDesk && execDesk.unvalued.length > 0;
+    const lineCounts = scopedFigures && execDesk ? scopeLineCounts(holdings, proposedHoldings, execDesk.scope.accountIds) : null;
     // Codex on c11c514: a draft's executive allocation rows come from that evaluation, so the table, the direction and the
     // comparison with the target describe the investment scope; a version keeps its frozen rows (beforeAfterRows).
     const execRows = () => {
@@ -1025,9 +1041,11 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
     // C4 review: the Target column is the advisor's recorded target, never the strategy's own weights (the recommended mix).
     const recordedTargets = exec2 ? Object.entries(props.allocationTargets ?? {}).filter((e): e is [string, number] => typeof e[1] === "number") : [];
     const targetOf = recordedTargets.length ? new Map(recordedTargets.map(([c, v]) => [ASSET_CLASS_LABELS[c as AssetClass] ?? c, v] as const)) : null;
+    // Shown only over a fully valued scope (Codex on 6c0b1a8).
+    const targetShown = partial ? null : targetOf;
     const offTarget =
-      !!targetOf &&
-      [...new Set([...execRows().map((r) => r.label), ...targetOf.keys()])].some((l) => Math.abs((execRows().find((r) => r.label === l)?.proposed ?? 0) - (targetOf.get(l) ?? 0)) >= 0.05);
+      !!targetShown &&
+      [...new Set([...execRows().map((r) => r.label), ...targetShown.keys()])].some((l) => Math.abs((execRows().find((r) => r.label === l)?.proposed ?? 0) - (targetShown.get(l) ?? 0)) >= 0.05);
     const execFindings = exec2 && (topics.crossBorder || topics.manualValues) ? clientTopicFindings({ client, accounts, holdings, proposedHoldings, approved: proposedRecs, classifications: props.classifications ?? [] }) : null;
     const crossBorderEvidence = topics.crossBorder ? execFindings?.crossBorder.evidence ?? null : null;
     // Codex on 402e70b: a value of unknown source is said as unconfirmed, never as a manual valuation.
@@ -1077,7 +1095,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
       const move = eq ? eq.proposed - eq.now : 0;
       execRisks.push(
         eq && Math.abs(move) >= 0.95
-          ? `All investments can lose value. Equity moves from ${eq.now.toFixed(1)}% to ${eq.proposed.toFixed(1)}% of the investment scope: ${move < 0 ? "a lower equity share generally means smaller swings in value and lower expected long-term growth" : "a higher equity share generally means larger swings in value in exchange for higher expected long-term growth"}; neither is guaranteed.`
+          ? `All investments can lose value. Equity moves from ${eq.now.toFixed(1)}% to ${eq.proposed.toFixed(1)}% of the ${partial ? "valued holdings in the " : ""}investment scope: ${move < 0 ? "a lower equity share generally means smaller swings in value and lower expected long-term growth" : "a higher equity share generally means larger swings in value in exchange for higher expected long-term growth"}; neither is guaranteed.`
           : "All investments can lose value, and no return is guaranteed."
       );
       const now = holdings.filter(inExecScope).map((h) => ({ id: h.id, name: h.assetName, v: reportingValue(h) ?? 0 }));
@@ -1232,15 +1250,15 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
               <table className="pdf-table">
                 <thead>
                   {exec2 ? (
-                    <tr><th>Asset class</th><th className="right">Now</th><th className="right">Recommended</th>{targetOf && <th className="right">Target</th>}</tr>
+                    <tr><th>Asset class</th><th className="right">Now</th><th className="right">Recommended</th>{targetShown && <th className="right">Target</th>}</tr>
                   ) : (
                     <tr><th>Asset class</th><th className="right">Now</th><th className="right">Proposed</th></tr>
                   )}
                 </thead>
                 <tbody>
                   {/* Codex on 881aa49: a target asset class with nothing held now or recommended still gets its row. */}
-                  {[...execRows(), ...(exec2 && targetOf ? [...targetOf.keys()].filter((l) => !execRows().some((r) => r.label === l)).map((label) => ({ label, now: 0, proposed: 0 })) : [])].map((r) => (
-                    <tr key={r.label}><td>{r.label}</td><td className="right">{r.now.toFixed(1)}%</td><td className="right">{r.proposed.toFixed(1)}%</td>{exec2 && targetOf && <td className="right">{targetOf.has(r.label) ? `${targetOf.get(r.label)!.toFixed(1)}%` : "—"}</td>}</tr>
+                  {[...execRows(), ...(exec2 && targetShown ? [...targetShown.keys()].filter((l) => !execRows().some((r) => r.label === l)).map((label) => ({ label, now: 0, proposed: 0 })) : [])].map((r) => (
+                    <tr key={r.label}><td>{r.label}</td><td className="right">{r.now.toFixed(1)}%</td><td className="right">{r.proposed.toFixed(1)}%</td>{exec2 && targetShown && <td className="right">{targetShown.has(r.label) ? `${targetShown.get(r.label)!.toFixed(1)}%` : "—"}</td>}</tr>
                   ))}
                 </tbody>
               </table>
@@ -1288,7 +1306,11 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
                 ))}
               </ul>
               <p className="pdf-text" data-testid="story-unchanged">
-                {meetingLayout && story.unchanged.lines === 0
+                {lineCounts
+                  ? lineCounts.unchanged === 0
+                    ? "Every holding in the investment scope changes."
+                    : unchangedText(lineCounts.unchanged, lineCounts.unchangedCash)
+                  : meetingLayout && story.unchanged.lines === 0
                   ? // meeting-v1: when every holding changes, say so rather than "No other holding stays as it is."
                     `Every holding${desk ? " in the investment scope" : ""} changes.`
                   : corrected
@@ -1305,16 +1327,34 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
       </>
     );
     if (meetingLayout) {
-      // ---- COMPACT_CLIENT_PROPOSAL.md §2 (meeting-v1): the client meeting proposal, five content pages built from the
-      // values above (the shared desk, the story, the liquidity and risk lines). Nothing is recalculated here: the only
-      // arithmetic is the difference of two printed percentages, and the counts of the story's own lists. ----
-      const rows = [...execRows(), ...(targetOf ? [...targetOf.keys()].filter((l) => !execRows().some((r) => r.label === l)).map((label) => ({ label, now: 0, proposed: 0 })) : [])];
+      // ---- COMPACT_CLIENT_PROPOSAL.md §2 (meeting-v1): the client meeting proposal, built from the values above (the
+      // shared desk, the story, the liquidity and risk lines) and from engine functions (PR214_CORRECTIONS.md §5): the
+      // change in points per class (allocationChangePts), the scope's holding counts (scopeLineCounts) and the gross
+      // purchases and sales (grossTrades). Nothing is calculated here; values are only formatted. ----
+      const rows = [...execRows(), ...(targetShown ? [...targetShown.keys()].filter((l) => !execRows().some((r) => r.label === l)).map((label) => ({ label, now: 0, proposed: 0 })) : [])];
       const pct1 = (n: number) => `${n.toFixed(1)}%`;
-      const shift = (r: { now: number; proposed: number }) => Number(r.proposed.toFixed(1)) - Number(r.now.toFixed(1));
-      const moved = rows.filter((r) => Math.abs(shift(r)) >= 0.05);
-      const held = rows.filter((r) => Math.abs(shift(r)) < 0.05 && (r.now > 0.0001 || r.proposed > 0.0001));
-      const changedLines = story.changes.filter((c) => c.kind !== "owed").length;
-      const lineTotal = changedLines + story.unchanged.lines;
+      // The change from the desk's unrounded weights; a target-only class (nothing held now or recommended) has none.
+      const changeOf = (label: string) => {
+        const d = execDesk?.rows.find((x) => x.label === label);
+        return d ? allocationChangePts(d) ?? 0 : 0;
+      };
+      const points = (c: number) => (Math.abs(c) < 0.05 ? "less than 0.1 point" : `${c < 0 ? "−" : "+"}${Math.abs(c).toFixed(1)} points`);
+      const moved = rows.filter((r) => Math.abs(changeOf(r.label)) >= 0.05 || pct1(r.now) !== pct1(r.proposed));
+      const held = rows.filter((r) => !moved.includes(r) && (r.now > 0.0001 || r.proposed > 0.0001));
+      const lc = lineCounts ?? scopeLineCounts(holdings, proposedHoldings, accounts.map((a) => a.id));
+      const trades = execDesk && story.outcome === "change" ? grossTrades({ holdings, accounts, desk: execDesk, fx, evaluator: props.evaluator }) : null;
+      const signedWhole = (n: number) => (Math.abs(n) < 0.5 ? wholeMoney(0) : n > 0 ? `+${wholeMoney(n)}` : `−${wholeMoney(Math.abs(n))}`);
+      const unvaluedNames = (execDesk?.unvalued ?? []).map((u) => {
+        const d = unvaluedDetail(holdings.find((h) => h.id === u.id) ?? {});
+        return d ? `${u.name} (no ${d.currency} to ${d.reportingCurrency} exchange rate)` : u.name;
+      });
+      const source = snap ? `approved version ${snap.version}` : "the current draft";
+      const valuedBase =
+        execDesk && Math.abs(execDesk.totals.current - execDesk.totals.proposed) < 0.5
+          ? wholeMoney(execDesk.totals.current)
+          : execDesk
+            ? `${wholeMoney(execDesk.totals.current)} now, ${wholeMoney(execDesk.totals.proposed)} recommended`
+            : "";
       const scopeValue = investibleTotal.value == null ? "Not valued" : `${wholeMoney(investibleTotal.value)}${execDesk && execDesk.unvalued.length ? " (valued holdings only)" : ""}`;
       const withdrawal =
         !liq || liq.kind === "none"
@@ -1340,9 +1380,16 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
       const pct2 = (v: number) => formatPercent(v, 2);
       const basis = desk ? dataCompleteness(holdings.filter(inExecScope)) : completeness;
       const scopeAccounts = desk ? desk.scope.accounts.map((a) => a.name).join(", ") || "no account" : null;
+      // PR214_CORRECTIONS.md §2: N of the M lines held now in the scope (cash included); new holdings counted apart.
+      const added = lc.added === 0 ? "" : lc.added === 1 ? "1 new holding" : `${lc.added} new holdings`;
+      const rest = lc.unchanged === 0 ? "" : lc.unchanged === 1 ? "; the other stays as it is" : "; the others stay as they are";
+      const changeSentence =
+        lc.changed === 0
+          ? `We recommend adding ${added} to your investment scope${lc.heldNow > 0 ? "; your current holdings stay as they are" : ""}.`
+          : `We recommend changing ${lc.changed === lc.heldNow ? (lc.heldNow === 1 ? "the one holding" : `all ${lc.heldNow} of the holdings`) : `${lc.changed} of the ${lc.heldNow} holdings`} in your investment scope (cash included)${added ? ` and adding ${added}` : ""}${rest}.`;
       const recommendation =
         story.outcome === "change"
-          ? `We recommend changing ${changedLines === lineTotal ? (lineTotal === 1 ? "your one holding" : `all ${lineTotal} of your holdings`) : `${changedLines} of your ${lineTotal} holdings`}${desk ? " in the investment scope" : ""}${changedLines === lineTotal ? "" : changedLines === lineTotal - 1 ? "; the other stays as it is" : "; the others stay as they are"}. The pages that follow compare your allocation now and recommended, and set out each change and the reason for it.`
+          ? `${changeSentence} The pages that follow compare your allocation now and recommended, and set out each change and the reason for it.`
           : story.outcome === "keep_current"
             ? "We recommend keeping your current holdings. The reasons are set out in this proposal."
             : story.outcome === "no_modeled_change"
@@ -1371,7 +1418,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
             </p>
             <div className="pdf-meeting-figures" data-testid="meeting-figures">
               {figure(desk ? "Investment scope" : "Investable assets", scopeValue)}
-              {figure("Holdings that change", changedLines === 0 ? "None" : `${changedLines} of ${lineTotal}`)}
+              {figure("Holdings that change (cash included)", lc.changed === 0 && lc.added === 0 ? "None" : `${lc.changed} of ${lc.heldNow}${lc.added ? `, plus ${lc.added} new` : ""}`)}
               {figure("Planned withdrawal", withdrawal)}
             </div>
             {goalBlock}
@@ -1384,7 +1431,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
         <PageWrap key="m_portfolio" title="Your portfolio now and recommended">
           <div data-section="meeting-portfolio">
             {/* The chart prints now, recommended and any target for each class, so no table repeats them. */}
-            <MeetingAllocationChart rows={rows} target={targetOf} />
+            <MeetingAllocationChart rows={rows} target={targetShown} />
             {offTarget && <p className="pdf-text">The recommended mix differs from the target mix.</p>}
             <h3 style={h3}>Material changes</h3>
             {moved.length === 0 ? (
@@ -1392,12 +1439,27 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
             ) : (
               <ul className="pdf-text" style={{ paddingLeft: 18 }} data-testid="meeting-moves">
                 {moved.map((r) => (
-                  <li key={r.label}>{`${r.label}: ${pct1(r.now)} to ${pct1(r.proposed)} (${shift(r) < 0 ? "−" : "+"}${Math.abs(shift(r)).toFixed(1)} points)`}</li>
+                  <li key={r.label}>{`${r.label}: ${pct1(r.now)} to ${pct1(r.proposed)} (${points(changeOf(r.label))})`}</li>
                 ))}
               </ul>
             )}
             {held.length > 0 && <p className="pdf-text">{held.map((r) => `${r.label} stays at ${pct1(r.now)}.`).join(" ")}</p>}
-            <p className="pdf-text pdf-meeting-note">Percentages are of the investment scope, from {snap ? `approved version ${snap.version}` : "the current draft"}.</p>
+            {trades && (
+              <div className="pdf-meeting-figures pdf-meeting-trades" data-testid="meeting-trades">
+                {figure("Bought", `${wholeMoney(trades.purchases)}${trades.turnoverUnknown.length ? " (incomplete)" : ""}`)}
+                {figure("Sold", `${wholeMoney(trades.sales)}${trades.turnoverUnknown.length ? " (incomplete)" : ""}`)}
+                {figure("Change in cash", signedWhole(trades.netCash))}
+              </div>
+            )}
+            <p className="pdf-text pdf-meeting-note" data-testid="meeting-basis">
+              {partial
+                ? `Percentages are shares of the valued holdings only (${valuedBase}), from ${source}. Not valued: ${joinAnd(unvaluedNames)}. Target comparisons are withheld until every holding in the investment scope is valued.`
+                : `Percentages are of the investment scope, from ${source}.`}
+              {moved.length > 0 ? " Each change is worked out from the unrounded percentages and then rounded, so it can differ by 0.1 from the difference of the rounded figures shown." : ""}
+              {trades
+                ? ` Bought and sold are gross: every purchase and sale of an investment in the scope, before netting; cash isn't counted as either.${trades.turnoverUnknown.length ? ` They leave out ${joinAnd(trades.turnoverUnknown)}, swapped with no size that can be stated.` : ""}`
+                : ""}
+            </p>
           </div>
         </PageWrap>,
         <PageWrap key="m_changes" title="Recommended changes and implementation">

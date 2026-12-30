@@ -192,10 +192,11 @@ describe("How calculated: the Marlow household in two currencies (Case A)", () =
     m.useAtlasStore.getState().recordDiscoveryReview();
     const { c, of, row } = explained(m);
     expect(row("liquidity", "Marlow Brokerage reserve")).toEqual(["$50,000 − $40,000 reserve = $10,000 headroom", "$60,000 − $40,000 reserve = $20,000 headroom"]);
-    expect(row("liquidity", "Cash in scope")).toEqual(["$80,000", "$90,000"]);
+    // PR214_CORRECTIONS.md §2: recorded cash, and the scenario's cash after its unapproved actions (a simulation).
+    expect(row("liquidity", "Cash in scope")).toEqual(["$80,000 (recorded)", "$90,000 (simulated)"]);
     expect(row("liquidity", "Planned withdrawal")[1]).toBe(c.shared.withdrawal);
     expect(row("liquidity", "Funding")[1]).toBe(c.scenarios[0].liquidity.message);
-    expect(of("liquidity").notes.join(" ")).toContain("Proposed cash counts the scenario's actions whether or not they are approved");
+    expect(of("liquidity").notes.join(" ")).toContain("A scenario's cash is after its applied actions: after approved actions when every one is approved, simulated when some are not.");
   });
 
   it("agrees with the comparison engine's own figures (no second calculation)", async () => {
@@ -251,8 +252,8 @@ describe("How calculated with a missing rate (Case B)", () => {
     const m = await load();
     marlow(m, { eurRate: false });
     const { of, row } = explained(m);
-    expect(row("value", "Investment scope value")).toEqual(["$1,280,000", "$1,280,000"]);
-    expect(of("value").notes.join(" ")).toContain("Not valued, so left out of every figure: European Equity Fund.");
+    expect(row("value", "Investment scope value")).toEqual(["$1,280,000 (valued holdings only)", "$1,280,000 (valued holdings only)"]);
+    expect(of("value").notes.join(" ")).toContain("Not valued, so left out of every figure: European Equity Fund (EUR 100,000; no EUR to USD exchange rate).");
     expect(row("allocation", "Equity")).toEqual(["$800,000 ÷ $1,280,000 = 62.50%", "$700,000 ÷ $1,280,000 = 54.69%"]);
     expect(row("allocation", "Fixed Income")).toEqual(["$400,000 ÷ $1,280,000 = 31.25%", "$490,000 ÷ $1,280,000 = 38.28%"]);
     expect(row("allocation", "Cash & Equivalents")).toEqual(["$80,000 ÷ $1,280,000 = 6.25%", "$90,000 ÷ $1,280,000 = 7.03%"]);
