@@ -284,6 +284,19 @@ describe("the remaining release cases (PR214_CORRECTIONS.md §7)", () => {
     expect(page).not.toMatch(/points|Bought|Sold|unrounded/);
   });
 
+  it("A same-exposure swap only (Codex, 51dc0a5): the allocation doesn't change, but the 8,000 sold and bought are shown", async () => {
+    // By hand: a tax-loss harvest of 8,000 of the equity fund sells that lot and buys its replacement, so 8,000 is sold
+    // and 8,000 bought; the class values, and cash (25,000), stay where they are, so the change in cash is 0.
+    portfolio(m, "growth");
+    const r = rec({ id: "r_tlh", type: "tax_loss_harvest", title: "Harvest a loss", relatedHoldingId: EQUITY, relatedAccountId: ACC, actionAmount: 8_000, rationale: "Fictional: realise a loss and keep the exposure.", ...approved });
+    m.useAtlasStore.setState({ recommendations: [r], workingDraft: { ...store(m).workingDraft, memberIds: [r.id] } });
+    const html = await doc("executive-v4", "meeting");
+    const page = textOf(section(html, "meeting-portfolio"));
+    expect(page).toContain("The allocation by asset class doesn't change.");
+    expect(page).toContain("Bought $8,000 Sold $8,000 Change in cash $0");
+    expect(page).toContain("Bought and sold are gross");
+  });
+
   it("Partial withdrawal funding: 20,000 of the 50,000 withdrawal is set aside and the other 30,000 is named", async () => {
     // Trim the equity fund by 100,000 into cash: eligible cash 25,000 + 100,000 = 125,000; the confirmed 20,000 is set
     // aside for the 50,000 withdrawal, leaving 30,000 not set aside.

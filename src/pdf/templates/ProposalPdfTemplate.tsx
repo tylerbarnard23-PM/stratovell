@@ -1347,7 +1347,9 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
       const moved = rows.filter((r) => Math.abs(changeOf(r.label)) >= 0.05 || pct1(r.now) !== pct1(r.proposed));
       const held = rows.filter((r) => !moved.includes(r) && (r.now > 0.0001 || r.proposed > 0.0001));
       const lc = lineCounts ?? scopeLineCounts(holdings, proposedHoldings, accounts.map((a) => a.id));
-      const trades = execDesk && story.outcome === "change" ? grossTrades({ holdings, accounts, desk: execDesk, fx, evaluator: props.evaluator }) : null;
+      // Every outcome with approved actions shows them, a same-exposure swap that leaves the allocation unchanged included
+      // (Codex review of 51dc0a5); keeping the current holdings, or no action, has none to show.
+      const trades = execDesk && (story.outcome === "change" || story.outcome === "no_modeled_change") ? grossTrades({ holdings, accounts, desk: execDesk, fx, evaluator: props.evaluator }) : null;
       const signedWhole = (n: number) => (Math.abs(n) < 0.5 ? wholeMoney(0) : n > 0 ? `+${wholeMoney(n)}` : `−${wholeMoney(Math.abs(n))}`);
       const unvaluedNames = (execDesk?.unvalued ?? []).map((u) => {
         const d = unvaluedDetail(holdings.find((h) => h.id === u.id) ?? {});

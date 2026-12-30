@@ -214,6 +214,15 @@ withdrawal funding, linked replacement (`meetingCases`), Keep current, long rati
 and an empty denominator (nothing in the scope valued): the meeting proposal now says no allocation can be shown
 instead of "shares of the valued holdings only ($0)", and How calculated says "No valued holdings".
 
+### Codex review of `51dc0a5`
+
+One finding (P2): a proposal whose only approved action is a same-exposure swap (a tax-loss harvest) leaves the
+allocation unchanged (`no_modeled_change`), and the meeting proposal then hid Bought, Sold and Change in cash, though
+`grossTrades` and Compare scenarios count the swap on both sides. Fixed: the figures print for every outcome with approved
+actions and are left out only when the current holdings are kept or nothing is applied. Regression test (failed on
+`51dc0a5`): an 8,000 harvest prints "Bought $8,000 Sold $8,000 Change in cash $0" with "The allocation by asset class
+doesn't change." The Okafor and Lindqvist-Adeyemi documents are unaffected (their outcome is a change).
+
 ### Document generation under load (production build, serverless Chromium path)
 
 Run on this branch's production build with `VERCEL=1`, so the route uses `@sparticuz/chromium-min` v148 and its real
