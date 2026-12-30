@@ -6,9 +6,12 @@ import { NOW, approveAndShow, holding, load as loadFixture, portfolio, store, te
 // proposal, the advisor record and the application print the same figures for the same approved version. Every
 // expected value below was calculated by hand before this test ran:
 //   scope 3,011,385 + 346,350 + 96,400 = 3,454,135 (internal trades, unchanged)
-//   equity      3,011,385 / 3,454,135 = 87.18%  ->  2,436,385 / 3,454,135 = 70.54%   (1 dp: 87.2 -> 70.5, -16.7 points)
-//   fixed inc.    346,350 / 3,454,135 = 10.03%  ->    896,350 / 3,454,135 = 25.95%   (1 dp: 10.0 -> 26.0, +16.0 points)
-//   cash           96,400 / 3,454,135 =  2.79%  ->    121,400 / 3,454,135 =  3.51%   (1 dp:  2.8 ->  3.5,  +0.7 points)
+//   equity      3,011,385 / 3,454,135 = 87.1820% ->  2,436,385 / 3,454,135 = 70.5353%  (change -16.6467: -16.6 points)
+//   fixed inc.    346,350 / 3,454,135 = 10.0271% ->    896,350 / 3,454,135 = 25.9501%  (change +15.9229: +15.9 points)
+//   cash           96,400 / 3,454,135 =  2.7909% ->    121,400 / 3,454,135 =  3.5146%  (change  +0.7238:  +0.7 points)
+//   Printed to one decimal: 87.2 -> 70.5, 10.0 -> 26.0, 2.8 -> 3.5. The change is rounded on its own from the full-
+//   precision weights (PR214_CORRECTIONS.md §3), so it need not equal the difference of the printed endpoints: the
+//   rounded endpoints would give -16.7 and +16.0, which is wrong.
 //   bought 550,000; sold 300,000 + 250,000 + 25,000 = 575,000; change in cash +25,000.
 //   holdings that change: Apple, NVIDIA, the total market fund, the bond fund and the cash, 5 of 5.
 
@@ -79,12 +82,18 @@ describe("Case C: one approved version, four places, the same figures", () => {
       expect(text).toContain("Cash & Equivalents 2.8% 3.5%");
     }
     expect(meeting).toContain("Investment scope $3,454,135");
-    expect(meeting).toContain("Equity: 87.2% to 70.5% (−16.7 points)");
-    expect(meeting).toContain("Fixed Income: 10.0% to 26.0% (+16.0 points)");
+    expect(meeting).toContain("Equity: 87.2% to 70.5% (−16.6 points)");
+    expect(meeting).toContain("Fixed Income: 10.0% to 26.0% (+15.9 points)");
     expect(meeting).toContain("Cash & Equivalents: 2.8% to 3.5% (+0.7 points)");
-    expect(meeting).toContain("Holdings that change 5 of 5");
+    expect(meeting).not.toMatch(/−16\.7|\+16\.0/);
+    expect(meeting).toContain("Each change is worked out from the unrounded percentages and then rounded, so it can differ by 0.1 from the difference of the rounded figures shown.");
+    // Gross purchases and sales and the change in cash, from the shared evaluator (hand-calculated above).
+    expect(meeting).toContain("Bought $550,000");
+    expect(meeting).toContain("Sold $575,000");
+    expect(meeting).toContain("Change in cash +$25,000");
+    expect(meeting).toContain("Holdings that change (cash included) 5 of 5");
     // Every holding changes, so the page says so instead of naming "the others".
-    expect(meeting).toContain("We recommend changing all 5 of your holdings in the investment scope. The pages");
+    expect(meeting).toContain("We recommend changing all 5 of the holdings in your investment scope (cash included). The pages");
     expect(meeting).toContain("Every holding in the investment scope changes.");
     expect(meeting).not.toMatch(/the others stay|No other holding/);
     // The advisor record's allocation, from the same frozen results.
@@ -126,5 +135,8 @@ describe("Case C: one approved version, four places, the same figures", () => {
     expect(row("allocation", "Equity")).toEqual(["$3,011,385 ÷ $3,454,135 = 87.18%", "$2,436,385 ÷ $3,454,135 = 70.54%"]);
     expect(row("allocation", "Fixed Income")).toEqual(["$346,350 ÷ $3,454,135 = 10.03%", "$896,350 ÷ $3,454,135 = 25.95%"]);
     expect(row("allocation", "Cash & Equivalents")).toEqual(["$96,400 ÷ $3,454,135 = 2.79%", "$121,400 ÷ $3,454,135 = 3.51%"]);
+    // The same purchases and sales as the meeting proposal prints.
+    expect(row("transactions", "Bought")).toEqual([null, "$550,000"]);
+    expect(row("transactions", "Sold")).toEqual([null, "$575,000"]);
   });
 });

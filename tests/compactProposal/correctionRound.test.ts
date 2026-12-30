@@ -1,0 +1,234 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ACC, BONDS, CASH, EQUITY, account, holding, load, portfolio, store, type M } from "../support/allocationFixture";
+import { draftDocument, rec, section, textOf } from "../acceptanceCorrections/support";
+
+// PR214_CORRECTIONS.md §3. Every expected value below was calculated by hand (and in a scratch script with exact
+// fractions, sharing no code with Stratovell) before the implementation changed:
+//
+// Case S, excluded account. Scope account A: equity 600,000, bonds 300,000, cash 100,000. Account B, outside the scope:
+//   equity 200,000, unchanged. Reduce A's equity by 100,000 into cash: in the scope, 3 holdings now (cash included),
+//   2 change (equity, cash), 1 stays (bonds). Household-wide, 2 of 4, which is wrong for "the investment scope".
+// Case S2. The same scope, sell 100,000 of equity and buy 100,000 of a new Treasury fund together: equity changes, the
+//   bonds and the cash don't, the Treasury fund is new: 1 of 3 change, 1 new.
+// Case P, partially valued with a complete target (60 / 35 / 5). Valued: equity 600,000, bonds 300,000, cash 100,000;
+//   a EUR fund of 200,000 EUR has no EUR to USD rate. Move 50,000 from equity to bonds. Valued total 1,000,000:
+//   equity 60.0% -> 55.0% (-5.0), fixed income 30.0% -> 35.0% (+5.0), cash 10.0% unchanged. No target comparison.
+
+vi.mock("zustand", async (orig) => ({ ...(await orig<typeof import("zustand")>()), create: (await import("../support/liveStore")).liveCreate }));
+vi.hoisted(() => {
+  const data = new Map<string, string>();
+  const s = { getItem: (k: string) => (data.has(k) ? data.get(k)! : null), setItem: (k: string, v: string) => void data.set(k, String(v)), removeItem: (k: string) => void data.delete(k), clear: () => data.clear(), key: (i: number) => [...data.keys()][i] ?? null, get length() { return data.size; } };
+  (globalThis as { window?: unknown }).window = { localStorage: s, location: { search: "", href: "http://localhost/", pathname: "/", hash: "" }, history: { pushState() {}, replaceState() {} } };
+});
+const NOW = "2026-12-22T12:00:00Z";
+const ACC_B = "acc_outside_scope";
+let m: M;
+beforeEach(async () => {
+  vi.resetModules();
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(NOW));
+  m = await load();
+});
+afterEach(() => vi.useRealTimers());
+
+const approved = { approvedByAdvisor: true, status: "approved" as const, includeInPdf: true };
+const doc = (marker: string, layout?: "full" | "meeting") => draftDocument(m, marker, NOW, "draft", layout);
+
+/** Case S: scope account A plus account B outside the scope. */
+function caseS() {
+  portfolio(m, "growth", undefined, { values: [600_000, 300_000, 100_000] });
+  m.useAtlasStore.setState({
+    accounts: [...store(m).accounts, account(ACC_B, "Fictional Joint Account")] as never,
+    holdings: [...store(m).holdings, holding("h_b_equity", "Fictional Joint Equity Fund", "equity", 200_000, {}, ACC_B)] as never,
+  });
+  store(m).setDraftScope([ACC]);
+}
+
+describe("holding counts are of the investment scope only (Codex finding 1)", () => {
+  it("Case S: 2 of the 3 holdings in the scope change; the account outside the scope is not counted", async () => {
+    caseS();
+    const r = rec({ relatedHoldingId: EQUITY, actionAmount: 100_000, ...approved });
+    m.useAtlasStore.setState({ recommendations: [r], workingDraft: { ...store(m).workingDraft, memberIds: [r.id] } });
+    const html = await doc("executive-v4", "meeting");
+    const first = section(html, "meeting-summary");
+    expect(first).toContain("Holdings that change (cash included) 2 of 3");
+    expect(first).toContain("We recommend changing 2 of the 3 holdings in your investment scope (cash included); the other stays as it is.");
+    expect(textOf(html)).not.toMatch(/2 of (your )?4/);
+    // The full client proposal under the same marker says the same.
+    expect(textOf(await doc("executive-v4", "full"))).toContain("Your other holding stays as it is.");
+  });
+
+  it("Case S2: a new holding is counted apart from the holdings held now", async () => {
+    caseS();
+    store(m).setAccountFunding(ACC, { cashHoldingId: CASH, reserve: 0, reserveCurrency: "USD" });
+    const { replacementRecommendations } = await import("@/engines/allocationDesk");
+    const fund = store(m).holdings.find((x) => x.id === EQUITY)!;
+    const legs = replacementRecommendations({ holding: fund, sellAmount: 100_000, buyAmount: 100_000, destination: { id: "dest_treas", name: "Fictional Treasury Fund", assetClass: "fixed_income" }, currency: "USD", ids: { sell: "rec_sell", buy: "rec_buy", group: "grp_t" }, now: NOW } as never);
+    store(m).addDraftEdit((legs as { id: string }[]).map((x) => ({ ...x, ...approved })) as never);
+    const first = section(await doc("executive-v4", "meeting"), "meeting-summary");
+    expect(first).toContain("Holdings that change (cash included) 1 of 3, plus 1 new");
+    expect(first).toContain("We recommend changing 1 of the 3 holdings in your investment scope (cash included) and adding 1 new holding; the others stay as they are.");
+  });
+
+  it("executive-v3 keeps the wording and counts it was approved with", async () => {
+    caseS();
+    const r = rec({ relatedHoldingId: EQUITY, actionAmount: 100_000, ...approved });
+    m.useAtlasStore.setState({ recommendations: [r], workingDraft: { ...store(m).workingDraft, memberIds: [r.id] } });
+    expect(textOf(await doc("executive-v3"))).toContain("Your other 2 holdings stay as they are.");
+  });
+});
+
+/** Case P: a EUR fund with no rate in the scope, targets 60 / 35 / 5, 50,000 moved from equity to bonds. */
+async function caseP() {
+  portfolio(m, "growth", undefined, { values: [600_000, 300_000, 100_000] });
+  m.useAtlasStore.setState({
+    holdings: [...store(m).holdings, holding("h_eur_fund", "Fictional European Equity Fund", "equity", 200_000, { currency: "EUR", country: "DE" })] as never,
+    fxRates: [],
+  });
+  store(m).setDraftTarget("equity", 60);
+  store(m).setDraftTarget("fixed_income", 35);
+  store(m).setDraftTarget("cash", 5);
+  const { positionEditRecommendation } = await import("@/engines/allocationDesk");
+  const h = (id: string) => store(m).holdings.find((x) => x.id === id)!;
+  store(m).addDraftEdit(positionEditRecommendation({ holding: h(EQUITY), kind: "reduce", amount: 50_000, reportingCurrency: "USD", id: "rec_eq", now: NOW }));
+  store(m).addDraftEdit(positionEditRecommendation({ holding: h(BONDS), kind: "increase", amount: 50_000, reportingCurrency: "USD", id: "rec_bd", now: NOW }));
+  m.useAtlasStore.setState({ recommendations: store(m).recommendations.map((r) => ({ ...r, ...approved })) });
+}
+
+describe("a partially valued scope withholds target comparisons (Codex finding 2)", () => {
+  it("Case P: the meeting chart states valued-only shares, names what is left out and prints no target", async () => {
+    await caseP();
+    const page = section(await doc("executive-v4", "meeting"), "meeting-portfolio");
+    expect(page).toContain("Equity: 60.0% to 55.0% (−5.0 points)");
+    expect(page).toContain("Fixed Income: 30.0% to 35.0% (+5.0 points)");
+    expect(page).toContain("Cash & Equivalents stays at 10.0%.");
+    expect(page).toContain("Percentages are shares of the valued holdings only ($1,000,000), from the current draft.");
+    expect(page).toContain("Not valued: Fictional European Equity Fund (no EUR to USD exchange rate).");
+    expect(page).toContain("Target comparisons are withheld until every holding in the investment scope is valued.");
+    expect(page).not.toContain("Target");
+    expect(page).not.toMatch(/differs from the target mix/);
+  });
+
+  it("Case P: the v4 full client proposal withholds the target column and comparison, and labels the equity move", async () => {
+    await caseP();
+    const story = section(await doc("executive-v4", "full"), "your-proposal");
+    expect(story).not.toMatch(/differs from the target mix/);
+    expect(story).not.toMatch(/\bTarget\b/);
+    const all = textOf(await doc("executive-v4", "full"));
+    expect(all).toContain("Equity moves from 60.0% to 55.0% of the valued holdings in the investment scope");
+  });
+});
+
+describe("the meeting proposal's disclosures describe the meeting proposal", () => {
+  it("names where each value's source is listed, and the advisor-entered rate actually used", async () => {
+    portfolio(m, "growth");
+    const r = rec({ relatedHoldingId: EQUITY, actionAmount: 300_000, ...approved });
+    m.useAtlasStore.setState({
+      recommendations: [r],
+      workingDraft: { ...store(m).workingDraft, memberIds: [r.id] },
+      holdings: [...store(m).holdings, holding("h_eur_fund", "Fictional European Equity Fund", "equity", 100_000, { currency: "EUR", country: "DE", valuationDate: "2026-12-20" })] as never,
+      fxRates: [{ base: "EUR", quote: "USD", rate: 1.1, asOf: "2026-12-20", source: "Manual" }] as never,
+    });
+    const next = section(await doc("executive-v4", "meeting"), "meeting-next");
+    expect(next).not.toContain("Each value's source and recorded date are listed in this proposal.");
+    expect(next).toContain("Each value's source and recorded date are listed in the full client proposal and the advisor record.");
+    expect(next).not.toContain("is shown with the provider and date recorded at the time");
+    expect(next).not.toMatch(/are reference rates obtained from public sources/);
+    expect(next).toContain("The exchange rates used in this proposal are advisor-entered (manual) rates");
+    // The full client proposal lists each value's source, so its approved text is unchanged there.
+    expect(textOf(await doc("executive-v4", "full"))).toContain("Each value's source and recorded date are listed in this proposal.");
+  });
+
+  it("sets the meeting disclosures at 9 pt or larger", async () => {
+    const { MEETING_CSS } = await import("@/pdf/styles/pdfStyles");
+    const size = /\.pdf-meeting-disclosures \.pdf-disclosure\{[^}]*font-size:([\d.]+)pt/.exec(MEETING_CSS);
+    expect(size).not.toBeNull();
+    expect(Number(size![1])).toBeGreaterThanOrEqual(9);
+  });
+});
+
+describe("approval lists rationale statements that contradict recorded facts (never rewriting them)", () => {
+  async function lindqvist(rationale: string) {
+    portfolio(m, "growth", undefined, { values: [1_200_000, 300_000, 150_000] });
+    m.useAtlasStore.setState({
+      holdings: [...store(m).holdings, holding("h_aapl", "Apple Inc.", "equity", 650_000, { assetType: "stock", ticker: "AAPL" })] as never,
+    });
+    const r = rec({ id: "r_aapl", relatedHoldingId: "h_aapl", actionAmount: 350_000, title: "Reduce Apple", rationale, ...approved });
+    m.useAtlasStore.setState({ recommendations: [r], workingDraft: { ...store(m).workingDraft, memberIds: [r.id] } });
+    const { approvalUncertainties } = await import("@/engines/approvalUncertainties");
+    const s = store(m);
+    return approvalUncertainties({ holdings: m.normalizeHoldings(s.holdings, s.fxRates, "USD"), accounts: s.accounts, recommendations: s.recommendations, draft: s.workingDraft, fx: { reportingCurrency: "USD", rates: s.fxRates, now: new Date(NOW) } }).filter((u) => u.kind === "statement");
+  }
+
+  it("flags a stated gain on a sale whose cost basis isn't recorded", async () => {
+    const found = await lindqvist("Fictional. The sale will realise a gain whose size we cannot state.");
+    expect(found.map((u) => u.text)).toEqual(["Rationale check: “Reduce Apple” says the sale realizes a gain, but no cost basis is recorded for Apple Inc., so a gain or loss can't be stated."]);
+  });
+
+  it("flags 'largest' when another holding in the scope is larger (Equity Fund 1,200,000 = 52.2% against Apple 650,000 = 28.3% of 2,300,000)", async () => {
+    const found = await lindqvist("Fictional. Apple is now the single largest exposure in the household.");
+    expect(found.map((u) => u.text)).toEqual(["Rationale check: “Reduce Apple” calls Apple Inc. the largest holding, but Fictional Equity Fund is larger in the investment scope (52.2% against 28.3%)."]);
+  });
+
+  it("does not flag a qualified claim that the records support ('largest single-company position')", async () => {
+    expect(await lindqvist("Fictional. Apple is the largest single-company position.")).toEqual([]);
+  });
+
+  it("does not flag a gain or loss when the cost basis is recorded", async () => {
+    portfolio(m, "growth");
+    m.useAtlasStore.setState({ holdings: store(m).holdings.map((h) => (h.id === EQUITY ? { ...h, costBasis: 200_000 } : h)) });
+    const r = rec({ relatedHoldingId: EQUITY, actionAmount: 100_000, rationale: "The sale realizes a gain.", ...approved });
+    m.useAtlasStore.setState({ recommendations: [r], workingDraft: { ...store(m).workingDraft, memberIds: [r.id] } });
+    const { approvalUncertainties } = await import("@/engines/approvalUncertainties");
+    const s = store(m);
+    const found = approvalUncertainties({ holdings: m.normalizeHoldings(s.holdings, s.fxRates, "USD"), accounts: s.accounts, recommendations: s.recommendations, draft: s.workingDraft, fx: { reportingCurrency: "USD", rates: s.fxRates, now: new Date(NOW) } });
+    expect(found.filter((u) => u.kind === "statement")).toEqual([]);
+  });
+});
+
+describe("How calculated states each scenario's approval basis and marks incomplete figures beside them", () => {
+  async function explain() {
+    const s = store(m);
+    const { compareScenarios } = await import("@/engines/scenarioComparison");
+    const { explainScopeGroup } = await import("@/engines/calculationExplain");
+    const c = compareScenarios({
+      holdings: m.normalizeHoldings(s.holdings, s.fxRates, "USD"),
+      accounts: s.accounts,
+      recommendations: s.recommendations,
+      drafts: [s.workingDraft, ...s.alternatives],
+      fx: { reportingCurrency: "USD", rates: s.fxRates, now: new Date(NOW) },
+      fxRates: s.fxRates,
+      client: s.client,
+      snapshots: s.snapshots,
+    });
+    return explainScopeGroup(c, c.groups[0].key);
+  }
+  const ex = (g: Awaited<ReturnType<typeof explain>>, key: string) => g.explanations.find((e) => e.key === key)!;
+
+  it("an approved scenario is not described as unapproved", async () => {
+    portfolio(m, "growth");
+    const r = rec({ relatedHoldingId: EQUITY, actionAmount: 300_000, ...approved });
+    m.useAtlasStore.setState({ recommendations: [r], workingDraft: { ...store(m).workingDraft, memberIds: [r.id] } });
+    const g = await explain();
+    expect(ex(g, "value").rows.find((x) => x.label === "Basis")!.cells).toEqual(["Recorded holdings", "From approved actions (its one action)"]);
+    expect(ex(g, "liquidity").rows.find((x) => x.label === "Cash in scope")!.cells).toEqual(["$25,000 (recorded)", "$325,000 (after approved actions)"]);
+    const notes = g.explanations.flatMap((e) => e.notes).join(" ");
+    expect(notes).not.toMatch(/before approval|nothing here is approved|whether or not they are approved/);
+  });
+
+  it("an unapproved scenario is a simulation, said beside its figures", async () => {
+    portfolio(m, "growth");
+    const r = rec({ relatedHoldingId: EQUITY, actionAmount: 300_000 });
+    m.useAtlasStore.setState({ recommendations: [r], workingDraft: { ...store(m).workingDraft, memberIds: [r.id] } });
+    const g = await explain();
+    expect(ex(g, "value").rows.find((x) => x.label === "Basis")!.cells).toEqual(["Recorded holdings", "Simulation: 0 of 1 action approved"]);
+    expect(ex(g, "liquidity").rows.find((x) => x.label === "Cash in scope")!.cells).toEqual(["$25,000 (recorded)", "$325,000 (simulated)"]);
+  });
+
+  it("a partially valued scope is marked beside the value and names the missing rate", async () => {
+    await caseP();
+    const g = await explain();
+    expect(ex(g, "value").rows.find((x) => x.label === "Investment scope value")!.cells).toEqual(["$1,000,000 (valued holdings only)", "$1,000,000 (valued holdings only)"]);
+    expect(ex(g, "value").notes).toContain("Not valued, so left out of every figure: Fictional European Equity Fund (EUR 200,000; no EUR to USD exchange rate).");
+  });
+});
