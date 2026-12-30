@@ -201,3 +201,25 @@ export function requiredDisclosures(): Disclosure[] {
 // rendered with outdated text. A disclosure the library doesn't have keeps its own.
 const BY_ID = new Map(DISCLOSURE_LIBRARY.map((d) => [d.id, d]));
 export const currentDisclosure = (d: Disclosure): Disclosure => BY_ID.get(d.id) ?? d;
+
+/**
+ * PR214_CORRECTIONS.md finding 7: the library's sentences that describe what the full client proposal contains, and the
+ * FX disclosure's claim that every rate is a public reference rate, said accurately for the document being printed.
+ * Only these exact library sentences are replaced; a firm's own wording is printed as written. The disclosure set, and
+ * the text frozen with a version, are unchanged: this applies when an executive-v4 document is rendered.
+ */
+export const LISTED_IN_PROPOSAL = "Each value's source and recorded date are listed in this proposal.";
+export const CARRIED_OVER_SHOWN = "A value carried over from an earlier market-data record is shown with the provider and date recorded at the time, and any mock or placeholder values are labeled as such.";
+export const FX_REFERENCE_RATES = "Foreign exchange rates used to convert holdings to the proposal's reporting currency are reference rates obtained from public sources such as the European Central Bank or equivalent.";
+export function documentDisclosure(d: Disclosure, ctx: { meeting: boolean; fx: { sources: string; noneFromProvider: boolean } | null }): Disclosure {
+  let body = d.body;
+  if (ctx.meeting) {
+    body = body
+      .replace(LISTED_IN_PROPOSAL, "Each value's source and recorded date are listed in the full client proposal and the advisor record.")
+      .replace(CARRIED_OVER_SHOWN, "The full client proposal shows the provider and date recorded for a value carried over from an earlier market-data record, and labels any mock or placeholder value.");
+  }
+  // An advisor-entered or unverified rate is not a public reference rate: name the sources actually used.
+  if (ctx.fx) body = body.replace(FX_REFERENCE_RATES, `The exchange rates used in this proposal are ${ctx.fx.sources}, ${ctx.fx.noneFromProvider ? "not public reference rates" : "not all of them public reference rates"}.`);
+  return body === d.body ? d : { ...d, body };
+}
+

@@ -56,3 +56,9 @@ export function normalizeHoldings(
 }
 
 export const isUnvalued = (h: { valuation?: HoldingValuation }) => h.valuation?.status === "unvalued";
+
+/** Why a holding has no reporting value (PR214_CORRECTIONS.md §5): the rate it lacks, with its own amount; null when valued. */
+export function unvaluedDetail(h: { valuation?: HoldingValuation }): { currency: CurrencyCode; amount: number; reportingCurrency: CurrencyCode } | null {
+  const v = h.valuation;
+  return v?.status === "unvalued" ? { currency: v.currency, amount: v.amount, reportingCurrency: v.reportingCurrency } : null;
+}

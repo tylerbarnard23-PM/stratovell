@@ -178,7 +178,7 @@ describe("C4: the executive-v2 marker", () => {
   it("a version approved now freezes executive-v2; the fingerprint covers it; a backup restores it", async () => {
     const { m, v2 } = await okaforV2();
     // ACCEPTANCE_CORRECTIONS.md (intended update): a version approved now freezes executive-v3, which keeps executive-v2's sections.
-    expect((v2.inputs as { clientProposal?: string }).clientProposal).toBe("executive-v3");
+    expect((v2.inputs as { clientProposal?: string }).clientProposal).toBe("executive-v4");
     expect(m.snapshotIntegrity(v2)).toBeNull();
     expect(m.snapshotStatus(v2, store(m) as never, NOW)).toEqual({ kind: "matches" });
     const parsed = m.parseBackup(m.serializeBackup(m.createBackup(store(m), NOW)), { disclosureIds: m.DISCLOSURE_LIBRARY.map((d) => d.id) });
@@ -623,7 +623,7 @@ describe("Codex on c11c514: a draft's executive figures use the reviewed alterna
     expect(documentDraftInputs(store(m) as never).scopeAccountIds).toEqual([OKAFOR_ACC]);
     const fs = await import("node:fs");
     expect(fs.readFileSync("src/app/proposal-pdf/[id]/page.tsx", "utf8")).toMatch(/draftScopeAccountIds=\{draftScopeAccountIds\}/);
-    expect(fs.readFileSync("src/app/api/proposals/[id]/generate-pdf/route.ts", "utf8")).toMatch(/withdrawalReserve, draftScopeAccountIds \}/);
+    expect(fs.readFileSync("src/app/api/proposals/[id]/generate-pdf/route.ts", "utf8")).toMatch(/withdrawalReserve, draftScopeAccountIds(, layout)? \}/);
   });
 
   // C10 (release corrections, item 1): one investment scope throughout. A draft's supporting pages use the reviewed

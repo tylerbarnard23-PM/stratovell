@@ -17,7 +17,7 @@ import { resolveValuation } from "./valuationEngine";
 // records as they would be after approval), never estimated: a missing fact is named as missing, not filled in. None of
 // these is an approval gate, and no gate changes: the readiness checks still decide whether a version can be approved.
 
-export type UncertaintyKind = "tax" | "concentration" | "targets" | "valuation" | "assumption" | "dependency";
+export type UncertaintyKind = "tax" | "concentration" | "targets" | "valuation" | "assumption" | "dependency" | "statement";
 
 export interface ApprovalUncertainty {
   kind: UncertaintyKind;
@@ -182,6 +182,41 @@ export function approvalUncertainties(input: {
     const cash = desk.cash.find((c) => c.accountId === id);
     if (bought > EPSILON && soldHere > EPSILON && cash && bought > cash.current + EPSILON)
       out.push({ kind: "dependency", text: `Purchases in ${cash.accountName} are paid for with the proceeds of its sales, so the sales must be placed first.`, href: PROPOSAL_HREF });
+  }
+  // 7. PR214_CORRECTIONS.md finding 5: a rationale statement that the records contradict. Two narrow checks, on the
+  // approved actions' own rationale (advisor- or Claude-written alike): a sale said to realize a gain or loss when no
+  // cost basis is recorded, and a holding called the largest when another holding in the scope is larger. The
+  // rationale is never changed: the advisor reads the point and decides whether to edit it.
+  out.push(...rationaleChecks(applied, byId, desk));
+  return out;
+}
+
+const GAIN_OR_LOSS = /\breali[sz](?:e|es|ed|ing)\b[^.]*\b(?:gain|loss)(?:es)?\b|\b(?:gain|loss)\b[^.]*\b(?:will be|is|are) reali[sz]ed\b/i;
+// "Largest" said of the holding as a whole; a claim qualified to a kind of holding (single-company, single-stock,
+// individual, direct) is a narrower statement this check can't read, so it is left alone.
+const LARGEST = /\blargest\b(?![\s-]+(?:single[\s-]+(?:company|stock|security|issuer)|individual|direct|company|stock|equity))(?:\s+single)?\s+(?:exposure|holding|position|investment)\b/i;
+
+function rationaleChecks(applied: readonly Recommendation[], byId: ReadonlyMap<string, NormalizedHolding>, desk: DeskResult): ApprovalUncertainty[] {
+  const out: ApprovalUncertainty[] = [];
+  const total = desk.totals.current;
+  const lines = desk.positions.filter((p) => !p.synthetic && !p.proposedOnly && p.assetClass !== "cash" && p.current != null);
+  for (const r of applied) {
+    const text = r.rationale ?? "";
+    const h = r.relatedHoldingId ? byId.get(r.relatedHoldingId) : undefined;
+    if (!text || !h) continue;
+    const title = `“${r.title}”`;
+    if (GAIN_OR_LOSS.test(text) && costBasisStatus(h).status !== "recorded")
+      out.push({ kind: "statement", text: `Rationale check: ${title} says the sale realizes a gain, but no cost basis is recorded for ${h.assetName}, so a gain or loss can't be stated.`, href: HOLDINGS_HREF });
+    if (LARGEST.test(text) && total > 0 && desk.unvalued.length === 0) {
+      const own = lines.find((p) => p.id === h.id);
+      const largest = lines.reduce<(typeof lines)[number] | null>((a, p) => (a == null || p.current! > a.current! ? p : a), null);
+      if (own && largest && largest.id !== own.id && largest.current! > own.current! + EPSILON)
+        out.push({
+          kind: "statement",
+          text: `Rationale check: ${title} calls ${h.assetName} the largest holding, but ${largest.name} is larger in the investment scope (${pct1((largest.current! / total) * 100)} against ${pct1((own.current! / total) * 100)}).`,
+          href: PROPOSAL_HREF,
+        });
+    }
   }
   return out;
 }

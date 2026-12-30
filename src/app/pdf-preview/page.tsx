@@ -55,6 +55,9 @@ function Inner() {
   const { ready } = useWorkspaceReadiness();
 
   const [busy, setBusy] = React.useState<null | "draft">(null);
+  // COMPACT_CLIENT_PROPOSAL.md §2: the meeting proposal is the preferred document for a new proposal; the full client
+  // proposal stays one click away. Either is the same approved figures, laid out differently.
+  const [layout, setLayout] = React.useState<"meeting" | "full">("meeting");
 
   // D3: this page renders watermarked drafts of the live workspace. Final
   // documents are issued from an approved version on Review & present.
@@ -64,6 +67,7 @@ function Inner() {
       proposalId: proposal.id,
       variant: "draft",
       record: recordPdfJob,
+      ...(layout === "meeting" ? { layout: "meeting" as const } : {}),
       body: {
           state: {
             client,
@@ -116,10 +120,27 @@ function Inner() {
       <div className="grid grid-cols-1 lg:grid-cols-[2fr_1fr] gap-5">
         <Card>
           <CardHeader>
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <CardTitle>Document Preview</CardTitle>
+              <div role="radiogroup" aria-label="Client document" className="inline-flex rounded-md ring-1 ring-inset ring-ink-200 p-0.5 text-[12px]" data-testid="client-layout">
+                {([["meeting", "Meeting proposal"], ["full", "Full client proposal"]] as const).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    role="radio"
+                    aria-checked={layout === value}
+                    onClick={() => setLayout(value)}
+                    className={cn(
+                      "rounded px-2.5 h-7 font-medium focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-navy-300 max-sm:h-10",
+                      layout === value ? "bg-navy-700 text-white" : "text-ink-700 hover:bg-slatey-50"
+                    )}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
               <a
-                href={`/proposal-pdf/${proposal.id}`}
+                href={`/proposal-pdf/${proposal.id}${layout === "meeting" ? "?layout=meeting" : ""}`}
                 target="_blank"
                 rel="noreferrer"
                 className="text-[12px] text-navy-700 hover:underline"
@@ -129,7 +150,7 @@ function Inner() {
             </div>
           </CardHeader>
           <CardBody className="p-0!">
-            <PdfPreviewFrame src={`/proposal-pdf/${proposal.id}?embed=1`} />
+            <PdfPreviewFrame src={`/proposal-pdf/${proposal.id}?embed=1${layout === "meeting" ? "&layout=meeting" : ""}`} />
           </CardBody>
         </Card>
 
@@ -138,7 +159,7 @@ function Inner() {
             <CardHeader><CardTitle>Generate</CardTitle></CardHeader>
             <CardBody className="space-y-2.5">
               <Button onClick={generateDraft} loading={busy === "draft"} variant="secondary">
-                Generate draft PDF
+                {layout === "meeting" ? "Generate draft meeting proposal" : "Generate draft PDF"}
               </Button>
               {/* Not disabled when locked: it opens what's left, the one list on Approve & present, and lights up the
                   stages that hold it, instead of doing nothing. Final usability task 7: the list is no longer on this tab. */}

@@ -13,6 +13,7 @@ const LABEL: Record<ApprovalUncertainty["kind"], string> = {
   valuation: "Valuations",
   assumption: "Assumption",
   dependency: "Implementation",
+  statement: "Rationale check",
 };
 
 export function ApprovalUncertaintiesList({ items, className }: { items: ApprovalUncertainty[]; className?: string }) {
@@ -25,7 +26,7 @@ export function ApprovalUncertaintiesList({ items, className }: { items: Approva
         <ul className="mt-1.5 space-y-1.5 text-[13px] text-ink-800">
           {items.map((x, i) => (
             <li key={i} className="rounded-md bg-warning-50 px-3 py-2 ring-1 ring-inset ring-warning-500/30" data-testid="approval-uncertainty" data-kind={x.kind}>
-              <span className="font-medium">{LABEL[x.kind]}:</span> {x.text.replace(/^Tax: /, "")}{" "}
+              <span className="font-medium">{LABEL[x.kind]}:</span> {x.text.replace(/^(?:Tax|Rationale check): /, "")}{" "}
               <Link href={x.href} className="whitespace-nowrap font-medium text-navy-700 hover:underline">
                 Review
               </Link>

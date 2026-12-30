@@ -56,10 +56,12 @@ export function documentLabel(j: PdfGenerationJob): { text: string; tone: "posit
   // A draft is a watermarked copy whatever its file name, and never issued.
   if (j.variant === "draft") return j.status === "failed" ? { text: `Draft copy failed: ${j.errorMessage ?? "no reason recorded"}`, tone: "negative" } : { text: "Watermarked draft copy", tone: "neutral" };
   if (kind === "unknown") return { text: "Document of unknown type (not counted as issued)", tone: "neutral" };
-  const name = kind === "client_proposal" ? "Client proposal" : "Advisor record";
+  // COMPACT_CLIENT_PROPOSAL.md §2: a meeting proposal is named by the server's file name (no persisted field), and is a
+  // client proposal for issuance.
+  const name = kind === "client_proposal" ? (/_Meeting_Proposal_v\d+_/.test(j.filename ?? "") ? "Meeting proposal" : "Client proposal") : "Advisor record";
   if (j.status === "failed") return { text: `${name} failed: ${j.errorMessage ?? "no reason recorded"}`, tone: "negative" };
   if (j.status !== "succeeded") return { text: `${name} in progress`, tone: "neutral" };
-  return kind === "client_proposal" ? { text: "Client proposal issued", tone: "positive" } : { text: "Advisor record downloaded", tone: "neutral" };
+  return kind === "client_proposal" ? { text: `${name} issued`, tone: "positive" } : { text: "Advisor record downloaded", tone: "neutral" };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

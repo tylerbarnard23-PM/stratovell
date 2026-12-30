@@ -22,6 +22,12 @@ Every future implementation prompt names the package/subslice, effort, expected 
 
 Inspect → make a short design/contract note in the issue/implementation PR (for financial or persisted-state changes, the impact note in [CONTRACT_IMPACT_CHECKLIST.md](../CONTRACT_IMPACT_CHECKLIST.md)) → implement → focused regression tests → self-review/fix blocking findings together → final typecheck/full tests/eval/build/browser/PDF as applicable → include docs/checkpoint → open/update one PR → report exact evidence. Do not split off design-only or release-checkpoint PRs. A justified domain/migration split is allowed within a package; explain the dependency and keep it the same task, not 25 new prerequisites.
 
+Every command that touches a figure applies the [Financial Calculation and Explainability Standard](../FINANCIAL_CALCULATION_STANDARD.md): the impact note carries the calculation validation plan with independently calculated expected results before any runtime code, and Codex reviews the financial logic and the test expectations.
+
+## Current command: roadmap priority 3, the compact client meeting proposal (29 December 2026)
+
+Start from production `6d29dc1` on `feat/compact-client-proposal`. Package: the calculation standard and inventory, advisor-facing "How calculated" explanations from the shared evaluator, the `executive-v4` meeting proposal (`meeting-v1`) beside the full client proposal and the advisor record, and the fix for concurrent PDF launches (`spawn ETXTBSY`). Design, impact note, validation plan and results: [COMPACT_CLIENT_PROPOSAL.md](COMPACT_CLIENT_PROPOSAL.md). Effort High (financial documents and a frozen layout contract). Excludes merge, deployment, priority 4, connector or plugin changes and the call budget.
+
 <a id="next-implementation-d1"></a>
 
 ## Historical D1 command — delivered in PR #72

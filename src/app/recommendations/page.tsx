@@ -1141,7 +1141,7 @@ function ReviewChecksPanel({ checks, funding, liquidity, concentration }: { chec
       {[...checks.tax, ...checks.standaloneTax].some((x) => x.facts.some((f) => f.kind === "cost_basis" && f.status === "not_recorded" && !!f.holdingId && basisScope.has(f.holdingId))) && <RecordMissingCostBasis compact />}
       <p data-testid="review-checks-concentration">
         {/* ACCEPTANCE_CORRECTIONS.md finding 2: the draft as a whole first (every action in it), then each group's own part. */}
-        <span className="font-medium">Concentration:</span> {concentrationSentences(concentration).join(" ") || "No investment other than cash is valued in the investment scope."}
+        <span className="font-medium">Concentration:</span> {concentrationSentences(concentration, { grammar: "v2" }).join(" ") || "No investment other than cash is valued in the investment scope."}
         {checks.concentration.length > 0 && (
           <span className="text-ink-600">
             {" "}

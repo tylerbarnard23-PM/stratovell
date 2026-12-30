@@ -127,6 +127,31 @@ export function storyChanges(current: Holding[], proposed: Holding[], accounts: 
   return { changes, unchanged, unchangedLines: unchanged + unchangedCash, unchangedCash };
 }
 
+/**
+ * PR214_CORRECTIONS.md §2: the holding lines of an investment scope and how many the proposal changes, from the same
+ * `moved` rule as storyChanges, over the scope's accounts only. A holding line is an investment or cash line held now in
+ * a scope account (liabilities are never lines). `heldNow` is the denominator of "N of your M holdings"; a line the
+ * proposal adds is counted in `added`, never in `heldNow`.
+ */
+export interface ScopeLineCounts {
+  heldNow: number;
+  changed: number;
+  unchanged: number;
+  /** Cash lines among the unchanged ones. */
+  unchangedCash: number;
+  added: number;
+}
+export function scopeLineCounts(current: Holding[], proposed: Holding[], scopeAccountIds: readonly string[]): ScopeLineCounts {
+  const scope = new Set(scopeAccountIds);
+  const inScope = (h: Holding) => scope.has(h.accountId);
+  const { changes, unchangedLines, unchangedCash } = storyChanges(current.filter(inScope), proposed.filter(inScope), []);
+  const known = new Set(current.map((h) => h.id));
+  const lines = changes.filter((c) => c.kind === "holding");
+  const added = lines.filter((c) => !known.has(c.holdingId)).length;
+  const changed = lines.length - added;
+  return { heldNow: changed + unchangedLines, changed, unchanged: unchangedLines, unchangedCash, added };
+}
+
 export function proposalStory(input: {
   client: ClientProfile;
   brief: PresentedClientBrief | undefined;

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { ACCOUNT_WORDING } from "@/domain/accountTaxonomy";
 import { CLIENT_SECTIONS } from "@/domain/clientSections";
 import { CLIENT_WORDING } from "@/domain/clientWording";
-import { CLIENT_PROPOSAL } from "@/domain/clientProposal";
+import { CLIENT_PROPOSAL, meetingLayoutOf, type ClientLayout, type MeetingLayout } from "@/domain/clientProposal";
 import { DELIVERY_LAYOUT } from "@/domain/deliveryLayout";
 import { HOLDING_CURRENCY_LABELS } from "@/domain/holdingCurrencyLabels";
 import { RECORD_LAYOUT } from "@/domain/recordLayout";
@@ -93,6 +93,15 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (document !== null && document !== "client" && document !== "advisor_record") {
     return NextResponse.json({ error: `Unknown document "${document}": use "client" or "advisor_record".` }, { status: 400 });
   }
+  // COMPACT_CLIENT_PROPOSAL.md §2: which client document to render. The advisor record has one layout.
+  const layoutParam = url.searchParams.get("layout");
+  if (layoutParam !== null && layoutParam !== "full" && layoutParam !== "meeting") {
+    return NextResponse.json({ error: `Unknown layout "${layoutParam}": use "full" or "meeting".` }, { status: 400 });
+  }
+  const layout: ClientLayout = layoutParam === "meeting" ? "meeting" : "full";
+  if (document === "advisor_record" && layout === "meeting") {
+    return NextResponse.json({ error: "The advisor record has no meeting layout: request it without one." }, { status: 400 });
+  }
   // #86: the body is limited while it is read, and its shape before anything
   // else runs — schema checks, readiness, the financial engines or Chromium —
   // so an oversized request costs a bounded amount of work on both paths.
@@ -128,6 +137,14 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       const { id } = await params;
       return renderPdf(props, snapshotFileName(snapshot, "final", issuedAt, "advisor_record"), id, "advisor_record");
     }
+    // A version keeps the layouts its marker had when it was approved: an earlier one has no meeting proposal.
+    const meeting = layout === "meeting" ? meetingLayoutOf(snapshot.inputs.clientProposal) : null;
+    if (layout === "meeting" && !meeting) {
+      return NextResponse.json(
+        { error: `Approved version ${snapshot.version} has no meeting proposal: it was approved before the meeting layout existed. Download its full client proposal, or approve a new version.`, code: "layout_unavailable" },
+        { status: 422 }
+      );
+    }
     if (variant === "final") {
       const failing = finalIssuanceBlockers(snapshot, issuedAt).map((b) => b.label);
       if (failing.length) {
@@ -137,9 +154,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         );
       }
     }
-    const props = snapshotTemplateProps(snapshot, { variant, presentation: variant === "final" ? "issued" : "draft_copy", issuedAt: issuedAt.toISOString(), timeZone });
+    const props = { ...snapshotTemplateProps(snapshot, { variant, presentation: variant === "final" ? "issued" : "draft_copy", issuedAt: issuedAt.toISOString(), timeZone }), layout };
     const { id } = await params;
-    return renderPdf(props, snapshotFileName(snapshot, variant, issuedAt), id, "client_proposal");
+    return renderPdf(props, snapshotFileName(snapshot, variant, issuedAt, "client", layout), id, "client_proposal", meeting ?? "full");
   }
 
   if (document === "advisor_record") {
@@ -235,17 +252,19 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     return NextResponse.json({ error: "The client discovery record couldn't be read. Nothing was generated." }, { status: 422 });
   }
   // Codex's review of 54743d3 (finding 3): a workspace draft names accounts by type and the recorded tax treatment.
-  const props = { ...body.state, fxRates: Array.isArray(body.state.fxRates) ? body.state.fxRates : [], fxConfirmation, now: now.toISOString(), timeZone, variant, clientBrief, riskAssessment, accountWording: ACCOUNT_WORDING, deliveryLayout: DELIVERY_LAYOUT, holdingCurrencyLabels: HOLDING_CURRENCY_LABELS, recordLayout: RECORD_LAYOUT, clientSections: CLIENT_SECTIONS, clientWording: CLIENT_WORDING, clientProposal: CLIENT_PROPOSAL, allocationTargets, requiredDiscovery, withdrawalReserve, draftScopeAccountIds };
+  const props = { ...body.state, fxRates: Array.isArray(body.state.fxRates) ? body.state.fxRates : [], fxConfirmation, now: now.toISOString(), timeZone, variant, clientBrief, riskAssessment, accountWording: ACCOUNT_WORDING, deliveryLayout: DELIVERY_LAYOUT, holdingCurrencyLabels: HOLDING_CURRENCY_LABELS, recordLayout: RECORD_LAYOUT, clientSections: CLIENT_SECTIONS, clientWording: CLIENT_WORDING, clientProposal: CLIENT_PROPOSAL, allocationTargets, requiredDiscovery, withdrawalReserve, draftScopeAccountIds, layout };
   const safeName = (body.state.client.householdName ?? body.state.client.fullName)
     .replace(/[^A-Za-z0-9]+/g, "_")
     .replace(/^_+|_+$/g, "");
   const dateStamp = new Date().toISOString().slice(0, 10);
   const { id } = await params;
-  return renderPdf(props, `SAMPLE_${safeName}_${variant === "draft" ? "Draft_" : ""}Wealth_Proposal_${dateStamp}.pdf`, id, "client_proposal");
+  const draftMeeting = layout === "meeting" ? meetingLayoutOf(CLIENT_PROPOSAL) : null;
+  return renderPdf(props, `SAMPLE_${safeName}_${variant === "draft" ? "Draft_" : ""}${draftMeeting ? "Meeting" : "Wealth"}_Proposal_${dateStamp}.pdf`, id, "client_proposal", draftMeeting ?? "full");
 }
 
 // Task 7b: the response names the document rendered, so the browser records it rather than reading the file name.
-async function renderPdf(props: ProposalPdfTemplateProps, filename: string, id: string, documentType: "client_proposal" | "advisor_record"): Promise<Response> {
+// COMPACT_CLIENT_PROPOSAL.md §2: a client document names its layout ("full", or the meeting layout's version).
+async function renderPdf(props: ProposalPdfTemplateProps, filename: string, id: string, documentType: "client_proposal" | "advisor_record", clientLayout?: "full" | MeetingLayout): Promise<Response> {
   // Dynamically load react-dom/server inside the handler so the App Router
   // doesn't statically reject the import. (Next.js disallows static
   // `react-dom/server` imports in API routes; dynamic import is allowed.)
@@ -253,52 +272,12 @@ async function renderPdf(props: ProposalPdfTemplateProps, filename: string, id: 
   const bodyMarkup = renderToStaticMarkup(React.createElement(ProposalPdfTemplate, props));
   const html = buildPrintableHtml(props, bodyMarkup);
 
-  // Lazy-load puppeteer-core so the import isn't pulled into edge bundles.
-  const puppeteer = (await import("puppeteer-core")).default;
-
-  // Pick a Chromium binary based on environment:
-  //  - On Vercel / AWS Lambda, use @sparticuz/chromium-min and fetch the
-  //    binary tarball from the matching Sparticuz GitHub release. This keeps
-  //    the function bundle small and avoids the Node 24 + bundled-binary
-  //    extraction issues that produced cold-start 500s.
-  //  - Locally, find the host's installed Chrome via chromiumPath.ts.
-  const isServerless = !!process.env.AWS_LAMBDA_FUNCTION_NAME || !!process.env.VERCEL;
-  let executablePath: string | undefined;
-  let launchArgs: string[];
-  let headlessMode: boolean | "shell" = true;
-  if (isServerless) {
-    const chromium = (await import("@sparticuz/chromium-min")).default;
-    const tarball =
-      process.env.CHROMIUM_TARBALL_URL ??
-      "https://github.com/Sparticuz/chromium/releases/download/v148.0.0/chromium-v148.0.0-pack.x64.tar";
-    executablePath = await chromium.executablePath(tarball);
-    launchArgs = chromium.args;
-    // chromium-min v148 dropped the static `headless` property; "shell" is
-    // the recommended mode for the bundled binary.
-    headlessMode = "shell";
-  } else {
-    const { resolveChromiumExecutable, ChromiumNotFoundError } = await import("@/pdf/chromiumPath");
-    const local = resolveChromiumExecutable();
-    if (!local) {
-      return NextResponse.json({ error: new ChromiumNotFoundError().message }, { status: 500 });
-    }
-    executablePath = local;
-    launchArgs = ["--no-sandbox", "--disable-setuid-sandbox", "--font-render-hinting=none"];
-  }
-  let browser: Awaited<ReturnType<typeof puppeteer.launch>>;
-  try {
-    browser = await puppeteer.launch({
-      args: launchArgs,
-      headless: headlessMode,
-      executablePath,
-    });
-  } catch (err) {
-    console.error("[generate-pdf] puppeteer.launch failed", err);
-    return NextResponse.json(
-      { error: `Browser launch failed: ${(err as Error).message ?? "unknown"}` },
-      { status: 500 }
-    );
-  }
+  // Chromium is prepared and launched by browserLaunch.ts: one preparation is shared by the requests of an instance,
+  // so simultaneous documents never launch a half-extracted browser. A failure is a JSON error, never a document.
+  const { launchPdfBrowser } = await import("@/pdf/browserLaunch");
+  const launched = await launchPdfBrowser();
+  if (!launched.ok) return NextResponse.json({ error: launched.error }, { status: 500 });
+  const browser = launched.browser;
   try {
     const page = await browser.newPage();
     await page.emulateMediaType("print");
@@ -314,6 +293,7 @@ async function renderPdf(props: ProposalPdfTemplateProps, filename: string, id: 
         "X-Filename": filename,
         "X-Proposal-Id": id,
         "X-Document-Type": documentType,
+        ...(clientLayout ? { "X-Client-Layout": clientLayout } : {}),
         "Cache-Control": "no-store",
       },
     });

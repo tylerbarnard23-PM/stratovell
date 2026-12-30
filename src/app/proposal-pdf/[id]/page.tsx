@@ -32,6 +32,8 @@ export default function ProposalPdfPage() {
 function Inner() {
   const params = useSearchParams();
   const variant = (params?.get("variant") as "draft" | "final") ?? "draft";
+  // COMPACT_CLIENT_PROPOSAL.md §2: the PDF Preview asks for the meeting proposal; any other link keeps the full one.
+  const layout = params?.get("layout") === "meeting" ? "meeting" : "full";
   const client = useAtlasStore((s) => s.client);
   const advisor = useAtlasStore((s) => s.advisor);
   const accounts = useAtlasStore((s) => s.accounts);
@@ -92,6 +94,7 @@ function Inner() {
       classifications={classifications}
       now={now.toISOString()}
       variant={variant}
+      layout={layout}
     />
   );
 }

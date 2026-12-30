@@ -260,9 +260,10 @@ export function applyWithActionRecord(
   current: Holding[],
   approvedRecommendations: Recommendation[],
   accounts: Account[],
-  fx: FxContext
+  fx: FxContext,
+  options: EvaluatorOptions = {}
 ): ProposedPortfolio & { applied: AppliedAction[] } {
-  return applyAtomically(current, approvedRecommendations, accounts, fx);
+  return applyAtomically(current, approvedRecommendations, accounts, fx, options);
 }
 
 // The core: legacy per-holding application, plus D2 proposed investments
