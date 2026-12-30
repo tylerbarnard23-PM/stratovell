@@ -95,3 +95,47 @@ Every change that adds or alters a material calculation ships with:
   with its own fingerprint.
 - Codex reviews the financial logic and the test expectations independently before a change merges, and its material
   findings are resolved first.
+
+## 9. Development and PR-review checklist (mandatory)
+
+Documenting this standard was not enough: PR #214 shipped a percentage-point change computed by subtracting two
+rounded percentages, counts over the wrong scope and target comparisons over a partial denominator, each with tests
+that agreed with the code ([PR214_CORRECTIONS.md](roadmap/PR214_CORRECTIONS.md)). Every change that adds, moves or
+displays a financial figure answers each item below in its impact note, and the reviewer checks each one.
+
+**Before the code**
+
+- [ ] The figure's definition is written down: formula, inputs, units and currency, denominator, scope (which accounts,
+  which lines, cash and new positions included or not), valuation dates and rates, exclusions, missing-data rule,
+  rounding.
+- [ ] The expected results are calculated independently (by hand, a spreadsheet or a scratch script that shares no code
+  with Stratovell) and recorded before the implementation, including at least one case where rounding the endpoints
+  first would give a different answer.
+- [ ] Every surface that shows the figure is listed: application pages, "How calculated", each client document layout,
+  the advisor record, the connector and the Stratovell AI.
+
+**In the code**
+
+- [ ] The figure comes from one engine function in `src/engines/`. A page, component, PDF template, hook, route or AI
+  tool formats it and never derives it (no sums, differences, ratios or counts of financial values outside an engine).
+- [ ] Rounding happens only at presentation. Nothing is computed from a rounded or formatted value.
+- [ ] A partial denominator is labelled where the figure is shown, and conclusions that need the whole scope (target
+  comparisons, drift, distance to target, concentration shares) are withheld.
+- [ ] Approved, simulated and recorded figures are labelled as such where they are shown.
+
+**In the tests**
+
+- [ ] Expected values are the independently calculated ones, written as literals with the arithmetic in a comment, not
+  values read back from the code under test.
+- [ ] Boundary cases: an unvalued holding, a missing exchange rate, an empty or zero denominator, an excluded account, a
+  new position, a keep-current proposal, a blocked or left-out action.
+- [ ] Reconciliation: the same frozen inputs give the same figure on every surface listed above.
+- [ ] The regression test fails on the code before the fix.
+- [ ] `tests/standards/presentationArithmetic.test.ts` passes: it rejects new arithmetic on rounded values in
+  presentation files.
+
+**At review**
+
+- [ ] Codex (or another independent reviewer) checks the financial logic and the test expectations, not only the
+  diff's style, and its material findings are resolved before merge.
+

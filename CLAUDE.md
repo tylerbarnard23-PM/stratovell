@@ -15,7 +15,7 @@ Stratovell is a synthetic-data wealth-proposal demo (Next.js, TypeScript, Zustan
 - `tests/`: Vitest suites by area. `tests/fixtures/private/` is git-ignored.
 
 ## Financial and state integrity
-- Every calculation follows the mandatory [Financial Calculation and Explainability Standard](docs/FINANCIAL_CALCULATION_STANDARD.md): documented formulas, independently calculated test expectations, invariants, one deterministic path, explainable results, nothing invented, and Codex review of financial logic.
+- Every calculation follows the mandatory [Financial Calculation and Explainability Standard](docs/FINANCIAL_CALCULATION_STANDARD.md): documented formulas, independently calculated test expectations, invariants, one deterministic path, explainable results, nothing invented, and Codex review of financial logic. Answer its §9 checklist for any change that adds, moves or displays a figure.
 - Use the one shared evaluator and engines in `src/engines/`. Do not add a second calculation path in a page, hook, route or the Copilot.
 - Current holdings are observed data. Drafts, approvals and PDF prose are separate. Preserve source, currency and date integrity, FX handling and every readiness gate, in the browser and in the final-PDF route.
 - Before changing a financial or persisted contract, follow [docs/CONTRACT_IMPACT_CHECKLIST.md](docs/CONTRACT_IMPACT_CHECKLIST.md): write the impact note first and cover each consumer.

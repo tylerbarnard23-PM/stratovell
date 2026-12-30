@@ -21,6 +21,7 @@ Put a short note in the implementation PR or issue before the first edit. For ea
 | Privacy and authority | Synthetic data only, no new service, key or provider, advisor authority unchanged | see CLAUDE.md |
 
 ## Evidence rules
+- A change that adds, moves or displays a financial figure answers the checklist in [FINANCIAL_CALCULATION_STANDARD.md §9](FINANCIAL_CALCULATION_STANDARD.md#9-development-and-pr-review-checklist-mandatory) in its impact note.
 - Expected financial results are calculated independently of the code under test (by hand or in a spreadsheet) and recorded before the implementation. A rendering hash proves stability, never correctness.
 - Prefer behavior through real engines, store actions and backup paths over tests that mirror the implementation.
 - When a persisted shape changes, ship the migration and every supported backup upgrade together, and test export, restore and reload through the real paths.
