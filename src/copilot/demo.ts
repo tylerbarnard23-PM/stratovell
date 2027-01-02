@@ -2,7 +2,7 @@ import type { AssetClass } from "@/domain/types";
 import { ASSET_CLASS_LABELS } from "@/domain/assetTaxonomy";
 import { formatCurrency } from "@/utils/formatting";
 import type { CopilotResult } from "./agent";
-import { checkFigures, tradeEvidence, withHeldSentences } from "./evidence";
+import { checkFigures, draftClaimTexts, tradeEvidence, withHeldSentences } from "./evidence";
 import { runOrigin } from "@/engines/recommendationOrigin";
 import type { CopilotSnapshot } from "./snapshot";
 import { CopilotContext, executeTool, type ToolCallRecord } from "./tools";
@@ -135,8 +135,8 @@ export function runDemoCopilot(snapshot: CopilotSnapshot, question: string): Cop
         priority: i.severity === "critical" ? "high" : "medium",
         title: `Trim ${h.name} to reduce single-issuer concentration`,
         rationale: `${h.name} is ${sim.pct_of_investible_before}% of investible assets. Trimming ${money(trim)} brings it to ${sim.pct_of_investible_after}% (${money(sim.before)} to ${money(sim.after)}), with proceeds held as cash in the same account.`,
-        risk_tradeoff: "Realizes gains on a long-held position and gives up some upside if it keeps outperforming.",
-        tax_note: h.cost_basis != null ? `Cost basis on file: ${money(h.cost_basis)}. Review realized-gain impact and lot selection.` : "Cost basis missing; confirm before sizing the sale.",
+        risk_tradeoff: `${saleGainOrLoss(h)} The sale also gives up some upside if the holding keeps outperforming.`,
+        tax_note: h.cost_basis != null ? `Cost basis on file: ${money(h.cost_basis)}. Review the tax effect and lot selection.` : "Cost basis isn't recorded, so the tax effect of the sale can't be stated; record it before approving the sale.",
         implementation_step: "Confirm lots and timing with the client, then stage the sale across tax years if appropriate.",
       });
     } else if (i.category === "fees" && holdingId) {
@@ -146,7 +146,7 @@ export function runDemoCopilot(snapshot: CopilotSnapshot, question: string): Cop
         priority: "medium",
         title: `Review lower-cost alternative to ${i.title.split(" has ")[0]}`,
         rationale: `${i.title}. ${i.detail}`,
-        client_benefit: "Lower ongoing cost for the same exposure.",
+        client_benefit: "A lower ongoing cost, if a comparable lower-cost fund is chosen; the saving depends on the fund chosen and the amount moved.",
         implementation_step: "Identify a comparable lower-cost vehicle and check for exit fees or tax consequences.",
       });
     } else if (i.category === "data_quality" && i.severity === "critical" && holdingId) {
@@ -187,8 +187,9 @@ export function runDemoCopilot(snapshot: CopilotSnapshot, question: string): Cop
 }
 
 function result(ctx: CopilotContext, trace: ToolCallRecord[], answer: string): CopilotResult {
-  // The scripted prose is checked the same way as a model's (UI polish PR 4: the trades support their own figures).
-  const figures = checkFigures([answer, ...ctx.drafts.map((d) => d.rationale)].map((t) => ctx.withoutUntrusted(t)), [...ctx.evidence.map((e) => e.numbers), tradeEvidence(ctx.drafts, ctx.fxContext)]);
+  // The scripted prose is checked the same way as a model's (UI polish PR 4: the trades support their own figures), in
+  // every client-visible field of the drafts (#216 A3), not only the rationale.
+  const figures = checkFigures([answer, ...draftClaimTexts(ctx.drafts)].map((t) => ctx.withoutUntrusted(t)), [...ctx.evidence.map((e) => e.numbers), tradeEvidence(ctx.drafts, ctx.fxContext)]);
   return {
     mode: "demo",
     status: "completed",
@@ -228,7 +229,21 @@ interface HoldingDetail {
   liquidity: string | null;
   pct_of_investible: number | null;
   reporting_value: number | null;
+  currency: string;
+  native_value: number | null;
   cost_basis: number | null;
+  cost_basis_currency: string | null;
+}
+
+/**
+ * #216 A3: what a sale does to the gain or loss on a position, stated only from its recorded cost basis in the holding's
+ * own currency. No holding period is recorded, so none is claimed.
+ */
+function saleGainOrLoss(h: HoldingDetail): string {
+  if (h.cost_basis == null || h.native_value == null || h.cost_basis_currency !== h.currency) return "The gain or loss on the sale isn't known: its cost basis isn't recorded.";
+  if (h.native_value > h.cost_basis) return "Selling realizes part of the recorded gain (the cost basis is below the value).";
+  if (h.native_value < h.cost_basis) return "Selling realizes part of the recorded loss (the cost basis is above the value).";
+  return "The recorded cost basis equals the value, so the sale realizes no gain or loss.";
 }
 interface ScopeSimulation {
   simulation_id: string;

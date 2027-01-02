@@ -191,12 +191,30 @@ Every figure is read from the raw fixture. The engine's outputs are cited, never
 | | "exceeds the household single-issuer concentration threshold" | 4,200 × $224.18 = $941,556, which is 4.89% of the household's $19,236,541.91 of assets. With the Apple 4.40% 2033 bond ($493,000) it is 7.46%. The engine's single-issuer review level is 8%, and it raises no concentration finding for Apple. | Contradicted by the engine | "below Stratovell's single-issuer review level, so a trim is a diversification choice" |
 | | "freed capital available for diversifying allocations" | No purchase or use of the proceeds is recorded. | Unsupported (funding) | "The proceeds stay as cash in the account until a use is chosen" |
 | | "Capital gains realization in taxable account" | The gain is supported: cost basis $412,000 is below the $941,556 value. The account's tax treatment isn't recorded. | Gain supported; "taxable" unsupported | "A sale realizes part of the recorded gain (cost basis below value); the account's tax treatment isn't recorded" |
-| | "long-term holdings" | No acquisition date or lot is recorded. | Unsupported | "Whether the gain is long- or short-term isn't recorded" |
+| | "long-term holdings" | No acquisition date or lot is recorded. | Unsupported | "The lots' acquisition dates aren't recorded, so the holding period isn't established" |
 | `rec_currency_review` | "Review CHF cash exposure" | `h_chf_nestle` is Nestlé SA stock (2,200 × CHF 88.12), asset class equity, not cash. | Wrong | "Review the CHF exposure of the Nestlé holding" |
 | `rec_pay_mortgage` | "higher after-tax cost than current high-quality municipal yields" | The 5.875% rate is recorded. No yield, tax rate or tax treatment is recorded. | Unsupported | The recorded rate only |
 | | "Modeling 5-year accelerated paydown…" | Nothing has been modelled. | Unsupported (claims a calculation) | "Stratovell hasn't modelled either" |
 | `rec_review_pe_value` | "Most recent valuation is March 31" | Valuation date 2026-03-31. | Supported | Unchanged |
 | `rec_business_valuation` | "a material share of net worth … valued by advisor estimate only" | 21.8% of assets (the engine's own concentration finding). The valuation source is a manual advisor estimate. | Supported | Unchanged |
+
+### Claim inventory (advisor-written and Claude-written recommendations)
+
+The engines are the only source of a financial result. The wording may explain a result; it never creates one. For
+each kind of factual claim, this is where the authoritative value comes from and what checks the wording today.
+
+| Claim | Authoritative source | Claude's drafts (connector, hosted agent, scripted demo) | The advisor's own wording |
+|---|---|---|---|
+| A figure (an amount, a weight, a percentage) | The shared evaluator, the valuation and the evidence register | Every figure in every client-visible field is checked against the engine's evidence (`checkFigures`). A figure it can't match holds its sentence out of the client document until the advisor corrects or confirms it (`heldSentences`). The scripted demo now checks every field too, not only the rationale. | Not checked. The action's own size, proceeds, weights and effect are calculated and shown beside it, so the document's figures never come from the wording. |
+| The size of an action | The action's stated amount or target. The evaluator refuses an unsized or oversized action (A1). | Stratovell sizes every leg it builds. | An unsized recommendation shows no effect and can't be approved until it is sized. |
+| A realized gain or loss, a tax effect | The recorded cost basis and the account's recorded tax treatment (`actionTaxFacts`). A missing basis is never zero; an account type never stands in for a tax treatment. | A missing fact is listed beside the action. The demo's wording now follows the recorded basis. | The same facts are listed beside the action. The wording itself isn't read. |
+| A fee saving | The recorded expense ratios of the fund sold and the fund bought | No saving is stated until a replacement and its size are chosen. | Not checked. The client document's fee note uses only recorded ratios and states no saving for a holding without one. |
+| Funding (cash for a purchase or a withdrawal) | The evaluator's funding result and the frozen withdrawal information (A2) | Figures are checked as above. Funding wording isn't parsed. | Not checked. The funding result is shown beside the action and in How calculated. |
+| Execution | None: Stratovell places no trade | The skill forbids saying or implying that anything was executed. | Not checked. The current client proposal and the screen presentation state "No trade has been placed". |
+
+**Known gap (Phase B5).** The advisor's own wording isn't checked against the engines, because the approved text is
+the advisor's. The recommendation builder (B5) is where a non-blocking check of the advisor's figures would belong,
+using the same `checkFigures`. It isn't part of this correction.
 
 ### The scripted demo's drafts
 
@@ -220,7 +238,8 @@ Every figure is read from the raw fixture. The engine's outputs are cited, never
 - a concentration claim must agree with the engine's findings;
 - a holding is described by its recorded asset class;
 - nothing is described as carried out;
-- the three cost-basis cases of the demo's trim, and the demo's fee benefit.
+- the three cost-basis cases of the demo's trim, and the demo's fee benefit;
+- every figure in the demo's drafts is checked against the engine, not only the rationale's.
 
 The sample-valuation baseline (`tests/valuationFx.test.ts`) reads the recommendations section of the captured document
 through the same old-to-new wording.
