@@ -119,3 +119,48 @@ the earlier rule, which cut the sale off at a full exit.
 - Its issued, advisor-record and meeting documents are byte-identical to those 56be412 renders (SHA-256 pinned in
   `tests/acceptanceCorrections/oversizedHistorical.test.ts`). That needed the template's two remaining evaluator
   calls (the modeled-action set and the per-action effect) to receive the version's rule.
+
+## A2. How calculated uses the frozen withdrawal information
+
+**Finding (owner UAT on #216).** The approved presentation's How calculated asked the advisor to confirm the reserve
+again, although the version had frozen it. ChatGPT's commits on this branch (`86ea74f`, `3e37675`, `8177ded`, `c3afd72`) pass the
+version's frozen withdrawal reserve (`SnapshotInputs.withdrawalReserve`) to the comparison engine, which reads it with
+`clientLiquidity`, the function the issued document's Liquidity section uses. So the presentation and the document
+cannot disagree.
+
+**Validation of those commits, from the raw Lindqvist-Adeyemi inputs.** Recorded cash 150,000. The approved actions
+sell 350,000 and 100,000, buy 200,000, and switch 400,000 into a linked purchase of 400,000 (net zero), so proposed cash
+is 150,000 + 350,000 + 100,000 − 200,000 = 400,000. The account's reserve is 115,000: 100,000 confirmed for the planned
+withdrawal of 100,000 within a year, and 15,000 of its own. Headroom is 150,000 − 115,000 = 35,000 now and
+400,000 − 115,000 = 285,000 after.
+
+| Case | Set aside (withdrawal part, after the own reserve) | Coverage |
+|---|---|---|
+| As approved | min(100,000, 400,000 − 15,000) = 100,000 | full |
+| 50,000 confirmed for the withdrawal (own 65,000) | min(50,000, 400,000 − 65,000) = 50,000 | partial: 50,000 not set aside |
+| No withdrawal reserve frozen | 0 | none |
+| Designated cash line unvalued (GBP, no rate) | can't be checked | unknown |
+| Withdrawal answer not reviewed | — | not established by the records |
+
+The commits matched the first three rows. No case asked for a new confirmation.
+
+**Two gaps, corrected here.**
+- *Reliance on proposed transactions.* "Set aside in full" did not say whether recorded cash already holds the money or
+  it depends on the proposed sales. The explanation now also evaluates the same frozen reserve against recorded cash
+  alone (the version's current desk):
+  - recorded cash 150,000: 150,000 − 15,000 = 135,000 ≥ 100,000, so "Recorded cash already holds it";
+  - recorded cash 50,000: 50,000 − 15,000 = 35,000, proposed 300,000, so "It relies on the proposed transactions:
+    recorded cash holds $35,000 of it";
+  - recorded cash 10,000 (below the own reserve): "recorded cash holds none of it".
+- *Unverifiable cases.* A cash line that can't be valued was shown as "$0 (recorded)", which reads as no cash. The
+  cash cell now names the cash it leaves out ("$0 (recorded; Cash not valued)"), on the advisor's Compare page too.
+  A withdrawal the approved records don't establish (its answer not reviewed) is no longer restated in a "Planned
+  withdrawal" row; the explanation says it cannot be checked.
+
+**The four kinds of cash, as the explanation now separates them:** recorded cash (the "Cash in scope" current cell),
+the account's own operating reserve and the part earmarked for the planned withdrawal (the "Reserve earmarking" row),
+and cash that depends on proposed transactions (the reliance sentence in "Funding").
+
+**Unchanged.** The issued documents and their Liquidity section (no layout change, so no marker), readiness, the
+live Compare page's funding messages, and every stored version. Tests:
+`tests/clientPresentation/meetingExplanation.test.ts`.
