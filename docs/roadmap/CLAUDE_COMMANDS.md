@@ -24,6 +24,8 @@ Inspect → make a short design/contract note in the issue/implementation PR (fo
 
 Every command that touches a figure applies the [Financial Calculation and Explainability Standard](../FINANCIAL_CALCULATION_STANDARD.md): the impact note carries the calculation validation plan with independently calculated expected results before any runtime code, and Codex reviews the financial logic and the test expectations.
 
+Every command that changes an advisor workflow also applies the [Advisor Workflow and Usability Standard](../ADVISOR_USABILITY_STANDARD.md): the impact note answers its §4 checklist, and the PR reports before-and-after browser measurements or says which were not taken.
+
 ## Current command: roadmap priority 3, the compact client meeting proposal (29 December 2026)
 
 Start from production `6d29dc1` on `feat/compact-client-proposal`. Package: the calculation standard and inventory, advisor-facing "How calculated" explanations from the shared evaluator, the `executive-v4` meeting proposal (`meeting-v1`) beside the full client proposal and the advisor record, and the fix for concurrent PDF launches (`spawn ETXTBSY`). Design, impact note, validation plan and results: [COMPACT_CLIENT_PROPOSAL.md](COMPACT_CLIENT_PROPOSAL.md). Effort High (financial documents and a frozen layout contract). Excludes merge, deployment, priority 4, connector or plugin changes and the call budget.

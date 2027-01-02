@@ -1,7 +1,8 @@
 # Handoff history: 29–30 December 2026
 
 Moved from [CLAUDE_HANDOFF.md](CLAUDE_HANDOFF.md) on 30 December 2026, when priority 4 started. Both items below are
-released: #212 (`b9bfa51`) and #214 (`83c074e`).
+released: #212 (`b9bfa51`) and #214 (`83c074e`). The priority 4 checkpoint that follows them was moved here on 2 January
+2027; it is released as #215 (`56be412`).
 
 ## 30 December 2026: compact client meeting proposal, correction round
 
@@ -35,3 +36,36 @@ released: #212 (`b9bfa51`) and #214 (`83c074e`).
 - **Priority order (owner):** corrections, then side-by-side scenarios, a 4–5 page meeting proposal, the interactive
   presentation, Claude marketplace readiness, ChatGPT integration:
   [ROADMAP.md](../ROADMAP.md#acceptance-corrections-and-approved-priority-order--29-december-2026).
+
+## 30 December 2026 (before the #215 release): interactive client presentation (priority 4)
+
+- **Production:** PR #214 released and independently verified by ChatGPT: approved head `0649fd6`, merge `83c074e`
+  (tree identical to the reviewed head), Vercel `dpl_3UgikknF59BoQbHK4Ku9w5PyM8ob` on both domains; main CI run
+  52706886986 passed. Rollback target: the #213 deployment `dpl_G5K5gPaKEK3AWykkJQgcWWxBCceq`, which cannot restore or
+  print an `executive-v4` version, so fix-forward is the primary recovery. Release record and production regression
+  evidence: [#214](https://github.com/tylerbarnard23-PM/stratovell/pull/214#issuecomment-8215319896).
+- **Correction:** PDF history entries have no `layout` field. A meeting proposal is identified by the server-issued file
+  name (`documentLabel`, `src/engines/pdfDocuments.ts`); [COMPACT_CLIENT_PROPOSAL.md](roadmap/COMPACT_CLIENT_PROPOSAL.md)
+  is corrected.
+- **Standard:** the mandatory [Financial Calculation and Explainability Standard](FINANCIAL_CALCULATION_STANDARD.md)
+  and its [inventory](roadmap/CALCULATION_INVENTORY.md) govern every workstream.
+- **Work:** priority 4 is implemented on `feat/client-presentation`, draft
+  [#215](https://github.com/tylerbarnard23-PM/stratovell/pull/215), from `83c074e`. It is a screen-first, advisor-led
+  presentation of an approved version on `/meeting/[id]`, built from the same content as the version's meeting proposal.
+  The final correction round on the review of `9a4b8ee` (CLIENT_PRESENTATION.md §7) is done:
+  - scope membership by account id, with a duplicate-name regression;
+  - frozen-figure and new-version guidance, with a route back to Deliver;
+  - a SAMPLE / DEMONSTRATION ONLY label on every section;
+  - reading keys and footer fit;
+  - the corrected document-view banner;
+  - 424 independently reconciled values;
+  - 205 documents compared with `83c074e`: HTML byte-identical, and PDFs identical apart from the files' own dates. The
+    earlier "124 renders" claim is withdrawn.
+  There is no persistence, schema, connector, plugin or call-budget change (`STORE_VERSION` 13, `MAX_CONNECTOR_CALLS`
+  30). Next: Codex review of the final commit on #215, then ChatGPT's final review and release decision. The PR stays a
+  draft; no merge or deployment without authorization.
+- **Tracked:** reserve versus planned-withdrawal wording and explicit proposed purchase and sale labels in the documents;
+  comprehensive-document pagination (#114); the explainability gaps in [PR214_CORRECTIONS.md §9](roadmap/PR214_CORRECTIONS.md),
+  including a completely empty investment scope; broader advisor- and AI-authored recommendation validation (§10).
+- **Outstanding:** genuine claude.ai production acceptance by a real signed-in session (never simulated); it is a
+  prerequisite for completing marketplace readiness. Priority 5 is not started and needs ChatGPT's authorization.

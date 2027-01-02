@@ -5,6 +5,18 @@ Tracking epic: [#36](https://github.com/tylerbarnard23-PM/stratovell/issues/36).
 
 **This is the accepted implementation direction and detailed backlog, not a claim that the features are built.** Each item below has its own plan and acceptance checks. The current save changes documentation and issue tracking only.
 
+## Advisor Workflow and Usability Standard — 2 January 2027
+
+The owner made advisor usability a **mandatory, cross-cutting requirement** beside the calculation standard below:
+[ADVISOR_USABILITY_STANDARD.md](docs/ADVISOR_USABILITY_STANDARD.md). Every workstream meets both, and financial
+accuracy wins where they conflict. Its ten principles: design around the advisor's objective; minimize clicks, manual
+confirmations and repeated data entry; automate routine processing where the inputs support it; show exceptions only
+when relevant; use familiar industry terms; make primary capabilities discoverable; show one obvious next action; offer
+calculation explanations on demand; preserve accessibility, accuracy and control integrity; and measure real workflows
+in a browser, not only test counts. The Phase A financial corrections, Phase B simplification workstreams and Phase D
+usability tests that follow from it are tracked in [POST_215_CORRECTIONS.md](docs/roadmap/POST_215_CORRECTIONS.md) and
+issue [#216](https://github.com/tylerbarnard23-PM/stratovell/issues/216).
+
 ## Financial Calculation and Explainability Standard — 29 December 2026
 
 The owner approved financial calculation integrity and explainability as a **mandatory, cross-cutting engineering

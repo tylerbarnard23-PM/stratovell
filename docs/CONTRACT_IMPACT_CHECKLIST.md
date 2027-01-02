@@ -9,6 +9,7 @@ Put a short note in the implementation PR or issue before the first edit. For ea
 | Area | What to confirm | Existing tests to extend |
 |---|---|---|
 | Calculations | The change meets the [Financial Calculation and Explainability Standard](FINANCIAL_CALCULATION_STANDARD.md): formula, inputs, units, currency, denominator, scope, dates, exclusions, rounding and missing data stated; expected results calculated independently and written in the note before the code; invariants, reconciliation and boundary cases tested | `scenarioComparison`, `calculationExplain` |
+| Advisor workflow | The change meets the [Advisor Workflow and Usability Standard](ADVISOR_USABILITY_STANDARD.md): its §4 checklist answered, with before-and-after browser measurements for a changed workflow | Browser walkthroughs on isolated origins, plus the suites of the screens changed |
 | Engine and ordering | Calculations, action order, atomic units, no silent fallback, no invented proceeds | `engines`, `proposalCurrency`, `fundedAlternatives` |
 | Desk and previews | Desk, contextual preview and Recommendations preview agree with the saved result; a blocked action is reported as such | `allocationDesk`, `recommendationPreview` |
 | Store paths | Save, approve, reject, reopen, undo, delete; cancelling leaves no change; current holdings never mutate | `allocationDesk`, `fundedAlternatives`, `backupConsistency` |

@@ -206,15 +206,18 @@ each kind of factual claim, this is where the authoritative value comes from and
 | Claim | Authoritative source | Claude's drafts (connector, hosted agent, scripted demo) | The advisor's own wording |
 |---|---|---|---|
 | A figure (an amount, a weight, a percentage) | The shared evaluator, the valuation and the evidence register | Every figure in every client-visible field is checked against the engine's evidence (`checkFigures`). A figure it can't match holds its sentence out of the client document until the advisor corrects or confirms it (`heldSentences`). The scripted demo now checks every field too, not only the rationale. | Not checked. The action's own size, proceeds, weights and effect are calculated and shown beside it, so the document's figures never come from the wording. |
-| The size of an action | The action's stated amount or target. The evaluator refuses an unsized or oversized action (A1). | Stratovell sizes every leg it builds. | An unsized recommendation shows no effect and can't be approved until it is sized. |
-| A realized gain or loss, a tax effect | The recorded cost basis and the account's recorded tax treatment (`actionTaxFacts`). A missing basis is never zero; an account type never stands in for a tax treatment. | A missing fact is listed beside the action. The demo's wording now follows the recorded basis. | The same facts are listed beside the action. The wording itself isn't read. |
-| A fee saving | The recorded expense ratios of the fund sold and the fund bought | No saving is stated until a replacement and its size are chosen. | Not checked. The client document's fee note uses only recorded ratios and states no saving for a holding without one. |
+| The size of an action | The action's stated amount or target. The evaluator refuses an unsized or oversized action (A1). | Stratovell sizes every leg of a proposed allocation. A draft without a size shows no effect and can't be approved until sized. | An unsized recommendation shows no effect and can't be approved until it is sized. |
+| A realized gain or loss, a tax effect | The recorded cost basis and the account's recorded tax treatment (`actionTaxFacts`). A missing basis is never zero; an account type never stands in for a tax treatment. | A missing fact is listed beside the action. Before approval, the rationale check (`approvalUncertainties`) lists a sale said to realize a gain or loss when no cost basis is recorded. The demo's wording now follows the recorded basis. | The same facts beside the action, and the same rationale check before approval. |
+| A comparative claim ("the largest holding") | The desk's current values in scope | Before approval, the rationale check lists a holding called the largest when another holding in scope is larger. | The same check. |
+| A fee saving | The recorded expense ratios of the fund sold and the fund bought | A stated saving is a figure, checked as above: no engine figure supports it, so its sentence is held. The demo states no saving until a replacement and its size are chosen. | Not checked. The client document's fee note uses only recorded ratios and states no saving for a holding without one. |
 | Funding (cash for a purchase or a withdrawal) | The evaluator's funding result and the frozen withdrawal information (A2) | Figures are checked as above. Funding wording isn't parsed. | Not checked. The funding result is shown beside the action and in How calculated. |
 | Execution | None: Stratovell places no trade | The skill forbids saying or implying that anything was executed. | Not checked. The current client proposal and the screen presentation state "No trade has been placed". |
 
-**Known gap (Phase B5).** The advisor's own wording isn't checked against the engines, because the approved text is
-the advisor's. The recommendation builder (B5) is where a non-blocking check of the advisor's figures would belong,
-using the same `checkFigures`. It isn't part of this correction.
+**Known gaps, already on the roadmap.** The two rationale checks read only the rationale, list the point for the advisor
+and never rewrite it. Other figures, comparisons, fee, funding and execution claims in the advisor's wording aren't read,
+and the client benefit, risk and tax fields aren't read at all. Extending the checks is the roadmap's existing
+*Recommendation validation* follow-up (PR #214 correction round), and the recommendation builder (B5) is where it would
+be built, with the same `checkFigures`. It isn't part of this correction.
 
 ### The scripted demo's drafts
 
@@ -243,3 +246,22 @@ using the same `checkFigures`. It isn't part of this correction.
 
 The sample-valuation baseline (`tests/valuationFx.test.ts`) reads the recommendations section of the captured document
 through the same old-to-new wording.
+
+## A4. Verification (head before this section: `9fa7e96`)
+
+All checks ran in the cloud container with fictional data only. Local results; CI repeats them on the push.
+
+| Check | Result |
+|---|---|
+| Typecheck | Clean |
+| Full suite (`TZ=UTC npx vitest run`) | 3,540 passed, 44 skipped, 4 failed. The 4 are `tests/pdfPageNotice.test.ts`, which fails locally with the container's Chromium and passes in CI (unchanged from production). |
+| Extraction eval | 2/2 |
+| Build | Succeeds |
+| Historical documents | 65 inputs exported by production code `56be412` (every release-case version in four layouts, the stored fixture versions and 13 live drafts), rendered by both trees: 205 documents each (HTML and PDF). All 142 documents of approved versions are byte-identical, HTML and PDF, once the PDF's two timestamps (`/CreationDate`, `/ModDate`) are set aside. 60 of the 63 live drafts are identical. |
+| The 3 live drafts that differ | The zero-denominator boundary case: a USD 10,000 trim of a holding valued at USD 0. Production cut the sale off at zero and printed a USD 0.00 → USD 0.00 change. This branch refuses it as larger than the holding (A1), so no change row is printed. The action is still listed under implementation with a reminder to confirm the cost basis before selling. Neither tree lets this case be approved. |
+| Backups and saved workspaces, forward | On this branch, both fictional backups downloaded from the #215 production deployments, and 10 saved #215 workspaces, restore with every approved version byte-identical, its fingerprint matching and its results reproduced by today's rule (no earlier rule needed): 12/12. |
+| Backups and saved workspaces, rollback | Backups and saved workspaces written by this branch for the 13 release cases restore on `56be412` with every approved version byte-identical and verified: 26/26. No stored format changed (store version 13, backup format `atlas-workspace-backup`). |
+| Browser, A1 as the owner found it | A fresh browser on an isolated `*.localhost` origin, the production build of this branch, the Harrow sample, a Reduce of Apple Inc. entered through the recommendation form. USD 1,000,000: the card reads "Can't be applied: Selling USD 1,000,000 of Apple Inc. is more than the USD 941,556 it holds at that point, so it can't be carried out as entered.", the same line appears under Before you approve as left out, and no proceeds are shown. USD 300,000 (control): Apple USD 941,556.00 → 641,556.00 (−31.86%), and the account's cash USD 184,200.00 → 484,200.00. Independently: 941,556 − 300,000 = 641,556; 300,000 ÷ 941,556 = 31.86%; 184,200 + 300,000 = 484,200. |
+
+Not done here: real PostgreSQL connector tests run in CI on the push; the Phase D usability tests are a later,
+separately authorized workstream; genuine signed-in Claude.ai acceptance remains outstanding.
