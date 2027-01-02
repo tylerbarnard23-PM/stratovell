@@ -597,7 +597,8 @@ export function executionProblems(input: { holdings: NormalizedHolding[]; accoun
   for (const action of input.actions) {
     // Left out by the evaluator because it would take an investment below zero (a linked group is reported as a unit).
     // ACCEPTANCE_CORRECTIONS.md finding 1: or because it changes a holding's value with no amount entered.
-    for (const b of run.blocked) if ((b.cause === "below_zero" || b.cause === "unsized") && b.recommendationIds.includes(action.id)) problems.push(b.reason);
+    // Issue #216 A1: or because it sells more than the holding holds at that point (refused, never resized).
+    for (const b of run.blocked) if ((b.cause === "below_zero" || b.cause === "unsized" || b.cause === "oversized") && b.recommendationIds.includes(action.id)) problems.push(b.reason);
     const at = run.applied.findIndex((x) => x.recommendationId === action.id);
     const done = run.applied[at];
     if (!done || done.saleRequested == null || done.saleRequested - (done.before - done.after) <= 0.005) continue;

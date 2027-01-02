@@ -145,6 +145,12 @@ export interface EvaluatorOptions {
    * Every new evaluation leaves such an action out as needing an explicit amount (ACCEPTANCE_CORRECTIONS.md finding 1).
    */
   implicitSize?: boolean;
+  /**
+   * Only for a version approved while a standalone sale larger than its holding was cut off at a full exit, crediting
+   * the holding's whole value (issue #216 A1): its stored results are checked, and the version shown, as approved.
+   * Every new evaluation refuses such a sale (cause "oversized"); readiness never passed one.
+   */
+  clampOversizedSale?: boolean;
 }
 
 /**
@@ -188,9 +194,10 @@ export interface BlockedUnit {
   reason: string;
   /**
    * Set when the action itself would take an investment below zero, or (`unsized`) changes a holding's value but was
-   * saved without an amount; readiness reports either as not executable.
+   * saved without an amount, or (`oversized`) is a sale of more than its holding holds at that point (issue #216 A1);
+   * readiness reports each as not executable.
    */
-  cause?: "below_zero" | "unsized";
+  cause?: "below_zero" | "unsized" | "oversized";
 }
 
 // Rate to convert 1 unit of `ccy` into the reporting currency, or null.
@@ -442,18 +449,24 @@ function applyCore(
         continue;
       }
       // A conversion's rounding never leaves an exit a fraction below zero.
-      value = investment && before >= 0 && next < 0 ? 0 : next;
-
-      // Record the cash side of this rec.
-      const change = value - before;
-      // A unit's sale must fit the position as it stands here: a clamped sale
-      // would fund the unit's purchase with proceeds that don't exist.
+      const after = investment && before >= 0 && next < 0 ? 0 : next;
+      // A sale must fit the position as it stands here, in saved order: a clamped sale would credit proceeds that
+      // don't exist. A unit is left out whole below; any other sale is refused and moves nothing (issue #216 A1).
       const wanted =
         SALE.has(rec.type) && amounts.actionAmount != null && !h.isLiability
           ? amounts.actionAmountUnit === "percent"
             ? Math.abs(before) * (Math.abs(amounts.actionAmount) / 100)
             : Math.abs(amounts.actionAmount)
           : null;
+      if (!isUnit(rec) && !options.clampOversizedSale && amounts.proposedValue == null && wanted != null && wanted - (before - after) > 0.005) {
+        refused.add(rec.id);
+        blockedCore.push({ unitId: unitIdOf(rec), recommendationIds: [rec.id], accountId: h.accountId, reason: oversizedReason(rec, h, wanted, before, done.length > 0, fx.reportingCurrency), cause: "oversized" });
+        continue;
+      }
+      value = after;
+
+      // Record the cash side of this rec.
+      const change = value - before;
       done.push({ recommendationId: rec.id, holdingId: h.id, before, after: value, saleRequested: amounts.proposedValue == null ? wanted : null });
       if (isUnit(rec) && wanted != null && wanted - (before - value) > 0.005) {
         blockedCore.push({
@@ -741,6 +754,13 @@ const amountText = (n: number) => n.toLocaleString("en-US", { maximumFractionDig
 function unsizedReason(rec: Recommendation, h: Holding): string {
   const what = rec.type === "pay_down_debt" ? "pay down" : rec.type === "sell" || rec.type === "raise_cash" ? "sell" : "reduce";
   return `"${rec.title}" doesn't say how much of ${h.assetName} to ${what}, so it isn't applied. Enter an explicit amount or percentage (100% for a full exit), or a target value.`;
+}
+
+/** Why a sale larger than its holding at that point isn't applied; the same wording readiness has always used. */
+function oversizedReason(rec: Recommendation, h: Holding, wanted: number, before: number, later: boolean, reportingCurrency: CurrencyCode): string {
+  const entered =
+    rec.currency && rec.currency !== reportingCurrency && rec.actionAmount != null && rec.actionAmountUnit !== "percent" ? ` (entered as ${rec.currency} ${amountText(Math.abs(rec.actionAmount))})` : "";
+  return `Selling ${reportingCurrency} ${amountText(wanted)}${entered} of ${h.assetName} is more than the ${reportingCurrency} ${amountText(Math.max(0, before))} it holds at that point${later ? ", after the actions on it before this one" : ""}, so it can't be carried out as entered.`;
 }
 
 function belowZeroReason(rec: Recommendation, h: Holding, before: number, next: number, reportingCurrency: CurrencyCode): string {

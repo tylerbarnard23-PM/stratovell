@@ -626,7 +626,7 @@ function simulate(ctx: CopilotContext, input: z.infer<typeof SimulateInput>) {
       pct_of_investible_after: null,
       cash_movements: [],
       shortfalls: [],
-      note: preview.warnings.find((w) => w.kind === "missing_rate" || w.kind === "unvalued" || w.kind === "funding" || w.kind === "needs_amount")?.message ?? "This recommendation can't be simulated.",
+      note: preview.warnings.find((w) => w.kind === "missing_rate" || w.kind === "unvalued" || w.kind === "funding" || w.kind === "needs_amount" || w.kind === "oversized")?.message ?? "This recommendation can't be simulated.",
     };
   }
   const { before, after, change } = position;
@@ -1882,7 +1882,8 @@ const AI_MARK = "__ai_proposal__";
  * a refusal that restates it). A request is never evidence that a holding is worth it; what the evaluator applied
  * is returned separately (applied_amount).
  */
-const REQUEST_KEYS = new Set(["requested_amount", "not_draftable_reason"]);
+// #216 A1: an evaluator refusal (`blocked`) restates the size asked for, e.g. an oversized sale, so it is a request too.
+const REQUEST_KEYS = new Set(["requested_amount", "not_draftable_reason", "blocked"]);
 const REQUEST_MARK = "__requested__";
 /** Fractions (0.1 = 10%). No tool returns one today; the checker still reads a fraction as its percentage. */
 const RATIO_KEYS = new Set<string>();
