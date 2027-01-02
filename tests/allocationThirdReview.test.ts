@@ -179,8 +179,9 @@ describe("finding 2: the evaluator's per-action amounts and order", () => {
 
   it("linked bond sale, equity sale, linked equity buy: the middle sale fails (the evaluator applies it before the buy)", async () => {
     const m = await restored(["sale_leg", "big_sale", "buy_leg"]);
-    // What the evaluator does with this order: the sale is cut to 350,000, then the buy adds 30,000.
-    expect(equityAfter(m)).toBe(30_000);
+    // #216 A1: the oversized sale is refused, never cut to 350,000: it moves nothing, then the buy adds 30,000
+    // (350,000 + 30,000 = 380,000). Readiness and issuance still refuse the version.
+    expect(equityAfter(m)).toBe(380_000);
     expect(failing(m)).toContain(EXECUTABLE);
     expect(detail(m, EXECUTABLE)).toMatch(/Selling USD 365,000 of Fictional Equity Fund is more than the USD 350,000 it holds at that point/);
     expect(store(m).approveVersion("Should be refused.").ok).toBe(false);

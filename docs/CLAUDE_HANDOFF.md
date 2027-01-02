@@ -1,37 +1,33 @@
 # Handoff
 
-## 30 December 2026 (latest): interactive client presentation (priority 4)
+## 2 January 2027 (latest): #216 Phase A financial corrections, draft #217
 
-- **Production:** PR #214 released and independently verified by ChatGPT: approved head `0649fd6`, merge `83c074e`
-  (tree identical to the reviewed head), Vercel `dpl_3UgikknF59BoQbHK4Ku9w5PyM8ob` on both domains; main CI run
-  52706886986 passed. Rollback target: the #213 deployment `dpl_G5K5gPaKEK3AWykkJQgcWWxBCceq`, which cannot restore or
-  print an `executive-v4` version, so fix-forward is the primary recovery. Release record and production regression
-  evidence: [#214](https://github.com/tylerbarnard23-PM/stratovell/pull/214#issuecomment-8215319896).
-- **Correction:** PDF history entries have no `layout` field. A meeting proposal is identified by the server-issued file
-  name (`documentLabel`, `src/engines/pdfDocuments.ts`); [COMPACT_CLIENT_PROPOSAL.md](roadmap/COMPACT_CLIENT_PROPOSAL.md)
-  is corrected.
-- **Standard:** the mandatory [Financial Calculation and Explainability Standard](FINANCIAL_CALCULATION_STANDARD.md)
-  and its [inventory](roadmap/CALCULATION_INVENTORY.md) govern every workstream.
-- **Work:** priority 4 is implemented on `feat/client-presentation`, draft
-  [#215](https://github.com/tylerbarnard23-PM/stratovell/pull/215), from `83c074e`. It is a screen-first, advisor-led
-  presentation of an approved version on `/meeting/[id]`, built from the same content as the version's meeting proposal.
-  The final correction round on the review of `9a4b8ee` (CLIENT_PRESENTATION.md §7) is done:
-  - scope membership by account id, with a duplicate-name regression;
-  - frozen-figure and new-version guidance, with a route back to Deliver;
-  - a SAMPLE / DEMONSTRATION ONLY label on every section;
-  - reading keys and footer fit;
-  - the corrected document-view banner;
-  - 424 independently reconciled values;
-  - 205 documents compared with `83c074e`: HTML byte-identical, and PDFs identical apart from the files' own dates. The
-    earlier "124 renders" claim is withdrawn.
-  There is no persistence, schema, connector, plugin or call-budget change (`STORE_VERSION` 13, `MAX_CONNECTOR_CALLS`
-  30). Next: Codex review of the final commit on #215, then ChatGPT's final review and release decision. The PR stays a
-  draft; no merge or deployment without authorization.
-- **Tracked:** reserve versus planned-withdrawal wording and explicit proposed purchase and sale labels in the documents;
-  comprehensive-document pagination (#114); the explainability gaps in [PR214_CORRECTIONS.md §9](roadmap/PR214_CORRECTIONS.md),
-  including a completely empty investment scope; broader advisor- and AI-authored recommendation validation (§10).
-- **Outstanding:** genuine claude.ai production acceptance by a real signed-in session (never simulated); it is a
-  prerequisite for completing marketplace readiness. Priority 5 is not started and needs ChatGPT's authorization.
+- **Governing instruction:** the owner's "Financial Integrity and Advisor Workflow Simplification" (2 January 2027,
+  [#216](https://github.com/tylerbarnard23-PM/stratovell/issues/216)). Phase A (financial corrections) first; Phases B
+  (simplification), C (usability standard) and D (usability tests) follow only with authorization. Marketplace
+  readiness and ChatGPT integration are paused.
+- **Work:** on `fix/post-215-advisor-acceptance`, draft [#217](https://github.com/tylerbarnard23-PM/stratovell/pull/217),
+  from production `56be412`. Record of findings, rules, independent expectations and evidence:
+  [POST_215_CORRECTIONS.md](roadmap/POST_215_CORRECTIONS.md).
+  - A1: a sale larger than the holding is refused everywhere and moves no money; earlier versions keep their results
+    under an explicit earlier rule.
+  - A2: How calculated uses the frozen withdrawal information (ChatGPT's commits, validated), and says whether the money
+    set aside relies on the proposed transactions.
+  - A3: the sample recommendations and the scripted demo state only what the records support; claim inventory for
+    advisor- and Claude-written recommendations.
+  - A4: full local checks, 142 approved-version documents byte-identical to production, backups and saved workspaces
+    compatible both ways, and the owner's case reproduced in a browser.
+- **Standard:** the new mandatory [Advisor Workflow and Usability Standard](ADVISOR_USABILITY_STANDARD.md) (Phase C)
+  stands beside the [Financial Calculation and Explainability Standard](FINANCIAL_CALCULATION_STANDARD.md).
+- **Next:** Codex review of #217, then ChatGPT's review and a pinned merge decision. The PR stays a draft; no merge or
+  deployment without authorization. Genuine signed-in Claude.ai acceptance remains outstanding and is never simulated.
+
+## Previous checkpoint (30 December 2026): independent post-#215 advisor acceptance
+
+- **Production:** #215 merged at reviewed head `74f3663`, merge `56be412`, Vercel `dpl_ECeoGkMnsueDGJP2QcMnGScBKxWp`; GitHub/Vercel metadata and both successful CI jobs verified. Release record: [#215](https://github.com/tylerbarnard23-PM/stratovell/pull/215#issuecomment-8228580980). Rollback #214, fix-forward preferred.
+- **Manual cloud walkthrough:** fictional Harrow completed through a legitimate $50,000 sale, version approval, all three document downloads and five presentation sections. No genuine Claude.ai acceptance, paid calls, PDF content inspection or backup restore in this walkthrough.
+- **Material findings [#216](https://github.com/tylerbarnard23-PM/stratovell/issues/216):** an oversize $1m sale of a $941,556 holding is clamped in preview and overstates available proceeds; final version approval correctly blocks it. Frozen presentation overview correctly shows $150k earmarked but How calculated asks to confirm the reserve. Draft branch `fix/post-215-advisor-acceptance` proposes a screen-only frozen liquidity trace fix with literal regressions; full CI and independent review are pending. Oversize-sale evaluator correction still outstanding; preserve historical rules and legally ordered action dependencies. Also track sample wording, first-run ease and rationale claims.
+- **Next:** finish #216 on the same branch, independently reconcile results across surfaces, verify unchanged historical documents and backup/fingerprints, review and stop for pinned merge authorization. Marketplace #5 remains paused; genuine signed-in Claude.ai acceptance is still outstanding. All development is in cloud only.
 
 ## Working agreements
 

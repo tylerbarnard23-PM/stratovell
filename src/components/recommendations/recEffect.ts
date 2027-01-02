@@ -72,7 +72,7 @@ export function summarizePreview(p: RecommendationPreview, style: DirectionStyle
       const need = p.warnings.find((w) => w.kind === "needs_amount");
       if (need) return { headline: `Needs an amount: ${need.message}`, tone: "warning", ...empty };
       return {
-        headline: `Can't be applied: ${p.warnings.find((w) => w.kind === "missing_rate" || w.kind === "unvalued" || w.kind === "funding")?.message ?? "a rate is missing."}`,
+        headline: `Can't be applied: ${p.warnings.find((w) => w.kind === "missing_rate" || w.kind === "unvalued" || w.kind === "funding" || w.kind === "oversized")?.message ?? "a rate is missing."}`,
         tone: "warning",
         ...empty,
       };

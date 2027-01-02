@@ -1,4 +1,5 @@
 import type { CurrencyCode } from "@/domain/types";
+import type { ClientLiquidity } from "./clientLiquidity";
 import { formatCalendarDate, formatCurrency, formatPercent } from "@/utils/formatting";
 import type { ScenarioColumn, ScenarioComparison, ScenarioFigures, ScenarioReserve, ScopeGroup } from "./scenarioComparison";
 
@@ -239,15 +240,47 @@ function reserveCell(r: ScenarioReserve | undefined): string | null {
   return `${money(r.available, r.currency)} − ${money(r.reserve, r.currency)} reserve = ${outcome}`;
 }
 
+/** Format the document evaluator’s frozen coverage; never ask for a new live confirmation here. */
+function frozenFundingText(liquidity: ClientLiquidity, recorded?: ClientLiquidity): string | null {
+  if (liquidity.kind === "none") return null;
+  if (liquidity.kind === "unchecked") return "The planned withdrawal cannot be checked from the approved records.";
+  const amount = money(liquidity.amount, liquidity.currency);
+  if (liquidity.coverage === "unknown" || liquidity.setAside == null || liquidity.uncovered == null) return "Whether the planned withdrawal is set aside cannot be checked from the approved records.";
+  if (liquidity.coverage === "none") return `None of the ${amount} withdrawal is set aside in the accounts this proposal covers, as approved.`;
+  // #216 A2: whether recorded cash already holds what is set aside, or it relies on the proposed transactions.
+  const today = recorded?.kind === "planned" && recorded.coverage !== "unknown" ? recorded.setAside : null;
+  const part = liquidity.coverage === "full" ? "it" : "the part set aside";
+  const source =
+    today == null
+      ? ""
+      : today + 0.005 >= liquidity.setAside
+        ? ` Recorded cash already holds ${part}.`
+        : ` It relies on the proposed transactions: recorded cash holds ${today > 0.005 ? `${money(today, liquidity.currency)} of it` : "none of it"}.`;
+  if (liquidity.coverage === "full") return `The ${amount} withdrawal is set aside in full in the accounts this proposal covers, as approved.${source}`;
+  return `${money(liquidity.setAside, liquidity.currency)} of the ${amount} withdrawal is set aside as approved; ${money(liquidity.uncovered, liquidity.currency)} is not set aside in the accounts this proposal covers.${source}`;
+}
+
+/** #216 A2: a cash figure that leaves out cash it can't value says so, rather than reading as all the cash there is. */
+function cashCell(f: ScenarioFigures, cur: CurrencyCode, tag: string): string {
+  return `${money(f.cash.total, cur)} (${tag}${f.cashUnvalued.length ? `; ${f.cashUnvalued.join(", ")} not valued` : ""})`;
+}
+
 function liquidityExplanation(c: ScenarioComparison, g: ScopeGroup, scenarios: ScenarioColumn[], cur: CurrencyCode, client = false): CalculationExplanation {
   const accounts = unique([...g.current.reserves, ...scenarios.flatMap((s) => s.after.reserves)].map((r) => r.accountId));
   const rows: ExplanationRow[] = accounts.map((id) => {
     const name = [...g.current.reserves, ...scenarios.flatMap((s) => s.after.reserves)].find((r) => r.accountId === id)!.accountName;
     return { label: `${name} reserve`, cells: [reserveCell(g.current.reserves.find((r) => r.accountId === id)), ...scenarios.map((s) => reserveCell(s.after.reserves.find((r) => r.accountId === id)))] };
   });
-  rows.push({ label: "Cash in scope", cells: [`${money(g.current.cash.total, cur)} (recorded)`, ...scenarios.map((s) => `${money(s.after.cash.total, cur)} (${proposedTag(s)})`)] });
-  if (c.shared.withdrawal) rows.push({ label: "Planned withdrawal", cells: [c.shared.withdrawal, ...scenarios.map(() => c.shared.withdrawal)] });
-  if (scenarios.some((s) => s.liquidity.message)) rows.push({ label: "Funding", cells: [null, ...scenarios.map((s) => s.liquidity.message)] });
+  rows.push({ label: "Cash in scope", cells: [cashCell(g.current, cur, "recorded"), ...scenarios.map((s) => cashCell(s.after, cur, proposedTag(s)))] });
+  // #216 A2: a withdrawal the approved records don't establish isn't restated as a planned one.
+  const unestablished = client && scenarios.some((s) => s.liquidity.frozen?.kind === "unchecked");
+  if (c.shared.withdrawal && !unestablished) rows.push({ label: "Planned withdrawal", cells: [c.shared.withdrawal, ...scenarios.map(() => c.shared.withdrawal)] });
+  const funding = scenarios.map((s) => client && s.liquidity.frozen ? frozenFundingText(s.liquidity.frozen, s.liquidity.recorded) : s.liquidity.message);
+  if (funding.some(Boolean)) rows.push({ label: "Funding", cells: [null, ...funding] });
+  if (client) {
+    const earmarking = scenarios.map((s) => s.liquidity.frozen?.reserves.map((r) => `${r.accountName}: ${money(r.withdrawal, r.currency)} earmarked for the planned withdrawal; ${money(r.own, r.currency)} account’s own reserve`).join("; ") || null);
+    if (earmarking.some(Boolean)) rows.push({ label: "Reserve earmarking (as approved)", cells: [null, ...earmarking] });
+  }
   const notes = [
     "A reserve is checked against the eligible cash of the account's designated cash line, in the reserve's own currency; it is never converted.",
     client
@@ -257,6 +290,8 @@ function liquidityExplanation(c: ScenarioComparison, g: ScopeGroup, scenarios: S
   for (const s of scenarios)
     for (const r of s.outsideScope.reserves)
       notes.push(client ? `Outside this investment scope, ${r.accountName}'s reserve ${r.unverified ? "can't be checked" : "is short"}.` : `${s.name}: outside this scope, ${r.accountName}'s reserve is ${r.unverified ? "unverifiable" : "short"}; approval still checks it.`);
-  if (!c.shared.withdrawal) notes.push("No planned withdrawal is recorded.");
+  if (client && scenarios.some((s) => s.liquidity.frozen?.kind === "planned")) notes.push("Only the confirmed withdrawal portion of a reserve counts toward the planned withdrawal, after the account’s own reserve is held. This is the approved proposal, not confirmation of executed trades.");
+  if (client && scenarios.some((s) => s.liquidity.frozen?.kind === "unchecked")) notes.push("The approved records do not establish the planned withdrawal.");
+  else if (!c.shared.withdrawal && !scenarios.some((s) => s.liquidity.frozen?.kind === "planned")) notes.push("No planned withdrawal is recorded.");
   return { key: "liquidity", title: "Reserves and liquidity", formula: "Headroom = eligible cash − the reserve the account's funding rule keeps.", rows, notes };
 }

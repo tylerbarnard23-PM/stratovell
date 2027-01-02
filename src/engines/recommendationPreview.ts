@@ -1,6 +1,6 @@
 import type { Account, CurrencyCode, Holding, Recommendation, SourceDocument } from "@/domain/types";
 import type { NormalizedHolding } from "./normalizationEngine";
-import { applyRecommendationsToProposed, cashShortfallsOf, type CashShortfall, type FxContext } from "./proposalEngine";
+import { applyRecommendationsToProposed, cashShortfallsOf, type CashShortfall, type EvaluatorOptions, type FxContext } from "./proposalEngine";
 import { describeAmounts } from "./recommendationAmounts";
 import { holdingsFromIncompleteImports, importIssues, describeImportIssue } from "./importCompleteness";
 
@@ -44,7 +44,7 @@ export interface Scenario {
 }
 
 export interface PreviewWarning {
-  kind: "missing_rate" | "unvalued" | "funding" | "incomplete_import" | "currency_review" | "shortfall" | "needs_amount";
+  kind: "missing_rate" | "unvalued" | "funding" | "incomplete_import" | "currency_review" | "shortfall" | "needs_amount" | "oversized";
   message: string;
   /** Whether this keeps the final PDF blocked (now, or once approved and included). */
   blocksFinal: boolean;
@@ -217,8 +217,11 @@ export function previewRecommendation(input: {
   accounts: Account[];
   fx: FxContext;
   sourceDocuments: SourceDocument[];
+  /** Only for a document of a version approved under an earlier evaluator rule (snapshotRecord.approvedUnderRule). */
+  evaluator?: EvaluatorOptions;
 }): RecommendationPreview {
   const { rec, holdings, accounts, fx } = input;
+  const apply = (hs: Holding[], recs: Recommendation[]) => applyRecommendationsToProposed(hs, recs, accounts, fx, input.evaluator);
   const base = {
     reportingCurrency: fx.reportingCurrency,
     amounts: describeAmounts(rec, fx),
@@ -278,12 +281,12 @@ export function previewRecommendation(input: {
   // approved set; the draft's own approval flags don't matter here.
   const current = holdings;
   const currentShortfalls = cashShortfallsOf(current, accounts, fx);
-  const alone = applyRecommendationsToProposed(current, [rec], accounts, fx);
+  const alone = apply(current, [rec]);
   // Its account's funding rule can't fund it (D2): unapplied, for that reason.
   const unfunded = alone.blocked.find((b) => b.recommendationIds.includes(rec.id));
   if (unfunded) {
     // ACCEPTANCE_CORRECTIONS.md finding 1: an unsized action previews no figures, only the amount it needs.
-    warnings.unshift({ kind: unfunded.cause === "unsized" ? "needs_amount" : "funding", message: unfunded.reason, blocksFinal: true });
+    warnings.unshift({ kind: unfunded.cause === "unsized" ? "needs_amount" : unfunded.cause === "oversized" ? "oversized" : "funding", message: unfunded.reason, blocksFinal: true });
     return { ...base, state: "cannot_apply", holding: holdingInfo, standalone: { applied: false, position: movement(linked, linked, () => holdingInfo.accountName), cash: [], shortfalls: [] }, combined: null, warnings, funding: null };
   }
   const unresolved = alone.unresolved.find((u) => u.recommendationId === rec.id);
@@ -310,8 +313,8 @@ export function previewRecommendation(input: {
   let withOthers = false;
   let fundedByOthers: CashShortfall[] = [];
   if (otherApproved.length > 0) {
-    const withoutThis = applyRecommendationsToProposed(current, otherApproved, accounts, fx);
-    const withThis = applyRecommendationsToProposed(current, inPlace.filter((r) => r.id === rec.id || r.approvedByAdvisor), accounts, fx);
+    const withoutThis = apply(current, otherApproved);
+    const withThis = apply(current, inPlace.filter((r) => r.id === rec.id || r.approvedByAdvisor));
     const withoutShortfalls = cashShortfallsOf(withoutThis.holdings, accounts, fx);
     const appliedWithOthers =
       !withThis.blocked.some((b) => b.recommendationIds.includes(rec.id)) && !withThis.unresolved.some((u) => u.recommendationId === rec.id);
@@ -331,9 +334,9 @@ export function previewRecommendation(input: {
     const funding = new Set(standalone.cash.map((c) => c.holdingId));
     const here = (a: Holding[], b: Holding[]) => changesHere(a, b, linked, funding);
     if (here(current, withoutThis.holdings) || here(alone.holdings, withThis.holdings)) {
-      const touching = otherApproved.filter((r) => here(current, applyRecommendationsToProposed(current, [r], accounts, fx).holdings));
+      const touching = otherApproved.filter((r) => here(current, apply(current, [r]).holdings));
       // Fine alone, but too large after the actions saved before it.
-      const tooLarge = withThis.blocked.find((b) => b.cause === "below_zero" && b.recommendationIds.includes(rec.id));
+      const tooLarge = withThis.blocked.find((b) => (b.cause === "below_zero" || b.cause === "oversized") && b.recommendationIds.includes(rec.id));
       if (tooLarge) warnings.push({ kind: "funding", message: `With the other approved recommendations, ${tooLarge.reason}`, blocksFinal: true });
       // Shortfalls are measured against the proposal without this recommendation: only the ones it creates or deepens.
       const scenario = compare(current, withThis.holdings, linked.id, accounts, fx, withoutShortfalls, !tooLarge && !withThis.unresolved.some((u) => u.recommendationId === rec.id));

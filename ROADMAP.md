@@ -5,6 +5,18 @@ Tracking epic: [#36](https://github.com/tylerbarnard23-PM/stratovell/issues/36).
 
 **This is the accepted implementation direction and detailed backlog, not a claim that the features are built.** Each item below has its own plan and acceptance checks. The current save changes documentation and issue tracking only.
 
+## Advisor Workflow and Usability Standard — 2 January 2027
+
+The owner made advisor usability a **mandatory, cross-cutting requirement** beside the calculation standard below:
+[ADVISOR_USABILITY_STANDARD.md](docs/ADVISOR_USABILITY_STANDARD.md). Every workstream meets both, and financial
+accuracy wins where they conflict. Its ten principles: design around the advisor's objective; minimize clicks, manual
+confirmations and repeated data entry; automate routine processing where the inputs support it; show exceptions only
+when relevant; use familiar industry terms; make primary capabilities discoverable; show one obvious next action; offer
+calculation explanations on demand; preserve accessibility, accuracy and control integrity; and measure real workflows
+in a browser, not only test counts. The Phase A financial corrections, Phase B simplification workstreams and Phase D
+usability tests that follow from it are tracked in [POST_215_CORRECTIONS.md](docs/roadmap/POST_215_CORRECTIONS.md) and
+issue [#216](https://github.com/tylerbarnard23-PM/stratovell/issues/216).
+
 ## Financial Calculation and Explainability Standard — 29 December 2026
 
 The owner approved financial calculation integrity and explainability as a **mandatory, cross-cutting engineering
@@ -46,8 +58,8 @@ review. Findings, impact note, rulings and results: [ACCEPTANCE_CORRECTIONS.md](
 | 1 | Acceptance testing and material corrections | Released: [#212](https://github.com/tylerbarnard23-PM/stratovell/pull/212), merge `b9bfa51`, Vercel `dpl_3GwTwY4PRfLjiqafaw18nmq1pXmW`; independently verified by ChatGPT | The shared evaluator (`evaluateDesk`), readiness, the approved snapshot |
 | 2 | Side-by-side portfolio and proposal scenario comparisons | Released: [#213](https://github.com/tylerbarnard23-PM/stratovell/pull/213), merge `6d29dc1`, Vercel `dpl_G5K5gPaKEK3AWykkJQgcWWxBCceq`; independently verified by ChatGPT. [SCENARIO_COMPARISON.md](docs/roadmap/SCENARIO_COMPARISON.md) | Alternatives (`WorkingDraft`) and `compareAlternatives`, which already evaluates each with the one evaluator; Review and compare's current-versus-proposed view |
 | 3 | A concise client meeting proposal of about 4–5 pages | Released: [#214](https://github.com/tylerbarnard23-PM/stratovell/pull/214), approved head `0649fd6`, merge `83c074e`, Vercel `dpl_3UgikknF59BoQbHK4Ku9w5PyM8ob`; independently verified by ChatGPT. The `meeting-v1` proposal, "How calculated" explanations and the concurrent-PDF fix ([COMPACT_CLIENT_PROPOSAL.md](docs/roadmap/COMPACT_CLIENT_PROPOSAL.md), [PR214_CORRECTIONS.md](docs/roadmap/PR214_CORRECTIONS.md)); release record on [#214](https://github.com/tylerbarnard23-PM/stratovell/pull/214#issuecomment-8215319896) | The `executive-v3` client layout and its sections, from the approved version's frozen inputs |
-| 4 | Enhancing the existing interactive client presentation | Implemented on draft [#215](https://github.com/tylerbarnard23-PM/stratovell/pull/215) (`feat/client-presentation`), authorized by ChatGPT on 30 December 2026; final correction round done (scope by account id, frozen-figure guidance, sample label, reading keys, HTML and PDF parity with `83c074e`), awaiting ChatGPT's final review; not released. Inventory, design, impact note, validation plan and results: [CLIENT_PRESENTATION.md](docs/roadmap/CLIENT_PRESENTATION.md) | The read-only meeting view (`/meeting/[id]`) of an approved version and the `meeting-v1` content |
-| 5 | Claude marketplace readiness | Not started; nothing submitted | The connector, plugins 0.1.2 and 0.1.3 (0.1.3 not published), [MARKETPLACE_DISTRIBUTION.md](docs/roadmap/MARKETPLACE_DISTRIBUTION.md) |
+| 4 | Enhancing the existing interactive client presentation | Released: [#215](https://github.com/tylerbarnard23-PM/stratovell/pull/215), reviewed head `74f3663`, merge `56be412`, Vercel `dpl_ECeoGkMnsueDGJP2QcMnGScBKxWp`; independent manual advisor walkthrough completed, conditional acceptance pending [#216](https://github.com/tylerbarnard23-PM/stratovell/issues/216). [CLIENT_PRESENTATION.md](docs/roadmap/CLIENT_PRESENTATION.md) | The read-only meeting view (`/meeting/[id]`) of an approved version and the `meeting-v1` content |
+| 5 | Claude marketplace readiness | Not started; nothing submitted. Complete #216 and genuine signed-in Claude.ai acceptance first. | The connector, plugins 0.1.2 and 0.1.3 (0.1.3 not published), [MARKETPLACE_DISTRIBUTION.md](docs/roadmap/MARKETPLACE_DISTRIBUTION.md) |
 | 6 | ChatGPT integration | Not started | The same connector contract and share consent; second in the marketplace strategy |
 
 The comprehensive client proposal (about 19 pages) and the detailed internal advisor record stay available alongside

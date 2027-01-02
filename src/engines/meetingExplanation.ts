@@ -28,6 +28,7 @@ export function meetingExplanation(s: ApprovedSnapshot): ScopeExplanation | null
     fx: { reportingCurrency, rates: i.fxRates, now: new Date(s.approvedAt) },
     fxRates: i.fxRates,
     client: i.client,
+    frozenWithdrawalReserve: i.withdrawalReserve ?? null,
     classifications: i.classifications ?? [],
   });
   const group = c.groups[0];

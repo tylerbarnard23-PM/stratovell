@@ -22,7 +22,7 @@ R23a backup/restore is merged (PR #66, `e56335e`); every later stored-schema cha
 
 ## Shared implementation rules
 
-The [Financial Calculation and Explainability Standard](../FINANCIAL_CALCULATION_STANDARD.md) is mandatory for every calculation and overrides any rule below that conflicts with it.
+The [Financial Calculation and Explainability Standard](../FINANCIAL_CALCULATION_STANDARD.md) is mandatory for every calculation and overrides any rule below that conflicts with it. The [Advisor Workflow and Usability Standard](../ADVISOR_USABILITY_STANDARD.md) is mandatory for every workflow change; where the two conflict, financial accuracy wins.
 
 1. Current holdings are observed data; editable scenarios, proposed-only positions, target models and approved snapshots are separate records. Previewing never mutates current holdings.
 2. Extend the deterministic proposal/valuation engines and PR #34's shared preview. One scenario evaluator serves working views, cards, Copilot, readiness, PDF and handoffs; no separate UI math.

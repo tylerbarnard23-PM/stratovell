@@ -53,6 +53,80 @@ describe("How this was calculated, from the version's frozen inputs", () => {
     const by = (k: string) => x.explanations.find((e) => e.key === k);
     expect(row(by("value"), "Investment scope value")?.map((c) => c?.replace(/\.00$/, ""))).toEqual(["$2,770,000", "$2,770,000"]);
     expect(by("value")!.notes.join(" ")).toMatch(/1\.08/);
+    const liquidity = by("liquidity")!;
+    // #216 A2: recorded cash 150,000 less the 15,000 own reserve leaves 135,000, so it already holds the 100,000.
+    expect(row(liquidity, "Funding")).toEqual([null, "The $100,000 withdrawal is set aside in full in the accounts this proposal covers, as approved. Recorded cash already holds it."]);
+    expect(row(liquidity, "Reserve earmarking (as approved)")).toEqual([null, expect.stringContaining("$100,000 earmarked for the planned withdrawal; $15,000 account’s own reserve")]);
+    expect(liquidity.rows.find((r) => r.label.endsWith(" reserve"))?.cells).toEqual(["$150,000 − $115,000 reserve = $35,000 headroom", "$400,000 − $115,000 reserve = $285,000 headroom"]);
+    expect(JSON.stringify(liquidity)).not.toMatch(/Confirm the reserve/);
+  });
+
+  it("reports partial or absent frozen withdrawal earmarking without inventing confirmation", async () => {
+    const s = await lindqvist(m);
+    const { meetingExplanation } = await import("@/engines/meetingExplanation");
+    const { snapshotFingerprint } = await import("@/engines/snapshotRecord");
+    // A synthetic snapshot variant, not an edit to an issued version. Both have $115,000 total reserve.
+    const partial = { ...s, inputs: { ...s.inputs, withdrawalReserve: { ...s.inputs.withdrawalReserve!, reserve: 50_000 } } };
+    const absent = { ...s, inputs: { ...s.inputs, withdrawalReserve: undefined } };
+    for (const [candidate, message] of [
+      // 50,000 earmarked, 65,000 own: recorded 150,000 − 65,000 = 85,000 already holds the 50,000 set aside.
+      [partial, "$50,000 of the $100,000 withdrawal is set aside as approved; $50,000 is not set aside in the accounts this proposal covers. Recorded cash already holds the part set aside."],
+      [absent, "None of the $100,000 withdrawal is set aside in the accounts this proposal covers, as approved."],
+    ] as const) {
+      const x = meetingExplanation({ ...candidate, fingerprint: snapshotFingerprint(candidate) })!;
+      expect(row(x.explanations.find((e) => e.key === "liquidity"), "Funding")).toEqual([null, message]);
+    }
+  });
+
+  // #216 A2: hand-calculated from the raw inputs. Proposed cash = recorded + 350,000 + 100,000 (sales) − 200,000
+  // (purchase); the 400,000 linked switch nets to zero. The account's own reserve (15,000) is held first.
+  it("says when the set-aside withdrawal relies on the proposed transactions rather than recorded cash", async () => {
+    const s = await lindqvist(m);
+    const { meetingExplanation } = await import("@/engines/meetingExplanation");
+    const { snapshotFingerprint, snapshotResults } = await import("@/engines/snapshotRecord");
+    // A synthetic snapshot variant with less recorded cash, its results and fingerprint recomputed; not an issued version.
+    const withCash = (value: number) => {
+      const c = { ...s, inputs: { ...s.inputs, holdings: s.inputs.holdings.map((h) => (h.id === "h_cash" ? { ...h, nativeMarketValue: value } : h)) } };
+      const b = { ...c, results: snapshotResults(c) };
+      return { ...b, fingerprint: snapshotFingerprint(b) };
+    };
+    for (const [cash, reserveCells, funding] of [
+      // 50,000 − 15,000 = 35,000 of the withdrawal today; 300,000 − 15,000 = 285,000 ≥ 100,000 after.
+      [50_000, ["$50,000 − $115,000 reserve = $65,000 short", "$300,000 − $115,000 reserve = $185,000 headroom"], "The $100,000 withdrawal is set aside in full in the accounts this proposal covers, as approved. It relies on the proposed transactions: recorded cash holds $35,000 of it."],
+      // 10,000 is below the 15,000 own reserve, so none of the withdrawal today; 260,000 − 15,000 ≥ 100,000 after.
+      [10_000, ["$10,000 − $115,000 reserve = $105,000 short", "$260,000 − $115,000 reserve = $145,000 headroom"], "The $100,000 withdrawal is set aside in full in the accounts this proposal covers, as approved. It relies on the proposed transactions: recorded cash holds none of it."],
+    ] as const) {
+      const x = meetingExplanation(withCash(cash))!;
+      const liquidity = x.explanations.find((e) => e.key === "liquidity")!;
+      expect(liquidity.rows.find((r) => r.label.endsWith(" reserve"))?.cells).toEqual(reserveCells);
+      expect(row(liquidity, "Funding")).toEqual([null, funding]);
+      expect(JSON.stringify(liquidity)).not.toMatch(/Confirm/);
+    }
+  });
+
+  it("an unverifiable withdrawal says so, never states unvalued cash as $0 and never asks to confirm again", async () => {
+    const s = await lindqvist(m);
+    const { meetingExplanation } = await import("@/engines/meetingExplanation");
+    const { snapshotFingerprint, snapshotResults } = await import("@/engines/snapshotRecord");
+    const redo = (c: typeof s) => {
+      const b = { ...c, results: snapshotResults(c) };
+      return { ...b, fingerprint: snapshotFingerprint(b) };
+    };
+    // The designated cash line in GBP, with no GBP rate in the version: it can't be valued or checked against the reserve.
+    const unvalued = redo({ ...s, inputs: { ...s.inputs, holdings: s.inputs.holdings.map((h) => (h.id === "h_cash" ? { ...h, currency: "GBP" as const } : h)) } });
+    const l1 = meetingExplanation(unvalued)!.explanations.find((e) => e.key === "liquidity")!;
+    expect(row(l1, "Funding")).toEqual([null, "Whether the planned withdrawal is set aside cannot be checked from the approved records."]);
+    expect(row(l1, "Cash in scope")).toEqual(["$0 (recorded; Cash not valued)", "$0 (after approved actions; Cash not valued)"]);
+    expect(JSON.stringify(l1)).not.toMatch(/Confirm/);
+    // The withdrawal answer without its review: the approved records don't establish the withdrawal.
+    const d = s.inputs.client.discovery!;
+    const { review: _review, ...answer } = d.answers.liquidity!;
+    const unreviewed = redo({ ...s, inputs: { ...s.inputs, client: { ...s.inputs.client, discovery: { ...d, answers: { ...d.answers, liquidity: answer } } } } });
+    const l2 = meetingExplanation(unreviewed)!.explanations.find((e) => e.key === "liquidity")!;
+    expect(row(l2, "Funding")).toEqual([null, "The planned withdrawal cannot be checked from the approved records."]);
+    expect(l2.notes).toContain("The approved records do not establish the planned withdrawal.");
+    expect(row(l2, "Planned withdrawal")).toBeUndefined();
+    expect(JSON.stringify(l2)).not.toMatch(/Confirm/);
   });
 
   it("parity: the allocation explanation's values are the version's own desk", async () => {

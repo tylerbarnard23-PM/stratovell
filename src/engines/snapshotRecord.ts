@@ -76,8 +76,10 @@ export function snapshotResults(s: Pick<ApprovedSnapshot, "approvedAt" | "altern
 const sameResults = (s: ApprovedSnapshot, evaluator?: EvaluatorOptions) => canonicalJson(snapshotResults(s, evaluator)) === canonicalJson(s.results);
 
 // The earlier evaluator rules a stored version may have been approved under, tried only when today's rule doesn't
-// reproduce its results.
-const EARLIER_RULES: EvaluatorOptions[] = [{ implicitSize: true }, { allowBelowZero: true }, { allowBelowZero: true, implicitSize: true }];
+// reproduce its results. Issue #216 A1: every earlier rule also cut an oversized standalone sale off at a full exit, so
+// each is tried with that too, after the ones without it (a version without such a sale resolves exactly as before).
+const WITHOUT_CLAMP: EvaluatorOptions[] = [{ implicitSize: true }, { allowBelowZero: true }, { allowBelowZero: true, implicitSize: true }];
+const EARLIER_RULES: EvaluatorOptions[] = [...WITHOUT_CLAMP, { clampOversizedSale: true }, ...WITHOUT_CLAMP.map((r) => ({ ...r, clampOversizedSale: true }))];
 
 /**
  * The earlier evaluator rule this version's stored results match, or null when today's rule reproduces them (or none

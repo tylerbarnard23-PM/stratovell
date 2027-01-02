@@ -582,7 +582,8 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   const previewRecs = statedRule ? recommendations.map(asStated) : recommendations;
   const effectOf = (r: Recommendation) => {
     if (belowZeroRule || !r.relatedHoldingId) return null;
-    const p = previewRecommendation({ rec: asStated(r), holdings, recommendations: previewRecs, accounts, fx, sourceDocuments: [] });
+    // Issue #216 A1: a version approved while an oversized sale was cut off prints that sale's effect as approved.
+    const p = previewRecommendation({ rec: asStated(r), holdings, recommendations: previewRecs, accounts, fx, sourceDocuments: [], evaluator: props.evaluator });
     return p.standalone?.applied && p.standalone.position ? p : null;
   };
   // The rates the calculations below actually use, with their age (#26).
@@ -855,7 +856,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   // version under an earlier evaluator rule): an action applied without changing any value is said to leave it as it is.
   const modeled = belowZeroRule
     ? null
-    : new Set(applyWithActionRecord(holdings, proposedRecs.map(asStated), accounts, fx).applied.filter((a) => Math.abs(a.after - a.before) >= 0.005).map((a) => a.recommendationId));
+    : new Set(applyWithActionRecord(holdings, proposedRecs.map(asStated), accounts, fx, props.evaluator).applied.filter((a) => Math.abs(a.after - a.before) >= 0.005).map((a) => a.recommendationId));
   const story = proposalStory({ client, brief, holdings, proposedHoldings, accounts, approved: proposedRecs, noChange, modeled });
   const h3 = { fontFamily: "Georgia, serif", fontSize: "13pt", margin: "18pt 0 6pt" } as const;
   // A version's disclosures are frozen with their text; the live preview shows the library's current text.
@@ -1117,7 +1118,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
     const soldBy = (r: Recommendation) => {
       const h = holdings.find((x) => x.id === r.relatedHoldingId);
       if (!h) return undefined;
-      const p = belowZeroRule ? null : previewRecommendation({ rec: asStated(r), holdings, recommendations: previewRecs, accounts, fx, sourceDocuments: [] });
+      const p = belowZeroRule ? null : previewRecommendation({ rec: asStated(r), holdings, recommendations: previewRecs, accounts, fx, sourceDocuments: [], evaluator: props.evaluator });
       return sellsHolding(r, h, p) ? h : undefined;
     };
     const soldHoldings = exec2 ? execLegs.map(soldBy).filter((h): h is NonNullable<typeof h> => !!h) : [];
