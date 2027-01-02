@@ -28,6 +28,8 @@ export interface ScenarioFigures {
   /** A scope holding has no value: every share here is of the valued holdings only, and no drift is stated. */
   valuedOnly: boolean;
   cash: { total: number; pct: number | null; accounts: { accountId: string; accountName: string; value: number }[] };
+  /** #216 A2: cash-class holdings in scope that can't be valued, so `cash.total` leaves them out. */
+  cashUnvalued: string[];
   /** The reserves of this scope's own accounts against their eligible cash, in the reserve's own currency; `unverified` says why one can't be checked. */
   reserves: ScenarioReserve[];
   /** The largest single holding and combined exposure; `withheld` while a scope holding has no value (no share is stated). */
@@ -110,6 +112,8 @@ export interface ScenarioColumn {
     fundingBasis: "recorded" | "approved" | "simulated" | null;
     /** Approved presentation only: the same frozen withdrawal coverage the formal document uses. */
     frozen?: ClientLiquidity;
+    /** #216 A2: with `frozen`, the same coverage from recorded cash alone (no proposed action applied). */
+    recorded?: ClientLiquidity;
   };
   /** Account-level checks outside this scenario's accounts that approval still applies: reserves short or unverifiable there. */
   outsideScope: { reserves: ScenarioReserve[] };
@@ -184,6 +188,7 @@ function figuresOf(input: {
     rows,
     valuedOnly: withheld,
     cash: { total: cashTotal, pct: pct(cashTotal, total), accounts: cashAccounts },
+    cashUnvalued: desk.unvalued.filter((u) => input.holdings.find((h) => h.id === u.id)?.assetClass === "cash").map((u) => u.name),
     reserves: desk.reserves.filter((r) => input.scopeIds.has(r.accountId)).map(reserveOf),
     concentration: {
       holding: withheld ? null : side === "current" ? conc.holding.before : conc.holding.after,
@@ -326,7 +331,15 @@ export function compareScenarios(input: {
       liquidity: {
         status: plan.status, message: plan.status === "none" ? null : liquidityMessage(plan), fundingBasis,
         ...(input.client && input.frozenWithdrawalReserve !== undefined
-          ? { frozen: clientLiquidity({ client: input.client, desk, fxRates: input.fxRates, withdrawalReserve: input.frozenWithdrawalReserve }) }
+          ? {
+              frozen: clientLiquidity({ client: input.client, desk, fxRates: input.fxRates, withdrawalReserve: input.frozenWithdrawalReserve }),
+              recorded: clientLiquidity({
+                client: input.client,
+                desk: evaluateDesk({ holdings, accounts, recommendations, draft: { ...d, memberIds: [], targets: {} }, fx, view: "draft" }),
+                fxRates: input.fxRates,
+                withdrawalReserve: input.frozenWithdrawalReserve,
+              }),
+            }
           : {}),
       },
       outsideScope: { reserves: desk.reserves.filter((r) => !ids.has(r.accountId)).map(reserveOf).filter((r) => r.breached || r.unverified) },
