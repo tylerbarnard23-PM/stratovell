@@ -164,3 +164,63 @@ and cash that depends on proposed transactions (the reliance sentence in "Fundin
 **Unchanged.** The issued documents and their Liquidity section (no layout change, so no marker), readiness, the
 live Compare page's funding messages, and every stored version. Tests:
 `tests/clientPresentation/meetingExplanation.test.ts`.
+
+## A3. Recommendation wording states only what the records support
+
+### Where recommendation language is written
+
+| Source | Reaches | Finding |
+|---|---|---|
+| `src/data/seedRecommendations.ts` | Tests only. Since #111 the sample workspace starts with no recommendations, and no product path loads this file. Workspaces saved before #111 hold their own copies, labelled as examples. | Six unsupported claims, listed below. Corrected in the fixture. Saved copies are the advisor's records and are not rewritten (no migration). |
+| `src/copilot/demo.ts` (public scripted demo) | The drafts the demo offers the advisor. | Two unsupported claims: a realized gain on a "long-held" position, and a fee benefit. Corrected. |
+| `src/copilot/testProvider.ts` (test stand-in for the model) | Test and preview runs. Its drafts go through the same validation as Claude's. | No unsupported claim. "Ready for the planned withdrawal" describes a raise sized as the withdrawal less recorded cash. Readiness (`funding_reserves`) decides whether that holds. Unchanged. |
+| `src/data/sampleBrief.ts`, `allocationStory.ts`, `umaStory.ts` | The sample client brief and the guided stories. | No fee, gain, execution or funding claim. Unchanged. |
+| Document templates (client proposal, meeting proposal, advisor record) | Issued documents. | The wording comes from the engines. The meeting proposal (`meeting-v1`) labels its trade figures "Bought" and "Sold", which reads as executed. The same page states "No trade has been placed". Relabelling would change released frozen documents, so it needs a new layout marker. It is left to B7, which versions the client documents. |
+
+### Claim inventory (the sample recommendations)
+
+Every figure is read from the raw fixture. The engine's outputs are cited, never recomputed from the wording.
+
+| Recommendation | Claim | Recorded data | Verdict | Corrected to |
+|---|---|---|---|---|
+| `rec_replace_high_fee` | "materially above peer benchmarks" | No benchmark data is recorded. The engine's fee review level is 0.80%. MARGX records 1.42%. VOO in the same IRA records 0.03%. | Unsupported | "at or above Stratovell's 0.80% fee review level"; VOO's recorded 0.03% named as an example |
+| | "saving ~$2,500/yr" | The record names no destination and no size (proposed value = current value = 6,400 × 28.40 = $181,760). A full swap into VOO would be 181,760 × (1.42% − 0.03%) = $2,526.46, but nothing in the record sizes that swap, and the engine calculates no saving. | Unsupported (not sized) | "No saving is stated until a replacement and its size are chosen" |
+| | "tracking error reduces to near zero" | No tracking data. | Unsupported | Removed |
+| | "Realize built-in gain inside Traditional IRA — … no current tax impact" | No cost basis is recorded for the fund. The account records no tax treatment, and Stratovell never infers one from the account type. | Unsupported | "Cost basis and the account's tax treatment aren't recorded; confirm both before the sale" |
+| `rec_reduce_aapl` | "Trim … to 5% of liquid portfolio" | The record states no size: it is unsized and cannot be applied until the advisor sizes it. | Unsupported (describes an unsized action as sized) | "Consider trimming the Apple position"; the size is the advisor's to state |
+| | "exceeds the household single-issuer concentration threshold" | 4,200 × $224.18 = $941,556, which is 4.89% of the household's $19,236,541.91 of assets. With the Apple 4.40% 2033 bond ($493,000) it is 7.46%. The engine's single-issuer review level is 8%, and it raises no concentration finding for Apple. | Contradicted by the engine | "below Stratovell's single-issuer review level, so a trim is a diversification choice" |
+| | "freed capital available for diversifying allocations" | No purchase or use of the proceeds is recorded. | Unsupported (funding) | "The proceeds stay as cash in the account until a use is chosen" |
+| | "Capital gains realization in taxable account" | The gain is supported: cost basis $412,000 is below the $941,556 value. The account's tax treatment isn't recorded. | Gain supported; "taxable" unsupported | "A sale realizes part of the recorded gain (cost basis below value); the account's tax treatment isn't recorded" |
+| | "long-term holdings" | No acquisition date or lot is recorded. | Unsupported | "Whether the gain is long- or short-term isn't recorded" |
+| `rec_currency_review` | "Review CHF cash exposure" | `h_chf_nestle` is Nestlé SA stock (2,200 × CHF 88.12), asset class equity, not cash. | Wrong | "Review the CHF exposure of the Nestlé holding" |
+| `rec_pay_mortgage` | "higher after-tax cost than current high-quality municipal yields" | The 5.875% rate is recorded. No yield, tax rate or tax treatment is recorded. | Unsupported | The recorded rate only |
+| | "Modeling 5-year accelerated paydown…" | Nothing has been modelled. | Unsupported (claims a calculation) | "Stratovell hasn't modelled either" |
+| `rec_review_pe_value` | "Most recent valuation is March 31" | Valuation date 2026-03-31. | Supported | Unchanged |
+| `rec_business_valuation` | "a material share of net worth … valued by advisor estimate only" | 21.8% of assets (the engine's own concentration finding). The valuation source is a manual advisor estimate. | Supported | Unchanged |
+
+### The scripted demo's drafts
+
+- **Trim of a concentrated position.** The size and the before and after figures come from the engine's simulation. The
+  risk line used to say "Realizes gains on a long-held position" whatever the records held. It now follows the holding's
+  recorded cost basis, in the holding's own currency:
+  - below the value: part of a gain is realized;
+  - above the value: part of a loss;
+  - not recorded: "the gain or loss isn't known: its cost basis isn't recorded".
+
+  No holding period is claimed. The tax note no longer asks for the already sized sale to be sized again.
+- **Fee review.** The client benefit said "Lower ongoing cost for the same exposure" before any replacement was chosen.
+  It now says that the saving depends on the fund chosen.
+
+### Tests
+
+`tests/acceptanceCorrections/recommendationClaims.test.ts` derives each expectation from the raw records:
+- a cost basis must be recorded before a gain or loss is mentioned;
+- a tax effect is stated only where the account records a tax treatment;
+- a sample that states no size gives no target and no freed-up funding;
+- a concentration claim must agree with the engine's findings;
+- a holding is described by its recorded asset class;
+- nothing is described as carried out;
+- the three cost-basis cases of the demo's trim, and the demo's fee benefit.
+
+The sample-valuation baseline (`tests/valuationFx.test.ts`) reads the recommendations section of the captured document
+through the same old-to-new wording.
